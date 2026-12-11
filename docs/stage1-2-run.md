@@ -123,3 +123,10 @@ HF 앞 300행 캐시를 폴더 형식으로 바꿔 돌렸다 (데이터셋 16개
 기본으로 거는 규칙: R2 · R4 · R6 · R7 · R8 · R9, 그리고 `action` 을 지정했을 때만 R1
 (action 이 안 읽히면 R1-d2 치명, `loose_regex` 로만 읽히면 R1-b −10). `"rules": [...]` 로 바꿀 수 있다.
 R3 · R5 · R13 · GUI(G1–G4) 는 데이터셋별 코드라 설정으로는 안 붙는다. 새 형식(예: DOM JSON, Android VH)은 먼저 알려 주세요.
+
+## 결과 보는 html
+
+- Stage 1: `scripts/stage1_viewer.html` ← `stage1_gates.json` 또는 `stage1_partial.jsonl`
+- Stage 2: `scripts/stage2_viewer.html` ← `stage2_summary.jsonl` (필수) + 선택으로 `stage2_rows.jsonl` · `verify_samples.csv` · `adapter_todo.jsonl`.
+  데이터셋 표 · 케이스 전체 · 행 찾기 · adapter 없음 탭. `stage2_rows.jsonl` 은 줄 단위로 훑어서 큰 파일도 열린다.
+- 둘 다 브라우저 안에서만 읽는다 (업로드 없음). 서로의 파일은 열 수 없다.

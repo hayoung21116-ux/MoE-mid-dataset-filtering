@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Stage 2 viewer</title>
+<style>
+  :root { --A:#1a7f37; --B:#0969da; --C:#f2b705; --drop:#d1242f; --bd:#d0d7de; --bg:#f6f8fa; --mut:#57606a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.45 -apple-system,"Segoe UI",sans-serif; color:#1f2328; }
+  header { padding:10px 14px; border-bottom:1px solid var(--bd); background:var(--bg); position:sticky; top:0; z-index:5; }
+  h1 { font-size:15px; margin:0 0 6px; } h3 { margin:14px 0 4px; font-size:13px; }
+  #drop { border:2px dashed #8c959f; border-radius:8px; padding:26px; text-align:center; margin:14px; color:var(--mut); }
+  #drop.over { background:#ddf4ff; border-color:#0969da; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:4px; }
+  .tab { border:1px solid var(--bd); border-radius:6px 6px 0 0; padding:4px 12px; cursor:pointer; background:#fff; }
+  .tab.on { background:#0969da; color:#fff; border-color:#0969da; }
+  .chip { border:1px solid var(--bd); border-radius:14px; padding:2px 10px; cursor:pointer; background:#fff; user-select:none; }
+  .chip.on { background:#0969da; color:#fff; border-color:#0969da; }
+  input[type=search], input[type=number], select { padding:3px 6px; border:1px solid var(--bd); border-radius:6px; }
+  input[type=search] { width:240px; }
+  main { display:flex; height:calc(100vh - 150px); }
+  #list { flex:1 1 58%; overflow:auto; } #detail { flex:1 1 42%; overflow:auto; border-left:1px solid var(--bd); padding:12px 16px; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { border-bottom:1px solid var(--bd); padding:4px 6px; text-align:left; vertical-align:top; }
+  th { position:sticky; top:0; background:var(--bg); cursor:pointer; white-space:nowrap; }
+  td.nw { white-space:nowrap; } td.id { word-break:break-all; max-width:300px; }
+  tr.row:hover { background:#f0f6ff; cursor:pointer; } tr.sel { background:#ddf4ff; }
+  .gb { display:flex; height:12px; width:150px; border-radius:3px; overflow:hidden; background:#eee; }
+  .gb i { display:block; height:100%; } .gA{background:var(--A)} .gB{background:var(--B)} .gC{background:var(--C)} .gdrop{background:var(--drop)}
+  .tag { display:inline-block; padding:0 6px; border-radius:4px; color:#fff; font-weight:600; } .tag.A{background:var(--A)} .tag.B{background:var(--B)} .tag.C{background:var(--C);color:#1f2328} .tag.drop{background:var(--drop)}
+  .dec { font-weight:700; } .dec.사용{color:var(--A)} .dec.보류,.dec.adapter{color:#8a5a00} .dec.LLM{color:var(--B)}
+  .crit { color:var(--drop); font-weight:700; } .muted { color:var(--mut); }
+  pre { background:var(--bg); padding:8px; overflow:auto; max-height:240px; white-space:pre-wrap; word-break:break-word; font:12px ui-monospace,Menlo,monospace; }
+  code { font:12px ui-monospace,Menlo,monospace; }
+  .box { background:var(--bg); border-left:4px solid #8c959f; padding:6px 10px; margin:6px 0; border-radius:4px; }
+  details { margin:2px 0; } summary { cursor:pointer; }
+  button { padding:3px 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Stage 2 viewer <span class="muted" id="fname"></span></h1>
+  <div id="runinfo" class="muted"></div>
+  <div class="bar" id="tabs" style="display:none">
+    <span class="tab on" data-t="ds">데이터셋</span><span class="tab" data-t="cases">케이스 전체</span>
+    <span class="tab" data-t="rows">행 찾기</span><span class="tab" data-t="todo">adapter 없음</span>
+  </div>
+  <div class="bar" id="legend" style="display:none">
+    <span class="muted">등급</span>
+    <span><span class="tag A">A</span> 90점 이상, 가중치 1.0</span><span><span class="tag B">B</span> 70점 이상, 0.5</span>
+    <span><span class="tag C">C</span> 70점 미만, 0</span><span><span class="tag drop">drop</span> 치명 케이스가 하나라도 있음, 0</span>
+    <span class="muted">점수 = 100 + 감점 합</span>
+  </div>
+  <div class="bar" id="ctl" style="display:none"></div>
+</header>
+<div id="drop"><b>stage2_summary.jsonl</b> (필수) 과 선택으로 <b>stage2_rows.jsonl</b> · <b>verify_samples.csv</b> · <b>adapter_todo.jsonl</b> 을
+  한꺼번에 끌어 놓거나 <input type="file" id="file" multiple> 로 고르세요.<br>
+  <span class="muted">브라우저 안에서만 읽습니다 (업로드 없음). stage2_rows.jsonl 은 커도 됩니다: 통째로 올리지 않고 "행 찾기"에서 조건에 맞는 줄만 훑어 읽습니다.</span></div>
+<main id="mn" style="display:none"><div id="list"></div><div id="detail"><div class="muted">왼쪽에서 고르세요.</div></div></main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const pct = x => x == null ? "" : (x * 100).toFixed(x < 0.1 && x > 0 ? 1 : 0) + "%";
+let RUN = null, DS = [], CASES = [], TODO = {}, VERIFY = {}, ROWSFILE = null, tab = "ds", sel = null;
+let sortKey = "dataset", sortDir = 1, csort = "rate_all", cdir = -1;
+
+// ---------- 파일 읽기
+async function readLines(file, onLine) {            // 큰 jsonl 도 줄 단위로 흘려 읽음
+  const rd = file.stream().pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await rd.read();
+    if (value) { buf += value; let i; while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim() && onLine(l) === false) { rd.cancel(); return; } } }
+    if (done) break;
+  }
+  if (buf.trim()) onLine(buf);
+}
+function parseCSV(t) {
+  const out = []; let row = [], f = "", q = false;
+  t = t.replace(/^﻿/, "");
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === ",") { row.push(f); f = ""; }
+    else if (c === "\n") { row.push(f); out.push(row); row = []; f = ""; } else if (c !== "\r") f += c;
+  }
+  if (f || row.length) { row.push(f); out.push(row); }
+  const h = out.shift() || []; return out.map(r => Object.fromEntries(h.map((k, i) => [k, r[i] ?? ""])));
+}
+async function load(files) {
+  const names = [];
+  for (const f of files) {
+    names.push(f.name);
+    if (/\.csv$/i.test(f.name)) { parseCSV(await f.text()).forEach(r => VERIFY[r.uid] = r); continue; }
+    // jsonl: 첫 줄로 종류를 구분
+    let first = null; await readLines(f, l => { try { first = JSON.parse(l); } catch {} return false; });
+    if (!first) continue;
+    if (first.uid && first.grade) { ROWSFILE = f; continue; }
+    if (first.type) { await readLines(f, l => { try { const o = JSON.parse(l); if (o.type === "run") RUN = o; else if (o.type === "dataset") DS.push(o); else if (o.type === "case") CASES.push(o); } catch {} }); continue; }
+    if (first.dataset && first.columns !== undefined) await readLines(f, l => { try { const o = JSON.parse(l); TODO[o.dataset] = o; } catch {} });
+  }
+  if (!DS.length) { alert("stage2_summary.jsonl 을 찾지 못했습니다."); return; }
+  $("#fname").textContent = "· " + names.join(", ");
+  $("#drop").style.display = "none"; ["#tabs", "#legend", "#ctl"].forEach(s => $(s).style.display = "flex"); $("#mn").style.display = "flex";
+  if (RUN) $("#runinfo").textContent = `run ${RUN.run_id}${RUN.draft ? " (초안: 앞 " + (DS[0]?.sample_mode || "") + ")" : ""} · commit ${RUN.git_commit ?? "?"} · ${RUN.started ?? ""} · 보류 규칙 ${(RUN.paused_rules || []).join(", ") || "없음"}`;
+  render();
+}
+
+// ---------- 공통
+function gradeBar(g, n) {
+  if (!n) return "";
+  return `<div class="gb" title="A ${g.A} · B ${g.B} · C ${g.C} · drop ${g.drop}">` + ["A", "B", "C", "drop"].map(k => `<i class="g${k}" style="width:${g[k] / n * 100}%"></i>`).join("") + "</div>";
+}
+const decCls = d => d.startsWith("adapter") ? "adapter" : d.startsWith("LLM") ? "LLM" : d.startsWith("사용") ? "사용" : "보류";
+function th(k, t, cur, dir) { return `<th data-k="${k}">${t}${cur === k ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`; }
+
+function controls() {
+  const c = $("#ctl");
+  if (tab === "ds") c.innerHTML = `<input type="search" id="q" placeholder="데이터셋 검색"> <span class="muted">판정</span> <select id="dsel"><option value="">전체</option>${[...new Set(DS.map(d => d.decision))].map(x => `<option>${esc(x)}</option>`).join("")}</select> <span class="muted" id="cnt"></span>`;
+  else if (tab === "cases") c.innerHTML = `<input type="search" id="q" placeholder="케이스 · 데이터셋 검색 (예: R9, nnetnav)"> <label><input type="checkbox" id="onlycrit"> 치명만</label> <label><input type="checkbox" id="hidea" checked> 정상(-a, 0점) 숨김</label> <span class="muted">비율 ≥</span> <input type="number" id="minr" value="0" min="0" max="100" style="width:60px">% <span class="muted" id="cnt"></span>`;
+  else if (tab === "rows") c.innerHTML = ROWSFILE ? `<select id="rds"><option value="">모든 데이터셋</option>${DS.map(d => `<option>${esc(d.dataset)}</option>`).join("")}</select> <select id="rgr"><option value="">모든 등급</option><option>A</option><option>B</option><option>C</option><option>drop</option></select> <input type="search" id="rcase" placeholder="케이스 (예: R9-f)" style="width:130px"> <input type="search" id="ruid" placeholder="uid 일부" style="width:150px"> <button id="go">찾기 (최대 200줄)</button> <span class="muted" id="cnt"></span>` : `<span class="muted">stage2_rows.jsonl 을 같이 올리면 행을 찾을 수 있습니다.</span>`;
+  else c.innerHTML = `<span class="muted" id="cnt"></span>`;
+  c.querySelectorAll("input,select").forEach(e => e.oninput = e.onchange = () => { if (tab !== "rows") render(true); });
+  if ($("#go")) $("#go").onclick = findRows;
+}
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => { tab = t.dataset.t; sel = null; document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === t)); render(); });
+
+function render(keep) {
+  if (!keep) controls();
+  if (tab === "ds") renderDS(); else if (tab === "cases") renderCases(); else if (tab === "rows") { if (!keep) $("#list").innerHTML = ROWSFILE ? '<div class="muted" style="padding:10px">조건을 고르고 "찾기"를 누르세요.</div>' : ""; } else renderTodo();
+}
+
+// ---------- 데이터셋
+function renderDS() {
+  const q = ($("#q")?.value || "").toLowerCase(), dsel = $("#dsel")?.value || "";
+  let L = DS.filter(d => d.dataset.toLowerCase().includes(q) && (!dsel || d.decision === dsel));
+  L.sort((a, b) => { const f = d => sortKey === "dataset" ? d.dataset : sortKey === "decision" ? d.decision : sortKey === "rows" ? (d.rows_scored ?? -1) : sortKey === "drop" ? (d.drop_rate ?? -1) : sortKey === "mean" ? (d.mean_score_kept ?? -1) : d.dataset; const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
+  $("#cnt").textContent = `${L.length} / ${DS.length}`;
+  $("#list").innerHTML = `<table><thead><tr>${th("dataset", "데이터셋", sortKey, sortDir)}${th("decision", "판정", sortKey, sortDir)}${th("rows", "행", sortKey, sortDir)}<th>등급 (A B C drop)</th>${th("drop", "drop", sortKey, sortDir)}${th("mean", "평균(남은 행)", sortKey, sortDir)}<th>오류</th></tr></thead><tbody>` +
+    L.map(d => { const n = d.rows_scored || 0, er = Object.values(d.errors || {}).reduce((a, b) => a + b, 0);
+      return `<tr class="row ${sel === d.dataset ? "sel" : ""}" data-id="${esc(d.dataset)}"><td class="id">${esc(d.dataset)}</td><td class="dec ${decCls(d.decision)}">${esc(d.decision)}</td><td class="nw">${n || ""}</td><td>${n ? gradeBar(d.grades, n) : ""}</td><td class="nw">${n ? pct(d.drop_rate) : ""}</td><td class="nw">${d.mean_score_kept ?? ""}</td><td class="nw ${er ? "crit" : ""}">${er || ""}</td></tr>`; }).join("") + "</tbody></table>";
+  $("#list").querySelectorAll("th[data-k]").forEach(h => h.onclick = () => { sortDir = sortKey === h.dataset.k ? -sortDir : 1; sortKey = h.dataset.k; renderDS(); });
+  $("#list").querySelectorAll("tr.row").forEach(t => t.onclick = () => { sel = t.dataset.id; renderDS(); dsDetail(); });
+}
+function exampleBlock(uids, notes) {
+  return (uids || []).map((u, i) => {
+    const v = VERIFY[u];
+    return `<details><summary><code>${esc(u.split(":").slice(-1)[0])}</code> ${esc((notes || [])[i] || "")}</summary>` +
+      (v ? `<div class="box"><b>instruction</b>: ${esc(v.instruction)}<br><b>action</b>: <code>${esc(v.action)}</code><pre>${esc(v.obs_excerpt)}</pre></div>` : `<div class="muted">내용은 verify_samples.csv 에 없음 (${esc(u)})</div>`) + "</details>";
+  }).join("");
+}
+function dsDetail() {
+  const d = DS.find(x => x.dataset === sel); if (!d) return;
+  const n = d.rows_scored || 0;
+  let h = `<h2 style="margin:0 0 4px;word-break:break-all">${esc(d.dataset)}</h2><div class="dec ${decCls(d.decision)}">${esc(d.decision)}</div>`;
+  (d.hold_reasons || []).forEach(r => h += `<div class="box">${esc(r)}</div>`);
+  if (n) {
+    h += `<div style="margin:6px 0">${gradeBar(d.grades, n)}</div><div>행 ${n} · ` + ["A", "B", "C", "drop"].map(k => `<span class="tag ${k}">${k}</span> ${d.grades[k]} (${pct(d.grades[k] / n)})`).join(" · ") + `</div>`;
+    h += `<div class="muted">평균(남은 행) ${d.mean_score_kept ?? "-"} · 남는 A+B ${d.kept_rows_AB} · 표본 ${esc(d.sample_mode || "")} · 도메인 ${esc(d.domain || "")} · ${d.seconds ?? ""}s</div>`;
+    h += `<div class="muted">건 규칙: ${(d.rules_applied || []).join(", ")}</div>`;
+    if (d.top_critical && Object.keys(d.top_critical).length) h += `<h3>drop 이유 (치명 케이스)</h3>` + Object.entries(d.top_critical).map(([k, v]) => `<div><span class="crit">${esc(k)}</span> × ${v}</div>`).join("");
+    if (d.errors && Object.keys(d.errors).length) h += `<h3 class="crit">오류 케이스</h3>` + Object.entries(d.errors).map(([k, v]) => `<div class="crit">${esc(k)} × ${v}</div>`).join("") + `<div class="muted">-ERR: 규칙 코드 오류 · ADAPT-ERR: 형식을 못 읽음 (0점 처리됨). 열 이름은 check 로 확인</div>`;
+    h += `<h3>케이스 (비율 큰 순, 0점 정상 케이스는 아래쪽)</h3>`;
+    const cs = CASES.filter(c => c.dataset === sel).sort((a, b) => (b.points !== 0 || b.critical) - (a.points !== 0 || a.critical) || b.n - a.n);
+    h += `<table><tr><th>케이스</th><th>점수</th><th>n</th><th>규칙 안 %</th><th>전체 %</th></tr>` + cs.map(c => `<tr><td colspan="5" style="padding:0"><details><summary style="padding:4px 6px"><b>${esc(c.case)}</b> &nbsp; <span class="${c.critical ? "crit" : ""}">${c.critical ? "치명" : c.points}</span> &nbsp; n=${c.n} · ${pct(c.rate_in_rule)} · ${pct(c.rate_all)}</summary><div style="padding:0 10px">${exampleBlock(c.example_uids, c.example_notes)}</div></details></td></tr>`).join("") + "</table>";
+  } else h += `<div class="muted">점수를 매기지 않은 데이터셋입니다.</div>`;
+  $("#detail").innerHTML = h;
+}
+
+// ---------- 케이스 전체
+function renderCases() {
+  const q = ($("#q")?.value || "").toLowerCase(), oc = $("#onlycrit")?.checked, ha = $("#hidea")?.checked, mr = +($("#minr")?.value || 0) / 100;
+  let L = CASES.filter(c => (!q || (c.case + " " + c.dataset).toLowerCase().includes(q)) && (!oc || c.critical) && (!ha || c.points !== 0 || c.critical) && c.rate_all >= mr);
+  L.sort((a, b) => { const x = a[csort], y = b[csort]; return (x < y ? -1 : x > y ? 1 : 0) * cdir; });
+  $("#cnt").textContent = `${L.length} / ${CASES.length}`;
+  $("#list").innerHTML = `<table><thead><tr>${th("case", "케이스", csort, cdir)}${th("dataset", "데이터셋", csort, cdir)}${th("points", "점수", csort, cdir)}${th("n", "n", csort, cdir)}${th("rate_in_rule", "규칙 안 %", csort, cdir)}${th("rate_all", "전체 %", csort, cdir)}</tr></thead><tbody>` +
+    L.map((c, i) => `<tr class="row ${sel === i ? "sel" : ""}" data-i="${CASES.indexOf(c)}"><td class="nw"><b>${esc(c.case)}</b></td><td class="id">${esc(c.dataset)}</td><td class="nw ${c.critical ? "crit" : ""}">${c.critical ? "치명" : c.points}</td><td class="nw">${c.n}</td><td class="nw">${pct(c.rate_in_rule)}</td><td class="nw">${pct(c.rate_all)}</td></tr>`).join("") + "</tbody></table>";
+  $("#list").querySelectorAll("th[data-k]").forEach(h => h.onclick = () => { cdir = csort === h.dataset.k ? -cdir : -1; csort = h.dataset.k; renderCases(); });
+  $("#list").querySelectorAll("tr.row").forEach(t => t.onclick = () => { const c = CASES[+t.dataset.i];
+    $("#detail").innerHTML = `<h2 style="margin:0">${esc(c.case)} <span class="${c.critical ? "crit" : ""}">${c.critical ? "치명" : c.points + "점"}</span></h2><div class="muted" style="word-break:break-all">${esc(c.dataset)}</div><div>n=${c.n} · 규칙 안 ${pct(c.rate_in_rule)} · 전체 ${pct(c.rate_all)}</div><h3>예시</h3>${exampleBlock(c.example_uids, c.example_notes)}`; });
+}
+
+// ---------- 행 찾기 (stage2_rows.jsonl 을 줄 단위로 훑음)
+async function findRows() {
+  const ds = $("#rds").value, gr = $("#rgr").value, cs = $("#rcase").value.trim(), uid = $("#ruid").value.trim(); const out = []; let seen = 0;
+  $("#cnt").textContent = "찾는 중…";
+  await readLines(ROWSFILE, l => { seen++; let r; try { r = JSON.parse(l); } catch { return; }
+    if ((ds && r.dataset !== ds) || (gr && r.grade !== gr) || (uid && !r.uid.includes(uid)) || (cs && !r.rules.some(x => x.case === cs))) return;
+    out.push(r); if (out.length >= 200) return false; });
+  $("#cnt").textContent = `${out.length}개${out.length >= 200 ? " (200개에서 멈춤)" : ""} · 훑은 줄 ${seen}`;
+  $("#list").innerHTML = `<table><thead><tr><th>uid</th><th>등급</th><th>점수</th><th>걸린 케이스 (0점 제외)</th></tr></thead><tbody>` + out.map((r, i) =>
+    `<tr class="row" data-i="${i}"><td class="id">${esc(r.uid)}</td><td><span class="tag ${r.grade}">${r.grade}</span></td><td>${r.score}</td><td>${r.rules.filter(x => x.points !== 0).map(x => `<span class="${x.critical ? "crit" : ""}">${esc(x.case)}</span>`).join(", ")}</td></tr>`).join("") + "</tbody></table>";
+  $("#list").querySelectorAll("tr.row").forEach(t => t.onclick = () => { const r = out[+t.dataset.i], v = VERIFY[r.uid];
+    $("#detail").innerHTML = `<h2 style="margin:0;word-break:break-all">${esc(r.uid)}</h2><div><span class="tag ${r.grade}">${r.grade}</span> 점수 ${r.score} (감점 ${r.penalty}) · 가중치 ${r.weight}</div>` +
+      (r.critical_cases?.length ? `<div class="crit">drop 이유: ${esc(r.critical_cases.join(", "))}</div>` : "") +
+      `<h3>규칙</h3><table>${r.rules.map(x => `<tr><td><b>${esc(x.case)}</b></td><td class="${x.critical ? "crit" : ""}">${x.critical ? "치명" : x.points}</td><td>${esc(x.note)}</td></tr>`).join("")}</table>` +
+      (r.not_applied?.length ? `<div class="muted">해당 없음: ${esc(r.not_applied.join(", "))}</div>` : "") +
+      (v ? `<h3>내용 (verify_samples.csv)</h3><div class="box"><b>instruction</b>: ${esc(v.instruction)}<br><b>action</b>: <code>${esc(v.action)}</code><pre>${esc(v.obs_excerpt)}</pre></div>` : `<div class="muted">이 행의 내용은 verify_samples.csv 에 없습니다 (원본 행: ${esc(r.dataset)} · ${esc(r.split)} · ${r.row_idx}번째)</div>`) +
+      `<h3>원본 레코드</h3><pre>${esc(JSON.stringify(r, null, 1))}</pre>`; });
+}
+
+// ---------- adapter 없음
+function renderTodo() {
+  const L = DS.filter(d => d.decision === "adapter 없음");
+  $("#cnt").textContent = `${L.length}개`;
+  $("#list").innerHTML = `<div class="muted" style="padding:8px">adapters.json 에 항목을 추가해야 점수가 매겨집니다. 형식 추정은 열 이름으로 한 것입니다.${Object.keys(TODO).length ? "" : " (adapter_todo.jsonl 을 같이 올리면 열 이름이 보입니다)"}</div><table><thead><tr><th>데이터셋</th><th>형식 추정</th><th>열</th></tr></thead><tbody>` +
+    L.map(d => { const t = TODO[d.dataset]; return `<tr class="row" data-id="${esc(d.dataset)}"><td class="id">${esc(d.dataset)}</td><td>${esc(t?.guess || "")}</td><td>${esc(Object.keys(t?.columns || {}).slice(0, 8).join(", "))}</td></tr>`; }).join("") + "</tbody></table>";
+  $("#list").querySelectorAll("tr.row").forEach(t => t.onclick = () => { const x = TODO[t.dataset.id];
+    $("#detail").innerHTML = `<h2 style="margin:0;word-break:break-all">${esc(t.dataset.id)}</h2>` + (x ? `<div>${esc(x.guess)}</div>${x.error ? `<div class="crit">${esc(x.error)}</div>` : ""}<table>${Object.entries(x.columns).map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td class="muted">${esc(v.type)}</td><td><code>${esc(v.sample)}</code></td></tr>`).join("")}</table>` : '<div class="muted">열 정보 없음</div>'); });
+}
+
+["dragover", "dragenter"].forEach(e => document.addEventListener(e, ev => { ev.preventDefault(); $("#drop").classList.add("over"); }));
+["dragleave", "drop"].forEach(e => document.addEventListener(e, ev => { ev.preventDefault(); $("#drop").classList.remove("over"); }));
+document.addEventListener("drop", ev => { if (ev.dataTransfer.files.length) load([...ev.dataTransfer.files]); });
+$("#file").onchange = ev => load([...ev.target.files]);
+</script>
+</body>
+</html>
