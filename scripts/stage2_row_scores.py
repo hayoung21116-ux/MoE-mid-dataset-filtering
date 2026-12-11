@@ -195,6 +195,7 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
     n = len(rows)
     g1 = [c for (rule, case, _, _), v in cases_c.items() for c in [case] * v if rule == "G1"]
     d = dict(type="dataset", run_id=run_id, dataset=ds, split=split, domain=domain, path=entry["path"], sample_mode=mode,
+             adapter_source=rr.adapter_source(ds),
              rows_scored=n, rules_applied=planned, grades={k: grades.get(k, 0) for k in ("A", "B", "C", "drop")},
              drop_rate=round(grades["drop"] / n, 4) if n else None,
              mean_score_kept=round(sum(scores_kept) / len(scores_kept), 2) if scores_kept else None,
@@ -270,6 +271,44 @@ def cmd_check(args):
         print(f"\n⚠ 비어 있는 행이 있는 필드: {empty} → regex · path 를 확인하세요")
 
 
+AUTO_ROWS = 30
+
+
+def run_autoconfig(entries: list[dict], rows_n: int = AUTO_ROWS) -> dict:
+    """adapter 가 없는 데이터셋마다 앞 몇 행으로 항목을 추정한다. {id: propose() 결과}"""
+    import stage2_autoconfig as ac
+    out = {}
+    for e in entries:
+        try:
+            _, rows, _, _ = load_dataset_rows(e, rows_n, None, 0)
+            out[e["id"]] = ac.propose(e["id"], rows)
+        except Exception as ex:
+            out[e["id"]] = dict(status="skip", entry=None, stats={}, reasons=[f"행 읽기 실패: {type(ex).__name__}: {ex}"[:150]])
+    return out
+
+
+def cmd_autoconfig(args):
+    """adapter 가 없는 데이터셋의 항목을 만들어 파일로 저장 (score 도 같은 일을 자동으로 한다)."""
+    import stage2_autoconfig as ac
+    rr.load_adapters(args.adapters)
+    if str(args.stage1) == "latest":
+        d = dl.latest_run_dir("stage1", "stage1_gates.json", args.runs_dir)
+        if d is None:
+            raise SystemExit(f"{args.runs_dir}/*/stage1/stage1_gates.json 이 없습니다")
+        args.stage1 = d / "stage1_gates.json"
+    g = json.loads(args.stage1.read_text())
+    ents = [dict(id=ds, path=v.get("path"), split=v.get("split"), category=v.get("category")) for ds, v in g.items()
+            if v["decision"] != "제외" and v.get("path") and not rr.supported(ds)]
+    print(f"adapter 없는 데이터셋 {len(ents)}개를 추정합니다 (앞 {args.rows}행씩)…")
+    res = run_autoconfig(ents, args.rows)
+    cfg = {ds: r["entry"] for ds, r in res.items() if r["entry"]}
+    args.out.write_text(json.dumps({"_설명": "자동 추정. _auto.status 가 ok 인 것만 score 가 씀. review 는 확인 후 adapters.json 으로 옮김", **cfg},
+                                   ensure_ascii=False, indent=1), encoding="utf-8")
+    args.out.with_suffix(".md").write_text(ac.report_md(res), encoding="utf-8")
+    c = collections.Counter(r["status"] for r in res.values())
+    print(f"ok {c['ok']} · review {c['review']} · skip {c['skip']}  → {args.out} · {args.out.with_suffix('.md')}")
+
+
 def survey_columns(e: dict) -> dict:
     """adapter 가 없는 데이터셋의 열 이름 · 타입 · 값 앞부분 (adapters.json 항목을 쓸 때 보는 자료)."""
     try:
@@ -341,11 +380,29 @@ def cmd_score(args):
                     datasets=[e["id"] for e in entries])
     log.info("Stage 2 시작 run_id=%s commit=%s 데이터셋 %d개 limit=%s sample_episodes=%s",
              run_id, run_line["git_commit"], len(entries), args.limit, args.sample_episodes)
+    auto_res = {}
+    if not args.no_auto:
+        missing = [e for e in entries if not rr.supported(e["id"]) and e.get("path")]
+        if missing:
+            import stage2_autoconfig as ac
+            log.info("adapter 없는 %d개를 열 이름 · 값 모양으로 자동 추정합니다 (앞 %d행씩, 표본에 실제로 돌려 확인)", len(missing), AUTO_ROWS)
+            auto_res = run_autoconfig(missing)
+            for ds, r in auto_res.items():
+                if r["status"] == "ok":
+                    rr.register_adapter(ds, r["entry"], "auto")
+            (out / "adapters.auto.json").write_text(json.dumps({ds: r["entry"] for ds, r in auto_res.items() if r["entry"]},
+                                                               ensure_ascii=False, indent=1), encoding="utf-8")
+            (out / "adapters.auto.md").write_text(ac.report_md(auto_res), encoding="utf-8")
+            c = collections.Counter(r["status"] for r in auto_res.values())
+            log.warning("자동 adapter: 사용 %d · 확인 필요 %d · 제외 후보 %d → %s (사용된 것은 summary 의 adapter_source=auto)",
+                        c["ok"], c["review"], c["skip"], out / "adapters.auto.md")
     todo, skipped = [], []
     for e in entries:
         if not rr.supported(e["id"]):
+            ar = auto_res.get(e["id"])
+            why = ["adapter 없음"] + ([f"자동 추정 {ar['status']}: " + "; ".join(ar["reasons"])] if ar else [])
             skipped.append(dict(type="dataset", run_id=run_id, dataset=e["id"], decision="adapter 없음",
-                                hold_reasons=["row_rules_sim.py 에 이 형식을 읽는 adapter · 규칙이 없음"]))
+                                auto_status=ar["status"] if ar else None, hold_reasons=why))
             log.debug("[%s] adapter 없음", e["id"])
         elif not e.get("path"):
             skipped.append(dict(type="dataset", run_id=run_id, dataset=e["id"], decision="폴더 없음", hold_reasons=[]))
@@ -450,6 +507,7 @@ def main(argv=None):
     s.add_argument("--include-held", action="store_true", help=argparse.SUPPRESS)  # 예전 옵션: 이제 기본값이라 아무 일도 안 함
     s.add_argument("--draft", action="store_true", help=f"초안: 데이터셋마다 앞 {DRAFT_ROWS}행만, 결과는 stage2-draft 폴더 (--limit 으로 바꿀 수 있음)")
     s.add_argument("--adapters", type=Path, help="설정 기반 adapter 파일 (기본: 이 폴더의 adapters.json)")
+    s.add_argument("--no-auto", action="store_true", help="adapter 없는 데이터셋의 자동 추정을 끔 (기본: 추정해서 ok 인 것만 씀)")
     s.add_argument("--list", type=Path, help="Stage 1 없이 돌릴 때 데이터셋 목록 (data_loader.py 형식)")
     s.add_argument("--data-root", type=Path)
     s.add_argument("--out", type=Path, help="결과 폴더. 없으면 Stage 1 과 같은 runs/<MMDD-HHMM>/stage2")
@@ -459,6 +517,12 @@ def main(argv=None):
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--verify-k", type=int, default=20, help="케이스마다 확인용 표본 수 (A-sample 은 2배)")
     s.add_argument("--run-id")
+    u = sub.add_parser("autoconfig", help="adapter 없는 데이터셋의 항목을 자동 추정해 파일로 저장 (score 가 자동으로도 함)")
+    u.add_argument("--stage1", type=Path, default=Path("latest"))
+    u.add_argument("--runs-dir", type=Path, default=dl.RUNS_DIR)
+    u.add_argument("--adapters", type=Path)
+    u.add_argument("--rows", type=int, default=AUTO_ROWS)
+    u.add_argument("--out", type=Path, default=Path("adapters.auto.json"))
     c = sub.add_parser("check", help="새 데이터셋 adapter 확인: 첫 몇 행을 어떻게 읽는지 보기")
     c.add_argument("dataset")
     c.add_argument("--stage1", type=Path, help="stage1_gates.json (폴더 위치를 거기서 찾음)")
@@ -468,7 +532,7 @@ def main(argv=None):
     p = sub.add_parser("precision", help="사람이 채운 verify_samples.csv 로 precision 계산")
     p.add_argument("csv", type=Path)
     a = ap.parse_args(argv)
-    {"score": cmd_score, "check": cmd_check}.get(a.cmd, cmd_precision)(a)
+    {"score": cmd_score, "check": cmd_check, "autoconfig": cmd_autoconfig}.get(a.cmd, cmd_precision)(a)
 
 
 if __name__ == "__main__":

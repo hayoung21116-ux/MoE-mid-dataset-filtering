@@ -136,9 +136,9 @@ function renderDS() {
   let L = DS.filter(d => d.dataset.toLowerCase().includes(q) && (!dsel || d.decision === dsel));
   L.sort((a, b) => { const f = d => sortKey === "dataset" ? d.dataset : sortKey === "decision" ? d.decision : sortKey === "rows" ? (d.rows_scored ?? -1) : sortKey === "drop" ? (d.drop_rate ?? -1) : sortKey === "mean" ? (d.mean_score_kept ?? -1) : d.dataset; const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
   $("#cnt").textContent = `${L.length} / ${DS.length}`;
-  $("#list").innerHTML = `<table><thead><tr>${th("dataset", "데이터셋", sortKey, sortDir)}${th("decision", "판정", sortKey, sortDir)}${th("rows", "행", sortKey, sortDir)}<th>등급 (A B C drop)</th>${th("drop", "drop", sortKey, sortDir)}${th("mean", "평균(남은 행)", sortKey, sortDir)}<th>오류</th></tr></thead><tbody>` +
+  $("#list").innerHTML = `<table><thead><tr>${th("dataset", "데이터셋", sortKey, sortDir)}${th("decision", "판정", sortKey, sortDir)}${th("rows", "행", sortKey, sortDir)}<th>등급 (A B C drop)</th>${th("drop", "drop", sortKey, sortDir)}${th("mean", "평균(남은 행)", sortKey, sortDir)}<th>adapter</th><th>오류</th></tr></thead><tbody>` +
     L.map(d => { const n = d.rows_scored || 0, er = Object.values(d.errors || {}).reduce((a, b) => a + b, 0);
-      return `<tr class="row ${sel === d.dataset ? "sel" : ""}" data-id="${esc(d.dataset)}"><td class="id">${esc(d.dataset)}</td><td class="dec ${decCls(d.decision)}">${esc(d.decision)}</td><td class="nw">${n || ""}</td><td>${n ? gradeBar(d.grades, n) : ""}</td><td class="nw">${n ? pct(d.drop_rate) : ""}</td><td class="nw">${d.mean_score_kept ?? ""}</td><td class="nw ${er ? "crit" : ""}">${er || ""}</td></tr>`; }).join("") + "</tbody></table>";
+      return `<tr class="row ${sel === d.dataset ? "sel" : ""}" data-id="${esc(d.dataset)}"><td class="id">${esc(d.dataset)}</td><td class="dec ${decCls(d.decision)}">${esc(d.decision)}</td><td class="nw">${n || ""}</td><td>${n ? gradeBar(d.grades, n) : ""}</td><td class="nw">${n ? pct(d.drop_rate) : ""}</td><td class="nw">${d.mean_score_kept ?? ""}</td><td class="nw">${d.adapter_source === "auto" ? '<span class="tag C" title="열 이름 · 값 모양으로 자동 추정한 adapter">자동</span>' : esc(d.adapter_source || (d.auto_status ? "추정 " + d.auto_status : ""))}</td><td class="nw ${er ? "crit" : ""}">${er || ""}</td></tr>`; }).join("") + "</tbody></table>";
   $("#list").querySelectorAll("th[data-k]").forEach(h => h.onclick = () => { sortDir = sortKey === h.dataset.k ? -sortDir : 1; sortKey = h.dataset.k; renderDS(); });
   $("#list").querySelectorAll("tr.row").forEach(t => t.onclick = () => { sel = t.dataset.id; renderDS(); dsDetail(); });
 }
@@ -154,6 +154,7 @@ function dsDetail() {
   const n = d.rows_scored || 0;
   let h = `<h2 style="margin:0 0 4px;word-break:break-all">${esc(d.dataset)}</h2><div class="dec ${decCls(d.decision)}">${esc(d.decision)}</div>`;
   (d.hold_reasons || []).forEach(r => h += `<div class="box">${esc(r)}</div>`);
+  if (d.adapter_source === "auto") h += `<div class="box" style="border-color:#f2b705">이 데이터셋은 <b>자동 추정 adapter</b> 로 점수를 매겼습니다. instruction · 관찰 · action 이 맞게 읽혔는지 아래 케이스의 예시로 확인하세요. 맞으면 adapters.auto.json 의 항목을 adapters.json 으로 옮깁니다.</div>`;
   if (n) {
     h += `<div style="margin:6px 0">${gradeBar(d.grades, n)}</div><div>행 ${n} · ` + ["A", "B", "C", "drop"].map(k => `<span class="tag ${k}">${k}</span> ${d.grades[k]} (${pct(d.grades[k] / n)})`).join(" · ") + `</div>`;
     h += `<div class="muted">평균(남은 행) ${d.mean_score_kept ?? "-"} · 남는 A+B ${d.kept_rows_AB} · 표본 ${esc(d.sample_mode || "")} · 도메인 ${esc(d.domain || "")} · ${d.seconds ?? ""}s</div>`;

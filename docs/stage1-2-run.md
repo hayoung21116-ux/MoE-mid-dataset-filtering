@@ -130,3 +130,20 @@ R3 · R5 · R13 · GUI(G1–G4) 는 데이터셋별 코드라 설정으로는 �
 - Stage 2: `scripts/stage2_viewer.html` ← `stage2_summary.jsonl` (필수) + 선택으로 `stage2_rows.jsonl` · `verify_samples.csv` · `adapter_todo.jsonl`.
   데이터셋 표 · 케이스 전체 · 행 찾기 · adapter 없음 탭. `stage2_rows.jsonl` 은 줄 단위로 훑어서 큰 파일도 열린다.
 - 둘 다 브라우저 안에서만 읽는다 (업로드 없음). 서로의 파일은 열 수 없다.
+
+## adapter 자동 추정 (autoconfig)
+
+`score` 는 adapter 가 없는 데이터셋을 만나면 열 이름 · 값 모양으로 `adapters.json` 항목을 **스스로 추정**하고
+(`stage2_autoconfig.py`), 그 항목을 앞 30행에 실제로 돌려 본 뒤에만 쓴다. 끄려면 `--no-auto`.
+
+| 상태 | 조건 | 처리 |
+|---|---|---|
+| `ok` | instruction · obs 가 표본의 90% 이상에서 읽히고 obs 에 AXTree · HTML 표식이 있음 | 자동으로 점수에 씀 (summary 의 `adapter_source: "auto"`, viewer 에 "자동" 표시). action 이 안정적으로 읽히면 R1 도 걺 |
+| `review` | 일부만 읽힘 | 항목은 만들지만 쓰지 않음. 확인 후 adapters.json 으로 옮김 |
+| `skip` | 어느 열에도 AXTree · HTML 이 없음 | trajectory 데이터가 아닐 가능성 → Stage 1 제외 후보 |
+
+결과는 실행 폴더의 `adapters.auto.json` (항목) 과 `adapters.auto.md` (표). 따로 돌리려면:
+`python scripts/stage2_row_scores.py autoconfig --stage1 latest --out adapters.auto.json`
+
+주의: 자동 추정은 **추정**이다. 형식이 맞게 읽혀도 world-model 처럼 목적이 다른 데이터(다음 상태 예측 등)는 action 규칙이 맞지 않는다.
+`ok` 로 쓴 것도 viewer 의 케이스 예시로 한 번은 확인한다. 못 읽는 형식(DOM JSON, tool-call transcript 등)은 `skip` · `review` 로 남는다.

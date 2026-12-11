@@ -156,6 +156,21 @@ def load_adapters(path: Path | None = None) -> int:
     return len(ADAPTERS)
 
 
+def register_adapter(ds: str, cfg: dict, source: str = "config"):
+    """실행 중에 adapter 항목을 하나 등록한다 (자동 추정 결과 등)."""
+    ADAPTERS[ds] = cfg
+    ADAPTER_SOURCE[ds] = source
+    if ds not in VOCAB_DATASETS:
+        VOCAB_DATASETS.append(ds)
+
+
+ADAPTER_SOURCE: dict[str, str] = {}
+
+
+def adapter_source(ds: str) -> str:
+    return "builtin" if ds in DATASETS else ADAPTER_SOURCE.get(ds, "config") if ds in ADAPTERS else ""
+
+
 class Vocab:
     """관찰 텍스트에서 3번 이상 나온 단어를 '아는 단어'로 본다 (사전 대신)."""
 
