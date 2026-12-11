@@ -764,8 +764,17 @@ def build_vocab(rows_by_ds: dict[str, list[dict]], max_rows: int | None = None) 
     vocab = Vocab()
     for ds in VOCAB_DATASETS:
         if ds in rows_by_ds:
-            for s in adapt(ds, rows_by_ds[ds][:max_rows]):
-                vocab.feed(s["obs"])
+            bad, first_err = 0, ""
+            for r in rows_by_ds[ds][:max_rows]:  # 한 행이 adapter 에 안 맞아도 사전 만들기를 멈추지 않는다
+                try:
+                    vocab.feed(adapt(ds, [r])[0]["obs"])
+                except Exception as e:
+                    bad += 1
+                    first_err = first_err or f"{type(e).__name__}: {e}"
+            if bad:
+                import logging
+                logging.getLogger("stage2").warning("[%s] R9 사전: adapter 가 못 읽은 행 %d/%d개 (첫 오류 %s) → 그 행은 사전에서 뺌. "
+                                                    "열 이름은 `check` 로 확인", ds, bad, len(rows_by_ds[ds]), first_err[:100])
     return vocab
 
 
