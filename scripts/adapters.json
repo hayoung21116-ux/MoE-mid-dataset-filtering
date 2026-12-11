@@ -1,0 +1,40 @@
+{
+  "_설명": "새 데이터셋을 Stage 2 에 붙이는 설정. 형식과 필드 지정법은 stage2_adapters.py 머리말. 붙이기 전에 `stage2_row_scores.py check <id>` 로 읽은 결과를 확인한다.",
+
+  "saital/browser-agent-phase1-sft-action-only": {
+    "messages": "messages",
+    "obs_kind": "ax",
+    "instruction": {"msg": "last_user", "regex": "Goal:\\s*(.*?)\\n"},
+    "obs": {"msg": "last_user", "regex": "Current observation:\\n(.*)", "flags": "s"},
+    "action": {"msg": "last_assistant"}
+  },
+  "saital/browser-agent-phase1-sft-reasoning-action": {
+    "messages": "messages",
+    "obs_kind": "ax",
+    "instruction": {"msg": "last_user", "regex": "Goal:\\s*(.*?)\\n"},
+    "obs": {"msg": "last_user", "regex": "Current observation:\\n(.*)", "flags": "s"},
+    "action": {"msg": "last_assistant", "regex": "</think>\\s*(.*)$", "flags": "s"}
+  },
+  "TIGER-Lab/BrowserAgent-Data": {
+    "messages": "messages",
+    "obs_kind": "ax",
+    "instruction": {"msg": "last_user", "regex": "Objective:\\s*(.*?)\\nObservation:", "flags": "s"},
+    "obs": {"msg": "last_user", "regex": "Observation:\\s*(.*?)\\nHISTORY_ACTION:", "flags": "s"},
+    "action": {"msg": "last_assistant", "regex": "```([^`]+?)```\\s*$", "flags": "s"}
+  },
+  "stanfordnlp/nnetnav-wa": {
+    "messages": "messages",
+    "obs_kind": "ax",
+    "instruction": {"msg": "last_user", "regex": "OBJECTIVE:\\s*(.*?)\\nPREVIOUS ACTIONS:", "flags": "s"},
+    "obs": {"msg": "last_user", "regex": "OBSERVATION:\\s*(.*?)\\nURL:", "flags": "s"},
+    "history": {"msg": "last_user", "regex": "^\\d+: (.*)$", "all": true, "flags": "m"},
+    "action": {"path": "output", "target_regex": "```\\s*([^`]+?)\\s*`{2,3}",
+               "loose_regex": "`{1,3}\\s*((?:click|type|scroll|go_back|go_forward|stop|hover|press|goto|new_tab|tab_focus|close_tab)\\b[^`\\n]*?)\\s*`{0,2}\\s*(?:\\.|\\n|<\\|eot_id\\|>|$)"}
+  },
+  "LangAGI-Lab/Mind2Web-axtree-cleaned": {
+    "obs_kind": "ax",
+    "instruction": "confirmed_task",
+    "obs": {"path": "accessibility_tree", "json_decode": true},
+    "action": "action"
+  }
+}

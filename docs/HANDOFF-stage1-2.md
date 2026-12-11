@@ -1,0 +1,166 @@
+# 인수인계: MoE mid-training 데이터 필터 Stage 1 · 2 코드 (2026-12-11)
+
+새 세션이 이 문서 하나로 코드를 이해하고 다음 일을 정할 수 있게 쓴 안내서.
+**먼저 읽을 것:** 이 문서 → `stage1-2-run.md`(실행법 · 출력 형식) → `row-filter-rules.md`(규칙 정의).
+
+---
+
+## 0. 새 세션에 붙여 넣을 첫 메시지 (예시)
+
+```
+docs/HANDOFF-stage1-2.md 를 읽고 MoE 데이터 필터 Stage 1 · 2 코드 작업을 이어 가 줘.
+지금은 사내에서 Stage 1 을 다시 돌리는 중이고, 로그를 받으면 붙여 넣을게.
+```
+
+---
+
+## 1. 무슨 일인가
+
+하영님(AI 엔지니어, MoE mid-training 파트)은 **browser-use · GUI agent trajectory 데이터셋**을 HF 에서 모아
+mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 세 단계로 거른다.
+
+| 단계 | 단위 | 하는 일 | 문서 | 코드 |
+|---|---|---|---|---|
+| Stage 1 | 데이터셋 | gate 5개 (rights · benchmark · text_obs · provenance · duplicate) → 통과 / 보류 / 제외 | `row-filter-rules.md` 1절 | `stage1_dataset_gates.py` |
+| Stage 2 | 행(step) | 규칙 R1–R13, G1–G4 로 감점 → 점수 · 등급 A/B/C/drop | `row-filter-rules.md` 2절, `rule-case-scoring.md` | `stage2_row_scores.py` (+ `row_rules_sim.py`) |
+| Stage 3 | 행 | LLM judge (아직 코드 없음, 설계만) | `stage3-llm-judge.md` | — |
+
+- **코드는 이 클라우드 세션에서 쓰고, 실행은 하영님이 사내 서버(CPU, 오프라인)에서** 이미 받아 둔 데이터에 한다.
+  그래서 **로그가 곧 결과 확인 수단**이다. 하영님이 로그 · 결과를 붙여 넣으면 그것을 보고 고친다.
+- 사내 데이터 위치: `/group-volume/lit/data/MoE_mid-training/{browser-use,gui-agent}/<owner>__<name>/`
+  (HF snapshot 그대로. 폴더 이름의 첫 `__` 이 `/`). 지금 browser-use 102개, gui-agent 17개 정도.
+- Stage 2 는 **점수 매기기만** 한다 (하영님 지시: "do not add other processes without scoring").
+  재작성 · 변환 · 저장 같은 처리를 덧붙이지 않는다.
+
+---
+
+## 2. 파일 지도 (`scripts/`)
+
+| 파일 | 줄 | 역할 |
+|---|---|---|
+| `data_loader.py` | ~300 | 폴더 훑기 · 형식별 행 읽기 · 실행 폴더 이름. Stage 1 · 2 가 같이 쓴다 |
+| `stage1_dataset_gates.py` | ~560 | Stage 1 CLI. 데이터셋마다 앞 50행 + 카드로 gate 판정 |
+| `stage2_row_scores.py` | ~390 | Stage 2 CLI (`score`, `precision`). 규칙 본체는 `row_rules_sim.py` 에서 가져온다 |
+| `row_rules_sim.py` | ~800 | **규칙 본체**. 원래 HF 300행으로 규칙을 시뮬레이션하던 스크립트. 데이터셋별 adapter, R1–R13, G1–G4, 점수 |
+| `download_datasets.py` | ~520 | 하영님 다운로드 스크립트(우리가 수정). 이미 받은 것 건너뜀, browser-use · gui-agent 만 |
+| `make_test_root.py` | ~110 | 이 세션에서 시험할 가짜 사내 폴더를 만든다 (네트워크 필요) |
+
+### 2.1 `data_loader.py`
+- `scan_root(root)` → `[{id, path, category, downloading}]`. `.cache/huggingface/download/**/*.incomplete` 가 있으면 받는 중.
+- `splits(path)` → `{split: [files]}`. 우선순위 save_to_disk 폴더 > `.parquet` > `.arrow` > `.jsonl/.json`. `.cache` 는 뺀다.
+- `iter_rows(files, limit)` — **메모리 주의 지점**:
+  - parquet: pyarrow `iter_batches(columns=가벼운 열)`. **binary · 이미지 struct 열은 아예 읽지 않고** `"<bytes skipped>"` 로 채운다
+    (12/11 수정. 그전엔 스크린샷 1GB parquet 에서 사내 실행이 죽었다). pyarrow 가 없으면 `datasets` streaming.
+  - arrow / save_to_disk: `select(range(limit))` 먼저, 그다음 Image 열 `decode=False`.
+  - `.json` 1GB 초과 → `ValueError` (통째로 읽어야 하므로). `.jsonl` 은 줄 단위.
+  - bytes 는 `_slim` 이 `"<bytes N>"` 로 바꾼다. Stage 1 의 text_obs 는 `<bytes …>` 를 이미지로 센다.
+- `count_rows`: parquet 은 메타데이터, jsonl 2GB 초과는 앞 64MB 로 추정.
+- `new_run_dir(stage)` → `runs/<MMDD-HHMM>/<stage>` (같은 분이면 `-2`). `latest_run_dir(stage, need)` → 가장 최근.
+
+### 2.2 `stage1_dataset_gates.py`
+- 흐름: `main` → (`scan_root` 또는 `--list`) → `run()` → 데이터셋마다 `gate_one()` 
+  (`local_meta` 로 50행 · 카드 읽기 → gate 4개) → 결과를 **바로** `stage1_partial.jsonl` 에 적고 행은 버림 →
+  끝에서 duplicate gate (데이터셋 간 instruction 겹침) → `stage1_gates.json/.md`, `stage1_passed.txt`.
+- gate 함수: `g_rights`(NC → fail, TRAIN_BAN 문구 → fail, 라이선스 없음 → hold), `g_benchmark`(`EVAL_BENCHMARKS` 와 겹치면),
+  `g_text_obs`(AXTree · HTML · Android VH · a11y 표식이 없고 이미지뿐 → fail), `g_provenance`(1M token 미만 → hold),
+  `g_duplicate`(instruction 겹침 ≥ 0.3 또는 FAMILY 정규식 → 뒤의 것 hold).
+- 판정: fail 하나라도 → 제외, 아니면 hold 하나라도 → 보류, 아니면 통과. `--overrides` JSON 이 사람 결정을 덮어쓴다.
+- CPU 배려: `--nice 10`(기본), `--rows 50`, `--resume`(죽으면 이어 하기), MemoryError → 보류로 두고 계속, 데이터셋마다 `gc.collect()`.
+- 결과 폴더: `--out` 없으면 `runs/<MMDD-HHMM>/stage1`. `--resume` 만 주면 가장 최근 것을 이어 간다.
+
+### 2.3 `stage2_row_scores.py` + `row_rules_sim.py`
+- `score`: Stage 1 통과 + 보류 데이터셋 (제외는 뺌, `--only-passed` 면 통과만. 12/11 기본값 변경) → `rs.supported(ds)` 인 것만 → 행 읽기 → `rs.score_dataset` → 출력 3개.
+  - `--stage1 latest` 이면 가장 최근 `runs/*/stage1/stage1_gates.json`. 결과는 같은 실행 폴더의 `stage2/`(있으면 `stage2-HHMMSS/`).
+- `row_rules_sim.py` 구조:
+  - `DATASETS` (9개) · `adapt(ds, rows)` — **데이터셋 이름으로 if 분기하는 adapter**. 행을 공통 step 형태
+    `{instruction, obs, obs_kind, target, history, raw_output, prev_obs, targets, …}` 로 바꾼다.
+  - 규칙 함수 `r1 … r13`, `g_rules`. 각자 `(case, points, note)` 를 돌려준다. 치명(critical)은 points 대신 `CRIT`.
+  - `PLAN` = 규칙마다 적용할 데이터셋. `R3_DATASETS` · `R5_DATASETS`(rows 단위 규칙), `GUI_DATASETS`, `VOCAB_DATASETS`.
+  - `score_dataset` 는 행별 adapter 실패 → `ADAPT-ERR`, 규칙 예외 → `<rule>-ERR` (0점) 로 기록하고 계속한다.
+  - R10 · R11 · R12 는 **보류** (PLAN 에서 주석 처리, 점수에 안 들어감). `EVAL_BENCHMARKS` 는 빈 set (WebArena 로 평가 안 함).
+- 점수: 행 = 100 + 감점 합. A ≥ 90 (weight 1.0), B ≥ 70 (0.5), C (0), 치명 하나라도 drop.
+  데이터셋 판정(점수표 기준): drop ≤ 10% & 평균 ≥ 90 → 사용 / drop ≤ 30% & 평균 ≥ 70 → "사용 (A · B 만, 비중 상한)" /
+  그 밖 → "LLM 검사 뒤 결정". A+B < 30% 이거나 G1 unnamed click ≥ 50% 면 보류.
+- 출력 (형식 자세히는 `stage1-2-run.md`):
+  - `stage2_rows.jsonl` — 행 하나에 한 줄. uid = `"<dataset>:<split>:<row_idx 8자리>"` + `row_sha1`(정렬 JSON sha1 앞 16자).
+  - `stage2_summary.jsonl` — `type` = run / dataset / case.
+  - `verify_samples.csv` — 케이스마다 표본. 사람이 o/x 를 채우면 `precision` 이 `precision.md` 를 쓴다.
+
+---
+
+## 3. 지금 상태 (2026-12-11)
+
+- 커밋: `9d07c95` (parquet 이미지 열 건너뜀), `36d32b8` (runs/<MMDD-HHMM> 자동 폴더) 까지 푸시됨.
+- 하영님의 첫 사내 Stage 1 실행은 `anaisleila/computer-use-data-psai`(1GB 스크린샷 parquet 16개)에서 죽었다 →
+  고친 코드로 **다시 돌리는 중**. 다음 입력은 그 `stage1.log` · `stage1_gates.md` 일 가능성이 크다.
+- `CognitiveKernel/WebEvolver`, `saital/browser-agent-phase1-sft-action-only` 는 아직 받는 중이라 건너뛰어졌다.
+- 자동 시험은 없다. 아래 5절의 가짜 폴더 실행으로 확인한다. (이 저장소는 12/11 에 worklog_agent 의 `worklogs/moe/` 에서 분리됨)
+
+---
+
+## 4. 다음에 할 일 (우선순위 순으로 생각해 볼 것)
+
+1. **사내 Stage 1 로그 읽고 고치기.** 볼 것:
+   - `읽음:` 줄 없이 끝난 데이터셋 = 거기서 죽음. 파일 형식 · 크기를 HF tree API 로 확인하면 원인이 보인다
+     (`https://huggingface.co/api/datasets/<id>/tree/main?recursive=1`).
+   - "있는 파일: .zip / .h5 / .tar.gz / .pkl" 로 보류된 것 → 그 형식 reader 를 추가할지 하영님께 묻는다.
+   - 판정이 이상한 것 (예: 라이선스가 있는데 hold, AXTree 가 있는데 text_obs fail) → gate 정규식 수정.
+   - 데이터셋마다 `최대 메모리` 줄로 무거운 것을 찾는다.
+2. **Stage 2 adapter 문제 — 가장 큰 숙제.** `row_rules_sim.adapt` 는 9개 데이터셋만 안다.
+   Stage 1 을 통과한 나머지는 Stage 2 에서 "adapter 없음" 으로 빠진다. 제안했지만 아직 안 만든 안:
+   - 형식이 같은 데이터셋끼리 **family adapter** (예: `messages` chat 형식, ShareGPT `conversations`, Mind2Web 계열,
+     AndroidControl 계열) 를 만들고, 데이터셋 → family · 필드 경로를 **설정 파일(yaml/json)** 로 매핑.
+   - 그러면 새 데이터셋은 설정 한 줄로 붙는다. 하영님이 "새 데이터셋마다 코드를 고쳐야 하나?" 라고 물었던 이유.
+   - 만들기 전에 Stage 1 통과 목록을 받아 형식을 묶어 보고 하영님과 범위를 정하는 것이 좋다.
+3. **R10 평가 벤치 목록** (`EVAL_BENCHMARKS`) — 하영님이 정해 주면 넣는다. 지금은 비어 있음.
+4. **큰 다운로드**: gui-wm 계열은 `download_datasets.py --max-gb 120` 등으로 따로. 하영님이 진행.
+5. Stage 3 (LLM judge) 코드는 하영님이 요청하면. 설계는 `stage3-llm-judge.md`.
+
+---
+
+## 5. 이 세션에서 시험하는 법
+
+사내 데이터가 없으니 가짜 폴더를 만들어 돌린다. scratchpad 는 세션마다 사라지므로 매번 다시 만든다.
+
+```bash
+S=<scratchpad 경로>
+REPO=<이 저장소를 clone 한 경로>
+# pyarrow: `pip install` 은 자동 모드에서 거부된 적이 있다. 아래처럼 scratchpad 에 받아 PYTHONPATH 로 쓰면 됐다.
+pip download pyarrow --no-deps -d $S/whl -q
+python -m pip install --no-deps --target $S/pylib $S/whl/pyarrow-*.whl -q
+export PYTHONPATH=$S/pylib            # datasets 는 없음 → save_to_disk · arrow 경로는 시험 못 함
+
+python $REPO/scripts/make_test_root.py --out $S/root --cache $S/cache   # 몇 분, 네트워크 필요
+cd $S && python $REPO/scripts/stage1_dataset_gates.py --data-root $S/root
+python $REPO/scripts/stage2_row_scores.py score --stage1 latest --limit 300
+```
+
+- Stage 1 기대값: **통과 4 · 보류 10 · 제외 4** (WebLINX NC, rmems `training_policy: blocked`, Mobile3M 이미지뿐, fake__shots 이미지뿐).
+- Stage 2 기대값 (통과 4개, A / B / C / drop): nnetnav-live 264 / 0 / 0 / 36, nnetnav-exploration 121 / 177 / 2 / 0,
+  AndroidControl 263 / 35 / 2 / 0, agentnet-partial-and-fail 68 / 0 / 0 / 232 (→ 보류). 기본값으로 (보류 포함)
+  WebArena-Lite 293 / 5 / 0 / 2 등 보류 데이터셋도 나온다. 이전 시뮬레이션(`score-sheet-*.md`)과 같아야 한다.
+- 고친 뒤에는 `python -m py_compile scripts/*.py` 로 문법을 확인한다.
+- 시험하지 못한 경로: save_to_disk · `.arrow` (`datasets` 미설치). 사내 로그로 확인한다.
+
+---
+
+## 6. 지켜야 할 것
+
+- **커밋 · 푸시:** PR 만들지 않는다. 기본 브랜치 `main` 에 바로 푸시한다 (`git pull --no-edit origin main` 후). 하영님이 사내 서버에서 이 저장소를 pull 해서 쓴다.
+  커밋 메시지는 `moe: …` 한국어 한 줄 + 세션이 주는 trailer.
+- **보안:** 비밀번호 · 토큰을 붙여 넣거나 커밋하지 않는다(마스킹 `***`). Cloudflare 토큰은 환경 secret 에만.
+  데이터셋 조사 사이트는 pages.dev 링크만 공유하고 개인 도메인은 노출하지 않는다. 재배포는 요청할 때만.
+- **워크로그와 섞지 않기:** 데이터 로그의 서버 경로 등은 월간 워크로그(worklog_agent 저장소)에 넣지 않는다.
+- **응답 스타일:** 하영님이 영어로 쓰면 영어로 답하고, 실제 오류가 있으면 먼저 `✏️ Better English:` 로 고쳐 준 뒤
+  짧은 문장(caveman 스타일)으로 답한다. 한국어로 쓰면 한국어로. 하영님이 "stop caveman" 하면 끈다.
+- 사내 실행은 **CPU · 공유 서버**다. 메모리 · CPU 를 많이 쓰는 방식(전체 로드, 병렬 다수)을 기본값으로 두지 않는다.
+- 하영님이 규칙 · 임계값을 정한 것(R10–R12 보류, 점수 임계값, WebArena 평가 안 함)은 묻지 않고 바꾸지 않는다.
+
+## 7. 관련 문서
+
+- `row-filter-rules.md` — 규칙 정의 (Stage 1 gate, Stage 2 규칙, Stage 3 연결)
+- `rule-case-scoring.md` — 규칙 케이스별 점수와 근거
+- `score-sheet-browser-use.md`, `score-sheet-gui-agent.md` — 시뮬레이션 점수표와 데이터셋 판정
+- `stage1-2-run.md` — 실행 명령 · 로그 · 출력 필드
+- `stage3-llm-judge.md` — LLM judge 설계
+- (worklog_agent 저장소) `worklogs/moe/mid-training-dataset-survey.md` — 데이터셋 조사 (어떤 데이터셋이 왜 후보인지)

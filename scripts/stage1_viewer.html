@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Stage 1 viewer</title>
+<style>
+  :root { --pass:#1a7f37; --note:#0969da; --hold:#f2b705; --holdtxt:#8a5a00; --fail:#d1242f; --bd:#d0d7de; --bg:#f6f8fa; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:13px/1.45 -apple-system,"Segoe UI",sans-serif; color:#1f2328; }
+  header { padding:10px 14px; border-bottom:1px solid var(--bd); background:var(--bg); position:sticky; top:0; z-index:5; }
+  h1 { font-size:15px; margin:0 0 6px; }
+  #drop { border:2px dashed #8c959f; border-radius:8px; padding:26px; text-align:center; margin:14px; color:#57606a; }
+  #drop.over { background:#ddf4ff; border-color:#0969da; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .chip { border:1px solid var(--bd); border-radius:14px; padding:2px 10px; cursor:pointer; background:#fff; user-select:none; }
+  .chip.on { background:#0969da; color:#fff; border-color:#0969da; }
+  input[type=search] { padding:4px 8px; border:1px solid var(--bd); border-radius:6px; width:260px; }
+  select { padding:3px; }
+  main { display:flex; height:calc(100vh - 130px); }
+  #list { flex:1 1 60%; overflow:auto; }
+  #detail { flex:1 1 40%; overflow:auto; border-left:1px solid var(--bd); padding:12px 16px; background:#fff; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { border-bottom:1px solid var(--bd); padding:4px 6px; text-align:left; vertical-align:top; white-space:nowrap; }
+  th { position:sticky; top:0; background:var(--bg); cursor:pointer; }
+  tr.row:hover { background:#f0f6ff; cursor:pointer; }
+  tr.sel { background:#ddf4ff; }
+  td.id { white-space:normal; word-break:break-all; max-width:340px; }
+  .b { display:inline-block; min-width:20px; border:2px solid transparent; text-align:center; border-radius:4px; color:#fff; padding:0 4px; font-weight:600; }
+  .b.pass{background:var(--pass)} .b.note{background:var(--note)} .b.hold{background:var(--hold);color:#1f2328} .b.fail{background:var(--fail)} .b.fail::after{content:""} .b.none{background:#8c959f}
+  .dec { font-weight:700; } .dec.통과{color:var(--pass)} .dec.보류{color:var(--holdtxt)} .dec.제외{color:var(--fail)}
+  .g { margin:8px 0; padding:8px 10px; border-left:4px solid #8c959f; background:var(--bg); border-radius:4px; }
+  .g.pass{border-color:var(--pass)} .g.note{border-color:var(--note)} .g.hold{border-color:var(--hold)} .g.fail{border-color:var(--fail)}
+  .g .t { font-weight:700; } .why { white-space:pre-wrap; word-break:break-word; }
+  code, pre { font:12px ui-monospace,Menlo,monospace; } pre { background:var(--bg); padding:8px; overflow:auto; max-height:260px; }
+  .muted { color:#57606a; } h3 { margin:14px 0 4px; font-size:13px; }
+  #sum td { border:0; padding:1px 10px 1px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Stage 1 viewer <span class="muted" id="fname"></span></h1>
+  <div class="bar" id="ctl" style="display:none">
+    <input type="search" id="q" placeholder="id · 이유 · 라이선스 검색">
+    <span id="decs"></span>
+    <span class="muted">gate</span> <select id="gsel"></select>
+    <span class="muted">상태</span> <select id="ssel"><option value="">전체</option><option>pass</option><option>note</option><option>hold</option><option>fail</option></select>
+    <span class="muted">이유 묶음</span> <select id="rsel"><option value="">전체</option></select>
+    <span id="cnt" class="muted"></span>
+    <button id="csv">보이는 목록 CSV</button>
+  </div>
+  <div class="bar" id="legend" style="display:none;margin-top:6px">
+    <span class="muted">범례</span>
+    <span><span class="b pass">P</span> pass 통과</span>
+    <span><span class="b note">N</span> note 통과, 기록만 (법무 · 사람 확인 목록)</span>
+    <span><span class="b hold">H</span> hold 보류, 사람이 확인</span>
+    <span><span class="b fail">F</span> fail 제외</span>
+    <span><span class="b none">–</span> 해당 gate 없음</span>
+    <span class="muted">판정: fail 하나라도 → 제외, 아니면 hold 하나라도 → 보류, 아니면 통과</span>
+  </div>
+</header>
+<div id="drop"><b>stage1_partial.jsonl</b> 또는 <b>stage1_gates.json</b> 을 여기에 끌어 놓거나
+  <input type="file" id="file" multiple accept=".json,.jsonl,.txt"> 로 고르세요.<br>
+  <span class="muted">브라우저 안에서만 읽습니다 (업로드 없음). 여러 파일을 한꺼번에 놓으면 합칩니다.</span></div>
+<main id="mn" style="display:none">
+  <div id="list"></div>
+  <div id="detail"><div class="muted">왼쪽에서 데이터셋을 고르세요.</div></div>
+</main>
+<script>
+const GATES = ["rights","benchmark","text_obs","provenance","duplicate"];
+const KO = {rights:"권리", benchmark:"벤치마크", text_obs:"텍스트 관찰", provenance:"출처", duplicate:"중복"};
+const ORDER = {fail:0, hold:1, note:2, pass:3};
+let DATA = [], VIEW = [], sortKey = "id", sortDir = 1, sel = null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+function decide(g) {
+  const st = Object.values(g).map(x => x.status);
+  return st.includes("fail") ? "제외" : st.includes("hold") ? "보류" : "통과";
+}
+// 숫자 · 따옴표 안의 값을 지워서 같은 종류의 이유끼리 묶는다
+const kind = r => String(r ?? "").replace(/'[^']*'/g, "'…'").replace(/\([^)]*\)/g, "(…)").replace(/[\d,.≈]+/g, "N").slice(0, 60);
+
+function normalize(obj) {            // json(dict) · jsonl(records) 둘 다 같은 모양으로
+  const out = [];
+  const add = (id, r) => {
+    const gates = r.gates || {};
+    if (r.error) for (const g of Object.values(gates)) if (g.status === "pass") { /* 최종 json 은 이미 반영됨 */ }
+    out.push({id, ...r, gates, decision: r.decision || decide(gates), partial: !gates.duplicate});
+  };
+  if (Array.isArray(obj)) obj.forEach(r => add(r.id, r));
+  else for (const [id, r] of Object.entries(obj)) add(id, r);
+  return out;
+}
+
+async function load(files) {
+  const merged = {};
+  let names = [];
+  for (const f of files) {
+    const t = await f.text(); names.push(f.name);
+    let recs;
+    try { recs = normalize(JSON.parse(t)); }
+    catch { recs = normalize(t.split("\n").filter(l => l.trim().startsWith("{")).map(l => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)); }
+    recs.forEach(r => merged[r.id] = r);   // 같은 id 는 뒤의 것이 이김
+  }
+  DATA = Object.values(merged);
+  $("#fname").textContent = "· " + names.join(", ") + " · " + DATA.length + "개";
+  $("#drop").style.display = "none"; $("#ctl").style.display = "flex"; $("#legend").style.display = "flex"; $("#mn").style.display = "flex";
+  setup(); render();
+}
+
+function setup() {
+  const decs = ["통과","보류","제외"];
+  $("#decs").innerHTML = decs.map(d => `<span class="chip on" data-d="${d}">${d} <b>${DATA.filter(r => r.decision === d).length}</b></span>`).join(" ");
+  $("#decs").querySelectorAll(".chip").forEach(c => c.onclick = () => { c.classList.toggle("on"); render(); });
+  $("#gsel").innerHTML = '<option value="">모든 gate</option>' + GATES.map(g => `<option value="${g}">${KO[g]} (${g})</option>`).join("");
+  const kinds = {};
+  DATA.forEach(r => Object.entries(r.gates).forEach(([g, x]) => { if (x.status === "hold" || x.status === "fail") { const k = g + " · " + kind(x.reason); kinds[k] = (kinds[k] || 0) + 1; } }));
+  $("#rsel").innerHTML = '<option value="">전체</option>' + Object.entries(kinds).sort((a, b) => b[1] - a[1])
+      .map(([k, n]) => `<option value="${esc(k)}">${n} · ${esc(k)}</option>`).join("");
+}
+
+function matches(r) {
+  const on = [...document.querySelectorAll("#decs .chip.on")].map(c => c.dataset.d);
+  if (!on.includes(r.decision)) return false;
+  const g = $("#gsel").value, s = $("#ssel").value, k = $("#rsel").value, q = $("#q").value.toLowerCase();
+  if (g || s) { const gs = g ? [g] : GATES; if (!gs.some(x => r.gates[x] && (!s || r.gates[x].status === s))) return false; }
+  if (k && !Object.entries(r.gates).some(([g, x]) => (x.status === "hold" || x.status === "fail") && g + " · " + kind(x.reason) === k)) return false;
+  if (q) {
+    const hay = (r.id + " " + (r.license || "") + " " + (r.error || "") + " " + Object.values(r.gates).map(x => x.reason).join(" ")).toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+  return true;
+}
+
+function badge(x) { return x ? `<span class="b ${x.status}" title="${esc(x.reason)}">${x.status[0].toUpperCase()}</span>` : `<span class="b none">–</span>`; }
+
+function render() {
+  VIEW = DATA.filter(matches);
+  VIEW.sort((a, b) => {
+    const f = r => sortKey === "id" ? r.id : sortKey === "decision" ? r.decision : sortKey === "num_rows" ? (r.num_rows ?? -1) : sortKey === "license" ? (r.license || "") :
+      GATES.includes(sortKey) ? (ORDER[r.gates[sortKey]?.status] ?? 9) : r.id;
+    const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : 0) * sortDir;
+  });
+  $("#cnt").textContent = `${VIEW.length} / ${DATA.length}`;
+  const th = (k, t) => `<th data-k="${k}">${t}${sortKey === k ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`;
+  $("#list").innerHTML = `<table><thead><tr>${th("id","데이터셋")}${th("decision","판정")}${GATES.map(g => th(g, KO[g])).join("")}${th("license","license")}${th("num_rows","행")}</tr></thead><tbody>` +
+    VIEW.map(r => `<tr class="row ${sel === r.id ? "sel" : ""}" data-id="${esc(r.id)}"><td class="id">${esc(r.id)}</td><td class="dec ${r.decision}">${r.decision}</td>` +
+      GATES.map(g => `<td>${badge(r.gates[g])}</td>`).join("") + `<td>${esc(r.license || "")}</td><td>${r.num_rows ?? ""}</td></tr>`).join("") + "</tbody></table>";
+  $("#list").querySelectorAll("th").forEach(h => h.onclick = () => { sortDir = sortKey === h.dataset.k ? -sortDir : 1; sortKey = h.dataset.k; render(); });
+  $("#list").querySelectorAll("tr.row").forEach(t => t.onclick = () => { sel = t.dataset.id; render(); detail(); });
+}
+
+function evid(ev) {   // gate 근거: 카드 문구 · 찾은 표식 · 겹친 instruction 등
+  if (!ev || !Object.keys(ev).length) return "";
+  const v = x => typeof x === "string" ? esc(x) : "<code>" + esc(JSON.stringify(x, null, 1)) + "</code>";
+  return `<details open style="margin-top:6px"><summary class="muted">근거 (evidence)</summary><table id="sum">` +
+    Object.entries(ev).map(([k, x]) => `<tr><td class="muted" style="white-space:nowrap">${esc(k)}</td><td class="why" style="white-space:pre-wrap;word-break:break-word">${v(x)}</td></tr>`).join("") + `</table></details>`;
+}
+
+function detail() {
+  const r = DATA.find(x => x.id === sel); if (!r) return;
+  const why = r.decision === "통과" ? "모든 gate 가 pass/note" :
+    Object.entries(r.gates).filter(([, x]) => x.status === (r.decision === "제외" ? "fail" : "hold")).map(([g]) => KO[g]).join(", ") + " gate 때문";
+  let h = `<h2 style="margin:0 0 4px">${esc(r.id)}</h2><div><span class="dec ${r.decision}">${r.decision}</span> <span class="muted">— ${why}</span></div>`;
+  h += `<table id="sum" style="margin:8px 0"><tr><td class="muted">폴더</td><td style="white-space:normal;word-break:break-all"><code>${esc(r.path || "")}</code></td></tr>` +
+    `<tr><td class="muted">split · 행</td><td>${esc(r.split || "")} · ${r.num_rows ?? "?"}</td></tr>` +
+    `<tr><td class="muted">license</td><td>${esc(r.license || "(없음)")}</td></tr>` +
+    `<tr><td class="muted">est. token</td><td>${r.est_tokens ? r.est_tokens.toLocaleString() : "?"}</td></tr>` +
+    `<tr><td class="muted">family</td><td>${esc(r.family || "")}</td></tr></table>`;
+  if (r.error) h += `<div class="g fail"><div class="t">읽기 오류</div><div class="why">${esc(r.error)}</div></div>`;
+  if (r.errors?.length) h += `<div class="g hold"><div class="t">읽기 경고</div><div class="why">${esc(r.errors.join("\n"))}</div></div>`;
+  for (const g of GATES) {
+    const x = r.gates[g];
+    if (!x) { h += `<div class="g"><div class="t">${KO[g]} (${g})</div><div class="muted">${g === "duplicate" ? "(partial 파일에는 없음 — stage1_gates.json 에서 계산됨)" : "없음"}</div></div>`; continue; }
+    h += `<div class="g ${x.status}"><div class="t">${KO[g]} (${g}) · ${x.status}</div><div class="why">${esc(x.reason)}</div>` +
+      (x.auto ? `<div class="muted">자동 판정: ${esc(x.auto.status)} — ${esc(x.auto.reason)}</div>` : "") + evid(x.evidence) + `</div>`;
+  }
+  if (r.instructions?.length) h += `<h3>instruction 표본 (${r.instructions.length}개, 중복 판단용)</h3><pre>${esc(r.instructions.slice(0, 15).join("\n"))}</pre>`;
+  if (r.first_row?.json) h += `<h3>첫 행 표본${r.first_row.truncated ? " (앞부분만)" : ""}</h3><div class="muted">열: ${esc(JSON.stringify(r.first_row.keys))}</div><pre>${esc(r.first_row.json)}</pre>`;
+  else h += `<h3>첫 행 표본</h3><div class="muted">없음 (이 로그는 첫 행을 저장하기 전 버전이거나 행을 못 읽음)</div>`;
+  h += `<h3>원본 레코드</h3><pre>${esc(JSON.stringify(r, (k, v) => k === "instructions" || k === "first_row" ? undefined : v, 1))}</pre>`;
+  $("#detail").innerHTML = h;
+}
+
+$("#q").oninput = render; $("#gsel").onchange = render; $("#ssel").onchange = render; $("#rsel").onchange = render;
+$("#csv").onclick = () => {
+  const rows = [["id","판정","license","행",...GATES.map(g => g + "_status"),...GATES.map(g => g + "_reason")]];
+  VIEW.forEach(r => rows.push([r.id, r.decision, r.license || "", r.num_rows ?? "", ...GATES.map(g => r.gates[g]?.status || ""), ...GATES.map(g => r.gates[g]?.reason || "")]));
+  const csv = "﻿" + rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"})); a.download = "stage1_view.csv"; a.click();
+};
+const drop = $("#drop");
+["dragover","dragenter"].forEach(e => document.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(e => document.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove("over"); }));
+document.addEventListener("drop", ev => { if (ev.dataTransfer.files.length) load([...ev.dataTransfer.files]); });
+$("#file").onchange = ev => load([...ev.target.files]);
+</script>
+</body>
+</html>
