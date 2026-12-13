@@ -486,7 +486,8 @@ def r9(s, vocab: Vocab):
     func = len(re.findall(r"(?i)\b(the|a|an|to|for|from|and|my|me|i|of|on|in|with|that|which|what|how|all|by|at|is|are|it)\b", x))
     weird = len(re.findall(r"[*{};]|\w\(\w|\b\w+\.\w+\)", x))
     if (len(w) >= 12 and unk > 0.4) or weird >= 2 or len(plain.split()) > 120:
-        return "R9-f", CRIT, f"깨진 문장 (모르는 단어 {unk:.0%}, 이상한 기호 {weird})"
+        why = f"단어 {len(plain.split())}개 > 120 (instruction 이 과제 문장이 아닐 수 있음)" if len(plain.split()) > 120 else ""
+        return "R9-f", CRIT, f"깨진 문장 (모르는 단어 {unk:.0%}, 이상한 기호 {weird}) {why}".strip() + f" · 앞 80자: {x[:80]!r}"
     if not VERB.match(x) and "?" not in x and func <= 2:
         return "R9-d", -10, "과제가 아닌 검색어 형태"
     if len(w) < 5:
@@ -560,7 +561,10 @@ def r13(steps, ds):
     if ds == "johannhartmann/nnetnav-exploration-browseruse":
         by_ep = collections.defaultdict(list)
         for s in steps:
-            by_ep[s["extra"]["episode"]].append(s)
+            if s.get("adapt_error"):  # adapter 가 못 읽은 행: episode 를 알 수 없다 (ADAPT-ERR 로 따로 센다)
+                res[s["idx"]] = ("R13-a", 0, "")
+                continue
+            by_ep[s["extra"].get("episode", s["id"])].append(s)
         for L in by_ep.values():
             objs = []
             for s in L:
@@ -759,19 +763,31 @@ def score_dataset(ds: str, rows: list[dict], vocab: Vocab, r10=None) -> dict:
         else:
             for s in steps:
                 if s.get("adapt_error"):
-                    out.append((s["idx"], s["id"], "ADAPT-ERR", 0, "adapter 오류 " + s["adapt_error"]))
+                    # 못 읽은 행을 0점(=A)으로 두면 읽지도 못한 행이 통과한다 → 치명으로 두어 drop 으로 센다
+                    out.append((s["idx"], s["id"], "ADAPT-ERR", CRIT, "adapter 오류 " + s["adapt_error"]))
                     continue
                 v = _safe(rule, fn[rule], s)
                 if v:
                     out.append((s["idx"], s["id"]) + tuple(v))
         result[rule] = out
+    def _guard(rule, f):
+        """데이터셋 전용 규칙이 열 이름 차이로 터져도 데이터셋 전체 점수를 잃지 않는다. 읽지 못한 행은 치명(drop)으로 센다."""
+        try:
+            return f()
+        except Exception as e:
+            msg = f"규칙 {rule} 오류 {type(e).__name__}: {e}"[:200]
+            return [(i, str(i), f"{rule}-ERR", CRIT, msg) for i in range(len(rows))]
+
     if ds in R3_DATASETS:
-        result["R3"] = [(i, str(i)) + tuple(t) for i, *t in r3_rows(ds, rows)]
+        result["R3"] = _guard("R3", lambda: [(i, str(i)) + tuple(t) for i, *t in r3_rows(ds, rows)])
     if ds in R5_DATASETS:
-        result["R5"] = [(i, rows[i]["id"]) + tuple(t) for i, *t in r5_rows(rows)]
+        result["R5"] = _guard("R5", lambda: [(i, rows[i]["id"]) + tuple(t) for i, *t in r5_rows(rows)])
     if ds in GUI_DATASETS:
-        for g, L in g_rules(rows).items():
-            result[g] = [(i, str(i)) + tuple(t) for i, *t in L]
+        try:
+            for g, L in g_rules(rows).items():
+                result[g] = [(i, str(i)) + tuple(t) for i, *t in L]
+        except Exception as e:
+            result["G1"] = _guard("G", lambda: (_ for _ in ()).throw(e))
     return result
 
 

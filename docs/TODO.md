@@ -9,6 +9,7 @@
 - [ ] `EVAL_BENCHMARKS` (R10 평가 벤치 목록): 하영님이 정해 주면 넣는다. 지금은 비어 있음.
 
 ## 사내 실행 결과를 받아야 하는 것 (로그가 들어오면)
+- [ ] **12/13 draft 로그에서 나온 의심 3건** (수정판 다시 돌린 뒤 확인): (a) `johannhartmann/nnetnav-exploration-browseruse` 사내 열 이름이 built-in adapter 와 다름 (`observation` 없음) → `check` 출력 필요. (b) `vulture/miniwob-sft-data` 절반 행에 `messages` 없음 → 열 구조 확인. (c) `R2-d` 가 `Mind2Web-cleaned-lite-reward/value-model` 84% · `TIGER-Lab/BrowserAgent-Data` 50% · `webagent_policy_rationale_formatted` 41% — obs 가 잘렸거나 pruned 라서 요소 id 가 없는지, 규칙이 맞는지 사례로 판단. (d) `R9-f` 100% (`webagent_policy_rationale_formatted`) · 9~11% (`Workarena_SFT`, `thuml/webarena-world-model-cot`) 의 instruction 이 맞게 읽혔는지.
 - [ ] **Stage 2 `--draft` 멈춤 수정판 확인 (12/13)**: 로그에 `R9 사전용으로 N개` · `[k/N]` 줄이 나오는지, `시간 초과` 가 뜬 데이터셋이 어디인지. 느린 데이터셋 원인(큰 파일 · 형식)은 그걸로 판단.
 - [ ] **Stage 2 초안(`--draft`) 결과 확인**: `stage2_summary.jsonl` · `adapters.auto.md`. built-in 9개의 `ADAPT-ERR` 비율이 높으면 열 이름 차이 (`check` 로 확인).
 - [ ] **자동 추정 `ok` 로 점수 매겨진 데이터셋의 케이스 예시를 사람이 확인** (viewer 의 "자동" 표시). 맞게 읽혔으면 항목을 `adapters.json` 으로 옮긴다.
@@ -25,6 +26,7 @@
 - [ ] 큰 다운로드(gui-wm 계열 `--max-gb 120` 등): 하영님이 진행.
 
 ## 끝남
+- 2026-12-13 사내 draft 가 끝까지 돎 (약 8분, 24개 점수). ADAPT-ERR 행을 치명으로 · R3/R5/GUI 규칙 오류가 데이터셋을 죽이지 않게 · R9-f 근거 표시
 - 2026-12-13 Stage 2 멈춤 방지: 사전 읽기가 `--draft` 를 따름, 데이터셋별 시간 제한(`--dataset-timeout`), 진행 로그, `--nice` 10
 - 2026-12-11 Stage 1 사내 첫 실행 크래시 수정 (parquet 이미지 열, 문자열 행, 큰 json), license YAML list 읽기, csv/tsv reader
 - 2026-12-11 Stage 1 gate 근거(evidence) · 첫 행 표본 저장, Stage 1 viewer

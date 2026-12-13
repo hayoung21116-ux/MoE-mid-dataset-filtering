@@ -50,6 +50,11 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   그래서 (1) 사전도 `min(--limit, 3000)` 행만 읽고 (2) 데이터셋마다 읽기 · 점수 매기기에 `--dataset-timeout`(기본 300초, `signal.alarm`)을 걸어
   넘으면 그 데이터셋만 건너뛰고 로그에 남기며 (3) 진행 로그 `[k/N]` 를 찍고 (4) 공유 서버라서 `--nice` 기본 10 으로 CPU 우선순위를 낮췄다.
   사내 서버에서 실제로 어느 데이터셋이 느렸는지는 아직 모른다 (다음 로그의 `시간 초과` 줄로 확인).
+- **adapter 가 못 읽은 행(ADAPT-ERR)은 치명(drop)으로 센다 (2026-12-13).** 사내 `--draft` 로그에서 `vulture/miniwob-sft-data` 가 48/96행을 못 읽었는데도
+  `A 96 · drop 0` 으로 나왔다 (0점 = A 로 셈). 읽지도 못한 행이 통과하면 안 되므로 치명으로 바꿨다. R3 · R5 · GUI 전용 규칙도 열 이름 차이로 터져도
+  데이터셋 전체가 죽지 않고 `R5-ERR` 등 치명으로 남긴다 (`johannhartmann/nnetnav-exploration-browseruse` 가 R13 `KeyError: 'episode'` 로 죽었음).
+- **R9-f 메시지에 근거를 더했다.** `webagent_policy_rationale_formatted` 가 300/300 "깨진 문장 (모르는 단어 0%, 이상한 기호 0)" 이었다. 단어 120개 초과 조건이
+  걸린 것으로 보이며 instruction 열을 잘못 읽었을 가능성이 크다. 메시지에 단어 수와 앞 80자를 넣었다 (원인 확인은 다음 로그에서).
 
 ## 알려진 한계 · 주의
 
