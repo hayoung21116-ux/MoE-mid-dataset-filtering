@@ -9,6 +9,7 @@
 - [ ] `EVAL_BENCHMARKS` (R10 평가 벤치 목록): 하영님이 정해 주면 넣는다. 지금은 비어 있음.
 
 ## 사내 실행 결과를 받아야 하는 것 (로그가 들어오면)
+- [ ] **Stage 2 `--draft` 멈춤 수정판 확인 (12/13)**: 로그에 `R9 사전용으로 N개` · `[k/N]` 줄이 나오는지, `시간 초과` 가 뜬 데이터셋이 어디인지. 느린 데이터셋 원인(큰 파일 · 형식)은 그걸로 판단.
 - [ ] **Stage 2 초안(`--draft`) 결과 확인**: `stage2_summary.jsonl` · `adapters.auto.md`. built-in 9개의 `ADAPT-ERR` 비율이 높으면 열 이름 차이 (`check` 로 확인).
 - [ ] **자동 추정 `ok` 로 점수 매겨진 데이터셋의 케이스 예시를 사람이 확인** (viewer 의 "자동" 표시). 맞게 읽혔으면 항목을 `adapters.json` 으로 옮긴다.
 - [ ] `adapters.auto.md` 의 **`review`** 데이터셋: 항목을 보고 고치거나 새 형식이 필요한지 판단.
@@ -24,6 +25,7 @@
 - [ ] 큰 다운로드(gui-wm 계열 `--max-gb 120` 등): 하영님이 진행.
 
 ## 끝남
+- 2026-12-13 Stage 2 멈춤 방지: 사전 읽기가 `--draft` 를 따름, 데이터셋별 시간 제한(`--dataset-timeout`), 진행 로그, `--nice` 10
 - 2026-12-11 Stage 1 사내 첫 실행 크래시 수정 (parquet 이미지 열, 문자열 행, 큰 json), license YAML list 읽기, csv/tsv reader
 - 2026-12-11 Stage 1 gate 근거(evidence) · 첫 행 표본 저장, Stage 1 viewer
 - 2026-12-11 text_obs 가 다른 형식 파일도 확인 (enigmalabs 오제외 수정)

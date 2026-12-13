@@ -25,8 +25,10 @@ import csv
 import datetime as dt
 import hashlib
 import json
+import os
 import logging
 import random
+import signal
 import re
 import subprocess
 import sys
@@ -272,16 +274,47 @@ def cmd_check(args):
 
 
 AUTO_ROWS = 30
+DEFAULT_TIMEOUT = 300   # 데이터셋 하나를 읽는 · 점수 매기는 데 쓸 수 있는 최대 초 (넘으면 건너뛰고 로그)
 
 
-def run_autoconfig(entries: list[dict], rows_n: int = AUTO_ROWS) -> dict:
+class DatasetTimeout(Exception):
+    pass
+
+
+class time_limit:
+    """with time_limit(초): ... 안이 그 시간을 넘으면 DatasetTimeout. (Linux 메인 스레드 · 0 이면 끔)
+    한 데이터셋(거대한 파일 등)이 전체 실행을 몇십 분씩 막는 것을 막는다."""
+
+    def __init__(self, seconds):
+        self.sec = int(seconds or 0)
+
+    def __enter__(self):
+        if self.sec > 0 and hasattr(signal, "SIGALRM"):
+            def _raise(signum, frame):
+                raise DatasetTimeout(f"{self.sec}초 넘음")
+            self._old = signal.signal(signal.SIGALRM, _raise)
+            signal.alarm(self.sec)
+        return self
+
+    def __exit__(self, *a):
+        if self.sec > 0 and hasattr(signal, "SIGALRM"):
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, self._old)
+        return False
+
+
+def run_autoconfig(entries: list[dict], rows_n: int = AUTO_ROWS, timeout: int = DEFAULT_TIMEOUT) -> dict:
     """adapter 가 없는 데이터셋마다 앞 몇 행으로 항목을 추정한다. {id: propose() 결과}"""
     import stage2_autoconfig as ac
     out = {}
-    for e in entries:
+    for k, e in enumerate(entries, 1):
+        t0 = time.time()
         try:
-            _, rows, _, _ = load_dataset_rows(e, rows_n, None, 0)
-            out[e["id"]] = ac.propose(e["id"], rows)
+            with time_limit(timeout):
+                _, rows, _, _ = load_dataset_rows(e, rows_n, None, 0)
+                out[e["id"]] = ac.propose(e["id"], rows)
+            if time.time() - t0 > 20:
+                log.info("[%d/%d] [%s] 자동 추정에 %.0fs 걸림 (느린 데이터셋)", k, len(entries), e["id"], time.time() - t0)
         except Exception as ex:
             out[e["id"]] = dict(status="skip", entry=None, stats={}, reasons=[f"행 읽기 실패: {type(ex).__name__}: {ex}"[:150]])
     return out
@@ -309,10 +342,11 @@ def cmd_autoconfig(args):
     print(f"ok {c['ok']} · review {c['review']} · skip {c['skip']}  → {args.out} · {args.out.with_suffix('.md')}")
 
 
-def survey_columns(e: dict) -> dict:
+def survey_columns(e: dict, timeout: int = DEFAULT_TIMEOUT) -> dict:
     """adapter 가 없는 데이터셋의 열 이름 · 타입 · 값 앞부분 (adapters.json 항목을 쓸 때 보는 자료)."""
     try:
-        _, rows, _, _ = load_dataset_rows(e, 2, None, 0)
+        with time_limit(timeout):
+            _, rows, _, _ = load_dataset_rows(e, 2, None, 0)
     except Exception as ex:
         return dict(error=f"{type(ex).__name__}: {ex}"[:150], columns={}, guess="읽지 못함")
     if not rows or not isinstance(rows[0], dict):
@@ -339,6 +373,11 @@ def write_adapter_todo(out: Path, rows: list[dict]):
 
 
 def cmd_score(args):
+    if args.nice:  # 사내 공유 서버: 다른 작업을 막지 않게 우선순위를 낮춘다 (Stage 1 과 같음)
+        try:
+            os.nice(args.nice)
+        except OSError:
+            pass
     n_ad = rr.load_adapters(args.adapters)
     if args.draft and args.limit is None:  # 초안: 데이터셋마다 앞 300행만 (전체 실행 전 점검용)
         args.limit = DRAFT_ROWS
@@ -386,7 +425,7 @@ def cmd_score(args):
         if missing:
             import stage2_autoconfig as ac
             log.info("adapter 없는 %d개를 열 이름 · 값 모양으로 자동 추정합니다 (앞 %d행씩, 표본에 실제로 돌려 확인)", len(missing), AUTO_ROWS)
-            auto_res = run_autoconfig(missing)
+            auto_res = run_autoconfig(missing, AUTO_ROWS, args.dataset_timeout)
             for ds, r in auto_res.items():
                 if r["status"] == "ok":
                     rr.register_adapter(ds, r["entry"], "auto")
@@ -414,29 +453,43 @@ def cmd_score(args):
         todo_rows = []
         for x in no_ad:
             e = next(y for y in entries if y["id"] == x["dataset"])
-            todo_rows.append(dict(dataset=e["id"], category=e.get("category"), path=e.get("path"), **survey_columns(e)))
+            todo_rows.append(dict(dataset=e["id"], category=e.get("category"), path=e.get("path"), **survey_columns(e, args.dataset_timeout)))
         write_adapter_todo(out, todo_rows)
         log.warning("adapter 없음 %d개 → 점수 못 매김. 열 이름 · 형식 추정은 %s (adapters.json 에 항목을 추가하세요)",
                     len(no_ad), out / "adapter_todo.md")
     # R9 가 쓰는 '아는 단어' 사전: 이번에 돌리는 데이터셋들의 관찰 앞부분으로 만든다
     vocab_rows = {}
-    for e in todo:
-        if e["id"] in rr.VOCAB_DATASETS:
-            try:
-                _, rows, _, _ = load_dataset_rows(e, VOCAB_ROWS, None, args.seed)
-                vocab_rows[e["id"]] = rows
-            except Exception:
-                log.exception("[%s] vocab 용 읽기 실패", e["id"])
+    vocab_n = min(args.limit, VOCAB_ROWS) if args.limit else VOCAB_ROWS   # --draft · --limit 이면 사전도 그만큼만
+    vocab_todo = [e for e in todo if e["id"] in rr.VOCAB_DATASETS]
+    log.info("R9 사전용으로 %d개 데이터셋의 앞 %d행씩 읽습니다", len(vocab_todo), vocab_n)
+    for k, e in enumerate(vocab_todo, 1):
+        t0 = time.time()
+        try:
+            with time_limit(args.dataset_timeout):
+                _, rows, _, _ = load_dataset_rows(e, vocab_n, None, args.seed)
+            vocab_rows[e["id"]] = rows
+            log.info("  [%d/%d] [%s] %d행 %.1fs", k, len(vocab_todo), e["id"], len(rows), time.time() - t0)
+        except DatasetTimeout as ex:
+            log.error("  [%d/%d] [%s] 사전용 읽기 시간 초과 (%s) → 사전에서 뺌", k, len(vocab_todo), e["id"], ex)
+        except Exception:
+            log.exception("[%s] vocab 용 읽기 실패", e["id"])
     vocab = rr.build_vocab(vocab_rows)
-    log.info("R9 vocab: 데이터셋 %d개 × 앞 %d행, 단어 %d개", len(vocab_rows), VOCAB_ROWS, len(vocab.c))
+    log.info("R9 vocab: 데이터셋 %d개 × 앞 %d행, 단어 %d개", len(vocab_rows), vocab_n, len(vocab.c))
     del vocab_rows
     rng = random.Random(args.seed)
     picks, summary = [], [run_line]
     with (out / "stage2_rows.jsonl").open("w", encoding="utf-8") as fout:
-        for e in todo:
+        for k, e in enumerate(todo, 1):
             case_rows = collections.defaultdict(list)
+            log.info("[%d/%d] [%s] 점수 매기는 중", k, len(todo), e["id"])
             try:
-                r = score_one(e, vocab, args, run_id, fout, case_rows)
+                with time_limit(args.dataset_timeout):
+                    r = score_one(e, vocab, args, run_id, fout, case_rows)
+            except DatasetTimeout as ex:
+                log.error("[%s] 시간 초과 (%s) → 건너뜀. --dataset-timeout 을 늘리거나 --limit 을 줄여 이 데이터셋만 다시", e["id"], ex)
+                summary.append(dict(type="dataset", run_id=run_id, dataset=e["id"], decision="시간 초과",
+                                    hold_reasons=[f"{args.dataset_timeout}초 안에 못 끝냄 (파일이 매우 크거나 행이 큼)"]))
+                continue
             except Exception as ex:
                 log.exception("[%s] 실패", e["id"])
                 summary.append(dict(type="dataset", run_id=run_id, dataset=e["id"], decision="오류", hold_reasons=[repr(ex)[:200]]))
@@ -507,6 +560,9 @@ def main(argv=None):
     s.add_argument("--include-held", action="store_true", help=argparse.SUPPRESS)  # 예전 옵션: 이제 기본값이라 아무 일도 안 함
     s.add_argument("--draft", action="store_true", help=f"초안: 데이터셋마다 앞 {DRAFT_ROWS}행만, 결과는 stage2-draft 폴더 (--limit 으로 바꿀 수 있음)")
     s.add_argument("--adapters", type=Path, help="설정 기반 adapter 파일 (기본: 이 폴더의 adapters.json)")
+    s.add_argument("--dataset-timeout", type=int, default=DEFAULT_TIMEOUT,
+                   help="데이터셋 하나를 읽거나 점수 매기는 최대 초. 넘으면 그 데이터셋만 건너뛰고 계속 (0 이면 제한 없음)")
+    s.add_argument("--nice", type=int, default=10, help="CPU 우선순위를 낮춤 (기본 10, 0 이면 끔)")
     s.add_argument("--no-auto", action="store_true", help="adapter 없는 데이터셋의 자동 추정을 끔 (기본: 추정해서 ok 인 것만 씀)")
     s.add_argument("--list", type=Path, help="Stage 1 없이 돌릴 때 데이터셋 목록 (data_loader.py 형식)")
     s.add_argument("--data-root", type=Path)

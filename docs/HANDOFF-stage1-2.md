@@ -97,6 +97,8 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 - **파일 지도 변경 (12/11, 아래 2절 표 이후):** `stage2_adapters.py`(설정 기반 일반 adapter), `adapters.json`(데이터셋별 설정),
   `stage2_autoconfig.py`(adapter 자동 추정), `stage1_viewer.html` · `stage2_viewer.html`(결과 보기), `data_loader.py` 에 csv/tsv · 큰 json 앞부분 ·
   다른 형식 파일 읽기(`alt_files`) 추가. Stage 2 는 `score` · `check` · `autoconfig` · `precision` 명령.
+- **12/13 사내 `--draft` 가 R9 사전 만드는 단계에서 48분 넘게 멈췄다** (로그가 "adapter 없음 88개" 줄에서 끝). 수정: 사전 읽기가 `--draft`/`--limit` 를 따르고,
+  데이터셋별 시간 제한 `--dataset-timeout`(기본 300초) · 진행 로그 · `--nice` 10 을 넣었다. 수정판 결과는 아직 못 봤다.
 - 자동 시험은 없다. 아래 5절의 가짜 폴더 실행으로 확인한다.
 
 ---
