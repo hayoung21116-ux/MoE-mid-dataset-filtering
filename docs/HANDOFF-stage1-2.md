@@ -1,7 +1,8 @@
-# 인수인계: MoE mid-training 데이터 필터 Stage 1 · 2 코드 (2026-12-11)
+# 인수인계: MoE mid-training 데이터 필터 Stage 1 · 2 코드 (마지막 갱신 2026-12-13)
 
 새 세션이 이 문서 하나로 코드를 이해하고 다음 일을 정할 수 있게 쓴 안내서.
-**먼저 읽을 것:** 이 문서 → `stage1-2-run.md`(실행법 · 출력 형식) → `row-filter-rules.md`(규칙 정의).
+**먼저 읽을 것:** 이 문서 → `DECISIONS.md`(**왜** 이렇게 했나, 하영님이 정한 것) → `TODO.md`(할 일) → `stage1-2-run.md`(실행법 · 출력 형식) → `row-filter-rules.md`(규칙 정의).
+커밋 메시지는 "무엇"만 짧게 적으므로 **이유는 `DECISIONS.md` 에서** 찾는다. `git log` 만으로는 부족하다.
 
 ---
 
@@ -88,33 +89,21 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ---
 
-## 3. 지금 상태 (2026-12-11)
+## 3. 지금 상태 (2026-12-13)
 
-- 커밋: `9d07c95` (parquet 이미지 열 건너뜀), `36d32b8` (runs/<MMDD-HHMM> 자동 폴더) 까지 푸시됨.
-- 하영님의 첫 사내 Stage 1 실행은 `anaisleila/computer-use-data-psai`(1GB 스크린샷 parquet 16개)에서 죽었다 →
-  고친 코드로 **다시 돌리는 중**. 다음 입력은 그 `stage1.log` · `stage1_gates.md` 일 가능성이 크다.
-- `CognitiveKernel/WebEvolver`, `saital/browser-agent-phase1-sft-action-only` 는 아직 받는 중이라 건너뛰어졌다.
-- 자동 시험은 없다. 아래 5절의 가짜 폴더 실행으로 확인한다. (이 저장소는 12/11 에 worklog_agent 의 `worklogs/moe/` 에서 분리됨)
+- 코드는 이 저장소(`main`). 하영님이 사내 서버에서 `git pull` 해서 돌린다. 마지막으로 확인한 사내 실행(12/11): Stage 1 은
+  120개 중 통과 17 · 보류 95 · 제외 8 (오래된 코드 기준, 그 뒤 license · csv · 다른 형식 파일 확인을 고침 → 다시 돌린 결과는 못 봤다).
+  Stage 2 `--draft` 는 돌았고 adapter 없는 데이터셋이 약 100개였다 (그 뒤 자동 추정을 넣었다).
+- **파일 지도 변경 (12/11, 아래 2절 표 이후):** `stage2_adapters.py`(설정 기반 일반 adapter), `adapters.json`(데이터셋별 설정),
+  `stage2_autoconfig.py`(adapter 자동 추정), `stage1_viewer.html` · `stage2_viewer.html`(결과 보기), `data_loader.py` 에 csv/tsv · 큰 json 앞부분 ·
+  다른 형식 파일 읽기(`alt_files`) 추가. Stage 2 는 `score` · `check` · `autoconfig` · `precision` 명령.
+- 자동 시험은 없다. 아래 5절의 가짜 폴더 실행으로 확인한다.
 
 ---
 
-## 4. 다음에 할 일 (우선순위 순으로 생각해 볼 것)
+## 4. 다음에 할 일
 
-1. **사내 Stage 1 로그 읽고 고치기.** 볼 것:
-   - `읽음:` 줄 없이 끝난 데이터셋 = 거기서 죽음. 파일 형식 · 크기를 HF tree API 로 확인하면 원인이 보인다
-     (`https://huggingface.co/api/datasets/<id>/tree/main?recursive=1`).
-   - "있는 파일: .zip / .h5 / .tar.gz / .pkl" 로 보류된 것 → 그 형식 reader 를 추가할지 하영님께 묻는다.
-   - 판정이 이상한 것 (예: 라이선스가 있는데 hold, AXTree 가 있는데 text_obs fail) → gate 정규식 수정.
-   - 데이터셋마다 `최대 메모리` 줄로 무거운 것을 찾는다.
-2. **Stage 2 adapter 문제 — 가장 큰 숙제.** `row_rules_sim.adapt` 는 9개 데이터셋만 안다.
-   Stage 1 을 통과한 나머지는 Stage 2 에서 "adapter 없음" 으로 빠진다. 제안했지만 아직 안 만든 안:
-   - 형식이 같은 데이터셋끼리 **family adapter** (예: `messages` chat 형식, ShareGPT `conversations`, Mind2Web 계열,
-     AndroidControl 계열) 를 만들고, 데이터셋 → family · 필드 경로를 **설정 파일(yaml/json)** 로 매핑.
-   - 그러면 새 데이터셋은 설정 한 줄로 붙는다. 하영님이 "새 데이터셋마다 코드를 고쳐야 하나?" 라고 물었던 이유.
-   - 만들기 전에 Stage 1 통과 목록을 받아 형식을 묶어 보고 하영님과 범위를 정하는 것이 좋다.
-3. **R10 평가 벤치 목록** (`EVAL_BENCHMARKS`) — 하영님이 정해 주면 넣는다. 지금은 비어 있음.
-4. **큰 다운로드**: gui-wm 계열은 `download_datasets.py --max-gb 120` 등으로 따로. 하영님이 진행.
-5. Stage 3 (LLM judge) 코드는 하영님이 요청하면. 설계는 `stage3-llm-judge.md`.
+`TODO.md` 를 본다 (우선순위 · 하영님 결정 대기 · 사내 로그가 필요한 것 구분). 작업을 끝내면 `TODO.md` 와 이 문서 3절을 갱신한다.
 
 ---
 
