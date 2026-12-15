@@ -160,6 +160,7 @@ python $REPO/scripts/stage2_row_scores.py score --stage1 latest --limit 300
 
 - `row-filter-rules.md` — 규칙 정의 (Stage 1 gate, Stage 2 규칙, Stage 3 연결)
 - `rule-case-scoring.md` — 규칙 케이스별 점수와 근거
+- `rules-explained.md` — 발표용 쉬운 설명: 규칙마다 "코드가 어떻게 알아내나" (12/15)
 - `score-sheet-browser-use.md`, `score-sheet-gui-agent.md` — 시뮬레이션 점수표와 데이터셋 판정
 - `stage1-2-run.md` — 실행 명령 · 로그 · 출력 필드
 - `stage3-llm-judge.md` — LLM judge 설계

@@ -93,6 +93,7 @@
 - [ ] 자동 추정 `ok` 로 점수 매겨진 데이터셋의 케이스 예시를 사람이 확인한다 (viewer 의 "자동" 표시). 맞게 읽혔으면 항목을 `adapters.json` 으로 옮긴다.
 
 ## 끝남
+- 2026-12-15 발표용 규칙 설명 `docs/rules-explained.md` (R1–R9 · R13, 판별 방법 포함)
 - 2026-12-15 사내 전체 실행 `s2-20261215-122528` 이 끝까지 돎 (약 15분, 느린 것은 Mind2Web-HTML-with-tao 106초). 12/13 의심 사항을 정리했다.
   - nnetnav-exploration: built-in 으로 300행 점수, ADAPT-ERR 없음
   - nnetnav-wa: config 로 점수
