@@ -1,4 +1,4 @@
-# 할 일 (마지막 갱신: 2026-12-13)
+# 할 일 (마지막 갱신: 2026-12-15)
 
 끝낸 일은 지우지 말고 맨 아래 "끝남" 으로 옮기고 날짜를 적는다. 우선순위 순.
 
@@ -6,6 +6,7 @@
 - [ ] **Stage 1 규칙이 너무 엄격한가?** 12/11 로그에서 보류가 93~95/120. 제안 3가지 중 하영님이 고르지 않았다:
   (1) 그대로 + Stage 2 가 보류도 점수 (지금 이 상태), (2) 라이선스 없음을 hold → note, (3) text_obs "형식 못 찾음"을 hold → note.
   **묻지 않고 바꾸지 말 것.**
+- [ ] **N1–N5 임계값 확인** (`score-sheet-browser-use.md` 3-2절): 20자 · 100자 · 100만 자 · 깨진 글자 1% / 5%. Claude 가 정한 시작값.
 - [ ] `EVAL_BENCHMARKS` (R10 평가 벤치 목록): 하영님이 정해 주면 넣는다. 지금은 비어 있음.
 
 ## 사내 실행 결과를 받아야 하는 것 (로그가 들어오면)
@@ -18,6 +19,8 @@
 - [ ] 정밀도 확인: `verify_samples.csv` 의 `check` 열을 사람이 채우면 `stage2_row_scores.py precision` 이 `precision.md` 를 쓴다 (precision < 80% → 규칙 고침).
 
 ## 코드 일
+- [ ] **`scripts/stage2_generic.py` (N1–N5) 가 이 저장소에 없다.** 문서(3-2절)는 12/14 사내에서 고쳐 12/15 올렸지만 코드는 아직 안 올라옴.
+  사내에서 만든 것이 있으면 받아서 올리고, 없으면 문서대로 구현한다.
 - [ ] **Stage 2 가 text_obs note 데이터셋(주 파일 말고 다른 파일에 관찰이 있는 경우, 예: enigmalabs)을 읽도록** adapter 확장.
 - [ ] **새 형식 adapter**: DOM JSON (`isaiahbjork/webagent-dom`), Android view hierarchy · GUI 계열(AndroidControl-style, `adapters.json` 로는 아직 불가), tool-call transcript.
 - [ ] 자동 추정 개선: `stanfordnlp/nnetnav-wa` 가 `skip` 이 됨 (HF 표본이 잘려서일 수 있음 → 사내 데이터로 다시 확인).
@@ -26,6 +29,7 @@
 - [ ] 큰 다운로드(gui-wm 계열 `--max-gb 120` 등): 하영님이 진행.
 
 ## 끝남
+- 2026-12-15 하영님이 사내에서 고친 `score-sheet-browser-use.md` 반영 (3-2절 N1–N5, 3-3절 읽기 오류)
 - 2026-12-13 사내 draft 가 끝까지 돎 (약 8분, 24개 점수). ADAPT-ERR 행을 치명으로 · R3/R5/GUI 규칙 오류가 데이터셋을 죽이지 않게 · R9-f 근거 표시
 - 2026-12-13 Stage 2 멈춤 방지: 사전 읽기가 `--draft` 를 따름, 데이터셋별 시간 제한(`--dataset-timeout`), 진행 로그, `--nice` 10
 - 2026-12-11 Stage 1 사내 첫 실행 크래시 수정 (parquet 이미지 열, 문자열 행, 큰 json), license YAML list 읽기, csv/tsv reader

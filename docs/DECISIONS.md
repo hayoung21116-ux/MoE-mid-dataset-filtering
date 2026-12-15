@@ -56,6 +56,11 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 - **R9-f 메시지에 근거를 더했다.** `webagent_policy_rationale_formatted` 가 300/300 "깨진 문장 (모르는 단어 0%, 이상한 기호 0)" 이었다. 단어 120개 초과 조건이
   걸린 것으로 보이며 instruction 열을 잘못 읽었을 가능성이 크다. 메시지에 단어 수와 앞 80자를 넣었다 (원인 확인은 다음 로그에서).
 
+- **trajectory 가 아닌 데이터셋에 일반 텍스트 규칙 N1–N5 (2026-12-14, 하영님이 사내에서 문서 수정 → 12/15 반영).**
+  Stage 1 을 통과했지만 action · 관찰이 없는 데이터셋(HTML 변환 · 추출 · QA 등)은 `보류 (trajectory 아님 후보)` 로 두고 빈 텍스트 · 길이 · 깨진 글자 ·
+  중복만 본다 (`docs/score-sheet-browser-use.md` 3-2절). 임계값(20자 · 100자 · 100만 자 · 1% · 5%)은 Claude 가 정한 시작값이며 하영님 확인 대기.
+  같은 문서에 3-3절 읽기 오류(`ADAPT-ERR` 치명, `<규칙>-ERR` 0점)도 정리됐다.
+
 ## 알려진 한계 · 주의
 
 - Stage 2 의 built-in adapter 9개는 HF datasets-server 앞 300행으로 만들었다. **사내 로컬 파일과 열 이름이 다를 수 있다**
