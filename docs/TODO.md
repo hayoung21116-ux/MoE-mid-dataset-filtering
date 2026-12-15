@@ -38,6 +38,14 @@
     - (1) 확정 치명 한 케이스가 한 데이터셋의 30% 넘게 걸리면 drop 대신 `보류 (adapter 확인)` 로 둔다.
     - (2) R2-c/R2-d 를 `의심` 으로 내린다. 12/13 부터 후보였다.
   - **할 일:** 데이터셋마다 id 형식(`a252` · 잘린 관찰 · pruned tree)을 확인한다.
+- [ ] **R2-b 를 나눌지 결정 (12/15).** 지금 R2-b 는 확정 −20 인데, 성격이 다른 두 경우가 섞여 있다.
+  - **`type` → 입력창이 아닌 요소** (`type → [114] ListMarker`, `type → [6] link`): 대체로 진짜 오류다. 확정 −20 을 유지한다.
+  - **`click` → StaticText** (Mind2Web-axtree 92/300 = 31%, `click → [1034] StaticText`): 오탐 가능성이 크다.
+    실제 브라우저에서는 링크 · 버튼 안의 글자를 눌러도 클릭이 전달된다. Mind2Web 은 사람이 클릭한 기록이라 가장 안쪽 StaticText 가 잡히기 쉽다.
+  - **안:**
+    - (1) `click` → StaticText 를 별도 케이스로 떼어 휴리스틱 0점 또는 −10 으로 둔다.
+    - (2) AXTree 들여쓰기로 부모를 찾고, 부모가 link · button 이면 정상으로 본다 (코드가 조금 늘어남).
+  - 정해지면 `rules-explained.md` · `rule-case-scoring.md` · 점수표도 고친다.
 - [ ] 의심으로 더 내릴 케이스: R3-g. precision 결과를 보고 결정한다.
 - [ ] flow-diagram 3절의 멈추는 조건(precision ≥ 80%, A 놓친 비율 ≤ 10%, 판정 두 번 연속 같음)은 시작값이다.
 - [ ] N1–N5 임계값 확인 (`score-sheet-browser-use.md` 3-2절): 20자 · 100자 · 100만 자 · 깨진 글자 1% / 5%. Claude 가 정한 시작값이다.
