@@ -82,7 +82,20 @@
   - N 케이스 줄이 해당 dataset 줄보다 먼저 출력된다.
 
 ## 코드 일 (그 밖)
-- [ ] **Stage 3 후보 고르기** (`flow-diagram.md` PICK: review 전부 · B/C · drop 케이스별 50 · A 무작위 200, episode 단위) → `stage3_candidates.jsonl`. 그다음 LLM judge 를 만들고, review 행의 최종 판정을 반영한다.
+- [ ] **Stage 3 후보 고르기** → `stage3_candidates.jsonl`. 단위는 episode. 그다음 LLM judge 를 만들고 review 행의 최종 판정을 반영한다.
+  - **후보 묶음** (`flow-diagram.md` PICK):
+    - review 전부
+    - B · C 전부 (최대 1,000)
+    - drop 케이스별 무작위 50
+    - A 무작위 200
+    - **LLM 고침 대상 전부** (12/15 추가)
+  - **LLM 고침 대상:**
+    - R3-d (실패 run, 이유 없음): relabel 하면 −10
+    - R9-f (깨진 instruction): 다시 쓰면 −10
+    - `stage3-llm-judge.md` 2절에 이미 "살리고 싶은 만큼 전부" 로 적혀 있다.
+  - **지금 빠진 것:**
+    - PICK 은 R3-d 를 "drop 케이스별 50" 으로만 뽑는다. 12/15 go-browse-wa 는 216행 중 50행만 후보가 된다.
+    - Stage 2 출력에 "고칠 수 있는 치명" 표시가 없다. 후보를 고를 때 case 이름으로 묶거나, `row_rules_sim` 에 `FIXABLE_CASES` 를 두고 rows 파일에 `fixable` 을 적는다.
 - [ ] **새 형식 adapter:**
   - DOM JSON (`isaiahbjork/webagent-dom`)
   - Android view hierarchy · GUI 계열 (AndroidControl-style, `adapters.json` 로는 아직 불가)
