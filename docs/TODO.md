@@ -64,7 +64,11 @@
     - (2) 관찰 형식을 못 읽었고 50 token 미만: 12/15 R8-c 대부분이 여기로 보인다 (G-Skill_WebShop 164/300, srr-webshop 51/300, saital 86/300, tcod-webshop 32/300).
       ≈2~6 token 은 관찰이 사실상 없다 (adapter 가 다른 칸을 읽었을 수도). ≈43~49 token 은 WebShop 검색 화면 같은 정상일 수 있다.
   - 먼저 사내에서 G-Skill_WebShop · saital 의 짧은 관찰 샘플을 직접 본다.
-  - 발표용 `rules-explained.md` 에서는 정해질 때까지 R8-c 를 뺐다.
+  - **R8-d · R8-e 를 어디에 둘지 정한다.** "누를 요소가 하나도 없는데 click · type" (치명) / "누를 요소 없음, 이동 · 멈춤" (0).
+    - 길이 규칙(R8) 안에 있어 개념이 헷갈린다 (하영님 12/15). R2 쪽으로 옮기거나 따로 이름을 붙이는 안.
+    - 빼면 안 되는 이유: 12/15 R8-d 는 WM-webarena-sft 10 · html-boilerplate 10 · Synatra 3 · AutoSurfer · web-value-sft · WPRM 1씩이 R2 가 안 도는 데이터셋(action 에서 id 를 못 읽음)이다. R8-d 가 없으면 이 행들은 A 로 남는다.
+      R2 가 돌아도 StaticText 만 있는 화면의 click 은 R2-b −20 이라 치명이 아니다.
+  - 발표용 `rules-explained.md` 에서는 정해질 때까지 R8-c · R8-d · R8-e 를 뺐다.
 - [ ] 의심으로 더 내릴 케이스: R3-g. precision 결과를 보고 결정한다.
 - [ ] flow-diagram 3절의 멈추는 조건(precision ≥ 80%, A 놓친 비율 ≤ 10%, 판정 두 번 연속 같음)은 시작값이다.
 - [ ] N1–N5 임계값 확인 (`score-sheet-browser-use.md` 3-2절): 20자 · 100자 · 100만 자 · 깨진 글자 1% / 5%. Claude 가 정한 시작값이다.
