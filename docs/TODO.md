@@ -52,6 +52,9 @@
   - **안:**
     - (1) `click` → StaticText 를 별도 케이스로 떼어 휴리스틱 0점 또는 −10 으로 둔다.
     - (2) AXTree 들여쓰기로 부모를 찾고, 부모가 link · button 이면 정상으로 본다 (코드가 조금 늘어남).
+  - **R5-d 도 같이 정한다.** "누를 수 없는 요소를 클릭했고 화면 변화 없음" (지금 확정 −20). 원인이 R2-b 의 `click` → StaticText 와 같다.
+    확정 치명으로 올리지 않고, 올린다면 의심(review)까지만. 안 (2) 의 부모 확인이 두 규칙 모두에 쓰인다.
+    영향: R5 는 nnetnav-exploration 에서만 돌고 R5-d 는 2/300. 발표용 `rules-explained.md` 에서는 정해질 때까지 R5-d 를 뺐다.
   - 정해지면 `rules-explained.md` · `rule-case-scoring.md` · 점수표도 고친다.
 - [ ] 의심으로 더 내릴 케이스: R3-g. precision 결과를 보고 결정한다.
 - [ ] flow-diagram 3절의 멈추는 조건(precision ≥ 80%, A 놓친 비율 ≤ 10%, 판정 두 번 연속 같음)은 시작값이다.
