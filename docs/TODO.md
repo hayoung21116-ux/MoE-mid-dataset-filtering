@@ -56,6 +56,15 @@
     확정 치명으로 올리지 않고, 올린다면 의심(review)까지만. 안 (2) 의 부모 확인이 두 규칙 모두에 쓰인다.
     영향: R5 는 nnetnav-exploration 에서만 돌고 R5-d 는 2/300. 발표용 `rules-explained.md` 에서는 정해질 때까지 R5-d 를 뺐다.
   - 정해지면 `rules-explained.md` · `rule-case-scoring.md` · 점수표도 고친다.
+- [ ] **R8 길이 기준 다시 정하기 (12/15, 하영님 결정 대기).** 50 · 32K 는 가운데 쪽은 맞지만 양 끝이 안 맞는다.
+  - **32K 위:** 3만~6만 token 은 잘라도 대부분 남아 −10 이 맞다. 그런데 Mind2Web-HTML-cleaned-lite-with-tao 는 300/300 이 ≈65만~85만 token 이라 32K 로 자르면 5% 만 남는데도 −10 (B) 이다. 더 세게 봐야 한다.
+    32K 자체는 mid-training context 길이에 맞춘다. token 은 글자 ÷ 4 어림이라 HTML 은 실제보다 짧게 잡힌다.
+  - **R8-c 를 둘로 나눈다.** 코드에는 R8-c 로 가는 길이 둘이다.
+    - (1) AXTree · HTML 로 읽었고 누를 요소가 있는데 50 token 미만: 로그인 화면처럼 짧아도 정상이다. 0 점으로 바꾸자는 쪽 (하영님 의견).
+    - (2) 관찰 형식을 못 읽었고 50 token 미만: 12/15 R8-c 대부분이 여기로 보인다 (G-Skill_WebShop 164/300, srr-webshop 51/300, saital 86/300, tcod-webshop 32/300).
+      ≈2~6 token 은 관찰이 사실상 없다 (adapter 가 다른 칸을 읽었을 수도). ≈43~49 token 은 WebShop 검색 화면 같은 정상일 수 있다.
+  - 먼저 사내에서 G-Skill_WebShop · saital 의 짧은 관찰 샘플을 직접 본다.
+  - 발표용 `rules-explained.md` 에서는 정해질 때까지 R8-c 를 뺐다.
 - [ ] 의심으로 더 내릴 케이스: R3-g. precision 결과를 보고 결정한다.
 - [ ] flow-diagram 3절의 멈추는 조건(precision ≥ 80%, A 놓친 비율 ≤ 10%, 판정 두 번 연속 같음)은 시작값이다.
 - [ ] N1–N5 임계값 확인 (`score-sheet-browser-use.md` 3-2절): 20자 · 100자 · 100만 자 · 깨진 글자 1% / 5%. Claude 가 정한 시작값이다.
