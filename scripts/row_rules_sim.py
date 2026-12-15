@@ -246,6 +246,19 @@ def adapt(ds: str, rows: list[dict]) -> list[dict]:
 
 
 # --------------------------------------------------------------------------- 규칙
+# 확신도 (2026-12-15, 하영님 결정). 규칙 함수는 그대로 두고 Stage 2 가 이 표로 행 등급을 정한다.
+# - 확정: 구조 · 결정적 판정 (파싱 실패, 완전 중복, 트리 없음 등). 치명이면 자동 drop.
+# - 휴리스틱: 의미를 대신 재는 판정 (깨진 문장, 오류 화면 문구, 왕복, 유사 묶음). 오탐이 있을 수 있다.
+# - 의심: 휴리스틱인데 치명인 케이스. drop 하지 않고 등급 "review" 로 두어 Stage 3 (LLM · 사람) 확인을 받는다.
+#   R1-d1 · R1-d3 은 이름표일 뿐 판정 근거는 "action 을 못 뽑음" 이라 확정으로 둔다.
+REVIEW_CASES = {"R9-f": "깨진 instruction 판정은 사전 · 임계값 휴리스틱 (12/13 webagent_policy_rationale_formatted 300/300 오탐 의심)"}
+HEURISTIC_CASES = {"R4-f", "R6-d", "R9-b", "R9-c", "R9-d", "R9-f", "R13-b", "R13-c", "R13-d"}
+
+
+def confidence(case: str) -> str:
+    return "의심" if case in REVIEW_CASES else "휴리스틱" if case in HEURISTIC_CASES else "확정"
+
+
 # 각 함수는 (케이스, 점수, 메모) 또는 None(N/A) 을 돌려준다. 점수: 0, -10, -20, CRIT
 
 NL_VERBS = r"(?:click|type|scroll|go_back|go_forward|stop|hover|press|goto|new_tab|tab_focus|close_tab)"

@@ -40,9 +40,10 @@ import data_loader as dl  # noqa: E402
 import row_rules_sim as rr  # noqa: E402
 
 log = logging.getLogger("stage2")
-SCHEMA_VERSION = "stage2.v1"
+SCHEMA_VERSION = "stage2.v2"  # v2 (12/15): 케이스에 confidence, 등급에 review(의심)
 GRADE_A, GRADE_B = 90, 70
-WEIGHT = {"A": 1.0, "B": 0.5, "C": 0.0, "drop": 0.0}
+WEIGHT = {"A": 1.0, "B": 0.5, "C": 0.0, "review": 0.0, "drop": 0.0}
+GRADES = ("A", "B", "C", "review", "drop")
 PAUSED_RULES = ["R10", "R11", "R12"]
 VOCAB_ROWS = 3000
 
@@ -82,11 +83,23 @@ def is_crit(points) -> bool:
 
 
 def grade_of(cases: list[dict]) -> tuple[int, str, list[str]]:
+    """치명(확정) → drop. 그다음 의심 케이스가 있으면 review (Stage 3 확인 전까지 가중치 0). 나머지는 점수로 A/B/C."""
     crit = [c["case"] for c in cases if c["critical"]]
     score = max(0, 100 + sum(c["points"] or 0 for c in cases))
     if crit:
         return score, "drop", crit
+    if any(c.get("review") for c in cases):
+        return score, "review", crit
     return score, "A" if score >= GRADE_A else "B" if score >= GRADE_B else "C", crit
+
+
+def case_record(rule: str, case: str, points, note: str) -> dict:
+    """규칙 결과 하나 → 행 기록의 케이스. 의심 케이스는 치명을 풀고 review 로 표시한다 (점수 0)."""
+    conf = rr.confidence(case)
+    if conf == "의심":
+        return dict(rule=rule, case=case, points=0, critical=False, review=True, confidence=conf, note=note)
+    return dict(rule=rule, case=case, points=None if is_crit(points) else points, critical=is_crit(points),
+                review=False, confidence=conf, note=note)
 
 
 def excerpt(ds: str, r: dict) -> dict:
@@ -109,8 +122,10 @@ def decision(d: dict) -> tuple[str, list[str]]:
     holds = []
     n = d["rows_scored"] or 1
     kept = d["grades"].get("A", 0) + d["grades"].get("B", 0)
+    rv = d["grades"].get("review", 0)
     if kept / n < 0.30:
-        holds.append(f"치명으로 버린 뒤 A+B 가 {kept / n:.0%} (< 30%)")
+        holds.append(f"치명으로 버린 뒤 A+B 가 {kept / n:.0%} (< 30%)"
+                     + (f", 의심 {rv / n:.0%} 는 Stage 3 확인 뒤 다시 판정" if rv else ""))
     g1 = d.get("g1_unnamed_rate")
     if g1 is not None and g1 >= 0.5:
         holds.append(f"G1 이름 없는 click {g1:.0%} (≥ 50%)")
@@ -159,11 +174,10 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
     per_row = collections.defaultdict(list)
     for rule, L in res.items():
         for i, _sid, case, points, note in L:
-            per_row[i].append(dict(rule=rule, case=case, points=None if is_crit(points) else points,
-                                   critical=is_crit(points), note=note))
+            per_row[i].append(case_record(rule, case, points, note))
     grades = collections.Counter()
     crit_c, err_c, cases_c = collections.Counter(), collections.Counter(), collections.Counter()
-    applied_c = collections.Counter()
+    applied_c, review_c = collections.Counter(), collections.Counter()
     scores_kept = []
     cat = entry.get("category")  # Stage 1 의 폴더 (browser-use / gui-agent). 없으면 adapter 목록으로
     domain = ("gui" if cat == "gui-agent" else "browser") if cat else ("gui" if ds in rr.GUI_DATASETS else "browser")
@@ -173,10 +187,12 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
         grades[grade] += 1
         if crit:
             crit_c[crit[0]] += 1
+        elif grade == "review":
+            review_c.update({c["case"] for c in cases if c.get("review")})
         else:
             scores_kept.append(score)
         for c in cases:
-            cases_c[(c["rule"], c["case"], c["points"], c["critical"])] += 1
+            cases_c[(c["rule"], c["case"], c["points"], c["critical"], c["confidence"])] += 1
             applied_c[c["rule"]] += 1
             if c["case"].endswith("ERR"):
                 err_c[c["case"]] += 1
@@ -195,27 +211,29 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
         if grade == "A" and all(c["case"].endswith("-a") or c["points"] == 0 for c in cases):
             case_rows[(ds, "A-sample")].append((uid, i, "규칙에 안 걸린 A 행 (놓친 문제가 있는지)"))
     n = len(rows)
-    g1 = [c for (rule, case, _, _), v in cases_c.items() for c in [case] * v if rule == "G1"]
+    g1 = [c for (rule, case, _, _, _), v in cases_c.items() for c in [case] * v if rule == "G1"]
     d = dict(type="dataset", run_id=run_id, dataset=ds, split=split, domain=domain, path=entry["path"], sample_mode=mode,
              adapter_source=rr.adapter_source(ds),
-             rows_scored=n, rules_applied=planned, grades={k: grades.get(k, 0) for k in ("A", "B", "C", "drop")},
+             rows_scored=n, rules_applied=planned, grades={k: grades.get(k, 0) for k in GRADES},
              drop_rate=round(grades["drop"] / n, 4) if n else None,
+             review_rate=round(grades["review"] / n, 4) if n else None, review_cases=dict(review_c),
              mean_score_kept=round(sum(scores_kept) / len(scores_kept), 2) if scores_kept else None,
              kept_rows_AB=grades["A"] + grades["B"], top_critical=dict(crit_c.most_common(5)), errors=dict(err_c),
              g1_unnamed_rate=round(sum(c in ("G1-d", "G1-e", "G1-f") for c in g1) / len(g1), 4) if g1 else None,
              seconds=round(time.time() - t0, 1))
     d["decision"], d["hold_reasons"] = decision(d)
     cases_out = []
-    for (rule, case, points, crit), v in sorted(cases_c.items(), key=lambda x: (planned.index(x[0][0]), x[0][1])):
+    for (rule, case, points, crit, conf), v in sorted(cases_c.items(), key=lambda x: (planned.index(x[0][0]), x[0][1])):
         ex = case_rows[(ds, case)][:5]
         cases_out.append(dict(type="case", run_id=run_id, dataset=ds, rule=rule, case=case, points=points, critical=crit,
+                              confidence=conf, review=conf == "의심",
                               n=v, rate_in_rule=round(v / applied_c[rule], 4), rate_all=round(v / n, 4) if n else None,
                               example_uids=[u for u, _, _ in ex], example_notes=[t for _, _, t in ex[:3]]))
-    log.info("[%s] A %d · B %d · C %d · drop %d (치명 %.1f%%, 남은 평균 %s) → %s %s", ds, *d["grades"].values(),
+    log.info("[%s] A %d · B %d · C %d · 의심 %d · drop %d (치명 %.1f%%, 남은 평균 %s) → %s %s", ds, *d["grades"].values(),
              100 * (d["drop_rate"] or 0), d["mean_score_kept"], d["decision"], "; ".join(d["hold_reasons"]))
     for c in cases_out:
         if not c["case"].endswith("-a"):
-            log.info("    %-8s %-4s n=%-6d %5.1f%% of %s  예: %s", c["case"], "치명" if c["critical"] else c["points"],
+            log.info("    %-8s %-4s n=%-6d %5.1f%% of %s  예: %s", c["case"], "의심" if c["review"] else "치명" if c["critical"] else c["points"],
                      c["n"], 100 * c["rate_in_rule"], c["rule"], (c["example_notes"] or [""])[0][:80])
     return dict(dataset=d, cases=cases_out, rows=rows, split=split)
 
@@ -502,7 +520,7 @@ def cmd_score(args):
                 for uid, i, note in rng.sample(L, min(k, len(L))):
                     c = next((c for c in r["cases"] if c["case"] == case), {})
                     picks.append(dict(uid=uid, dataset=ds, rule=c.get("rule", "A"), case=case,
-                                      points="치명" if c.get("critical") else c.get("points", 0), note=note,
+                                      points="의심" if c.get("review") else "치명" if c.get("critical") else c.get("points", 0), note=note,
                                       **excerpt(ds, r["rows"][i])))
             del r
     run_line["finished"] = dt.datetime.now().isoformat(timespec="seconds")

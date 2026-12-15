@@ -7,6 +7,8 @@
   (1) 그대로 + Stage 2 가 보류도 점수 (지금 이 상태), (2) 라이선스 없음을 hold → note, (3) text_obs "형식 못 찾음"을 hold → note.
   **묻지 않고 바꾸지 말 것.**
 - [ ] **N1–N5 임계값 확인** (`score-sheet-browser-use.md` 3-2절): 20자 · 100자 · 100만 자 · 깨진 글자 1% / 5%. Claude 가 정한 시작값.
+- [ ] **의심으로 더 내릴 케이스?** 후보: R2-c/R2-d (관찰이 잘리거나 pruned 면 오탐, 12/13 Mind2Web-cleaned-lite 84%), R3-g. precision 결과를 보고 결정.
+- [ ] flow-diagram 3절의 멈추는 조건(precision ≥ 80%, A 놓친 비율 ≤ 10%, 판정 두 번 연속 같음)은 시작값.
 - [ ] `EVAL_BENCHMARKS` (R10 평가 벤치 목록): 하영님이 정해 주면 넣는다. 지금은 비어 있음.
 
 ## 사내 실행 결과를 받아야 하는 것 (로그가 들어오면)
@@ -19,6 +21,7 @@
 - [ ] 정밀도 확인: `verify_samples.csv` 의 `check` 열을 사람이 채우면 `stage2_row_scores.py precision` 이 `precision.md` 를 쓴다 (precision < 80% → 규칙 고침).
 
 ## 코드 일
+- [ ] **Stage 3 후보 고르기** (`flow-diagram.md` PICK: review 전부 · B/C · drop 케이스별 50 · A 무작위 200, episode 단위) → `stage3_candidates.jsonl`. 그다음 LLM judge, review 행 최종 판정 반영.
 - [ ] **`scripts/stage2_generic.py` (N1–N5) 가 이 저장소에 없다.** 문서(3-2절)는 12/14 사내에서 고쳐 12/15 올렸지만 코드는 아직 안 올라옴.
   사내에서 만든 것이 있으면 받아서 올리고, 없으면 문서대로 구현한다.
 - [ ] **Stage 2 가 text_obs note 데이터셋(주 파일 말고 다른 파일에 관찰이 있는 경우, 예: enigmalabs)을 읽도록** adapter 확장.
@@ -29,6 +32,7 @@
 - [ ] 큰 다운로드(gui-wm 계열 `--max-gb 120` 등): 하영님이 진행.
 
 ## 끝남
+- 2026-12-15 케이스 확신도 + 등급 `review` (R9-f 치명 → 의심), schema `stage2.v2`, viewer 에 review 표시, `docs/flow-diagram.md` 새로 작성
 - 2026-12-15 하영님이 사내에서 고친 `score-sheet-browser-use.md` 반영 (3-2절 N1–N5, 3-3절 읽기 오류)
 - 2026-12-15 같은 내용을 `score-sheet-gui-agent.md` 에도 반영 (3-3절 N1–N5, 3-4절 읽기 오류)
 - 2026-12-13 사내 draft 가 끝까지 돎 (약 8분, 24개 점수). ADAPT-ERR 행을 치명으로 · R3/R5/GUI 규칙 오류가 데이터셋을 죽이지 않게 · R9-f 근거 표시

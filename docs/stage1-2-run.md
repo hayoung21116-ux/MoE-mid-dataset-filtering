@@ -75,21 +75,21 @@ python scripts/stage2_row_scores.py precision runs/1211-1105/stage2/verify_sampl
 | `episode_id` · `step` | `openweb_4319`, `3` | episode 단위로 묶거나 뽑을 때 |
 | `row_sha1` | `eec86bbf097ff02d` | 행 내용 hash. 원본 파일이 바뀌었는지, 같은 행이 다른 데이터셋에도 있는지 확인 |
 | `domain` | `browser` / `gui` | 점수표 종류 |
-| `rules` | `[{"rule":"R1","case":"R1-d1","points":null,"critical":true,"note":"추론이 끊김"}, ...]` | 걸린 케이스 **전부** (0점 `-a` 포함 → 규칙이 돌았다는 기록). 치명이면 `points: null`, `critical: true` |
+| `rules` | `[{"rule":"R1","case":"R1-d1","points":null,"critical":true,"review":false,"confidence":"확정","note":"추론이 끊김"}, ...]` | 걸린 케이스 **전부** (0점 `-a` 포함 → 규칙이 돌았다는 기록). 치명이면 `points: null`, `critical: true`. `confidence` = 확정 / 휴리스틱 / 의심. 의심 케이스는 `review: true`, `critical: false`, `points: 0` |
 | `not_applied` | `["R2"]` | 이 데이터셋에 거는 규칙인데 이 행에는 해당 없음 (N/A) |
 | `penalty` · `score` | `-20`, `80` | 감점 합, `100 + 감점` (최소 0) |
-| `grade` | `A` / `B` / `C` / `drop` | A ≥ 90, B ≥ 70, C < 70, 치명 하나라도 있으면 drop |
+| `grade` | `A` / `B` / `C` / `review` / `drop` | 확정 치명 하나라도 → drop. 그다음 의심 케이스가 있으면 → review (Stage 3 확인 대기). 나머지 A ≥ 90, B ≥ 70, C < 70 |
 | `critical_cases` | `["R1-d1"]` | drop 이유 |
-| `weight` | `1.0` / `0.5` / `0` | 섞을 때 가중치 |
-| `schema` · `run_id` | `stage2.v1`, `s2-20261210-115921` | 어느 실행 · 어느 형식인지 (다시 돌린 결과와 비교) |
+| `weight` | `1.0` / `0.5` / `0` | 섞을 때 가중치 (review 는 확인 전까지 0) |
+| `schema` · `run_id` | `stage2.v2`, `s2-20261210-115921` | 어느 실행 · 어느 형식인지 (다시 돌린 결과와 비교) |
 
 ## 출력 2: `stage2_summary.jsonl` (요약, `type` 으로 구분)
 
 | `type` | 몇 줄 | 주요 필드 |
 |---|---|---|
 | `run` | 1 | `run_id`, `git_commit`, `argv`, `started` · `finished`, `eval_benchmarks`, `paused_rules`, `grade_thresholds`, `weights`, `datasets` — 어떤 설정으로 돌렸는지 |
-| `dataset` | 데이터셋마다 | `rows_scored`, `rules_applied`, `grades` {A,B,C,drop}, `drop_rate`, `mean_score_kept`, `kept_rows_AB`, `top_critical`, `errors`, `g1_unnamed_rate`, `sample_mode`, **`decision`** (사용 / A · B 만 / LLM 검사 / 보류), `hold_reasons` |
-| `case` | 데이터셋 × 케이스마다 | `rule`, `case`, `points`, `critical`, `n`, `rate_in_rule`, `rate_all`, `example_uids` (5개), `example_notes` |
+| `dataset` | 데이터셋마다 | `rows_scored`, `rules_applied`, `grades` {A,B,C,review,drop}, `drop_rate`, `review_rate`, `review_cases`, `mean_score_kept`, `kept_rows_AB`, `top_critical`, `errors`, `g1_unnamed_rate`, `sample_mode`, **`decision`** (사용 / A · B 만 / LLM 검사 / 보류), `hold_reasons` |
+| `case` | 데이터셋 × 케이스마다 | `rule`, `case`, `points`, `critical`, `confidence`, `review`, `n`, `rate_in_rule`, `rate_all`, `example_uids` (5개), `example_notes` |
 
 jsonl 하나에 세 종류를 넣은 이유: 한 실행의 결과가 파일 하나로 끝나고, `type` 으로 걸러 pandas 에 바로 넣을 수 있다
 (`pd.read_json(f, lines=True).query("type == 'case'")`).
@@ -105,7 +105,7 @@ jsonl 하나에 세 종류를 넣은 이유: 한 실행의 결과가 파일 하�
 HF 앞 300행 캐시를 폴더 형식으로 바꿔 돌렸다 (데이터셋 16개).
 - Stage 1: 통과 4 · 보류 9 · 제외 3. WebLINX (NC 라이선스), rmems (`training_policy: blocked`), Mobile3M (이미지뿐)이 제외됐다.
   300행만 있어 대부분 `< 1M token` 으로 보류된다. 전체 데이터에서는 풀린다.
-- Stage 2: 등급 개수가 `rule-case-scoring.md` 의 시뮬레이션 표와 같다 (예: nnetnav-live A 264 · drop 36).
+- Stage 2: 등급 개수가 `rule-case-scoring.md` 의 시뮬레이션 표와 같다 (예: nnetnav-live A 264 · drop 36. 12/15 부터는 그중 R9-f 23행이 review 로 → A 264 · review 23 · drop 13).
 - parquet 읽기는 pyarrow 26 으로 시험했다 (이미지 struct 열 400MB 파일: 메모리 875MB → 74MB). save_to_disk 는 `datasets` 가 없어 **시험하지 못했다**. 사내 환경에서 `--limit 100` 으로 먼저 확인할 것.
 
 ## 새 데이터셋을 Stage 2 에 붙이기 (adapters.json)

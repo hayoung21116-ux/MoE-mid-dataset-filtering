@@ -68,7 +68,7 @@ G1~G4 는 GUI agent 에만 쓴다. R10 · R11 · R12 는 보류(표 아래 주�
 | | R9-b | 5단어 미만 | "Compare iPhone models." | −10 |
 | | R9-c | 모호함 (구체적 대상 없음) | "Research travel destinations." | −10 |
 | | R9-d | 과제가 아닌 검색어 | "Jinja2 date format" | −10 |
-| | R9-f | 깨진 문장 | "…longBer wrestakes For Flood Moddy…" | **치명** (LLM 으로 다시 붙이면 −10) |
+| | R9-f | 깨진 문장 | "…longBer wrestakes For Flood Moddy…" | **의심** → review (12/15. LLM 으로 다시 붙이면 −10) |
 | R13 중복 | R13-a | 묶음의 첫 episode | — | 0 |
 | | R13-b | 묶음의 2~3번째 episode | 비슷한 과제 2~3번째 | 0 |
 | | R13-c | 묶음의 4번째 이후 | 같은 템플릿 과제 4번째 이후 (가상) | −10 |
@@ -253,7 +253,7 @@ action 은 코드로, 추론이 페이지와 맞는지는 3절 LLM 단계에서 
 | R9-b | 5단어 미만 | −10 | |
 | R9-c | 8단어 미만 + 숫자 · 따옴표 · 고유명사 없음 ("Research a data science with python course.") | −10 | 무엇을 하면 끝인지 모호 |
 | R9-d | 동사로 시작하지 않고 `?` 도 없고 기능어(the, of, to …) 2개 이하 — 과제가 아닌 검색어 ("Jinja2 date format") | −10 | "Search for …" 를 붙이면 됨 |
-| R9-f | 깨진 문장: 12단어 이상에 모르는 단어 40% 초과, 또는 코드 기호(`*{};`, `x(y`) 2개 이상 | 치명 | LLM 으로 instruction 을 다시 붙이면 −10 으로 살림 |
+| R9-f | 깨진 문장: 12단어 이상에 모르는 단어 40% 초과, 또는 코드 기호(`*{};`, `x(y`) 2개 이상 | **의심** (12/15 치명에서 내림 → 등급 review) | 휴리스틱이라 자동 drop 하지 않고 Stage 3 확인. LLM 으로 instruction 을 다시 붙이면 −10 으로 살림 |
 
 "모르는 단어" 는 내려받은 관찰 텍스트에 3번 이상 나온 단어를 아는 단어로 보고 센다 (따옴표 안 · 숫자 · 밑줄 섞인 이름은 뺌).
 
