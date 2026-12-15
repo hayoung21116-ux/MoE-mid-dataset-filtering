@@ -63,6 +63,17 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   중복만 본다 (`docs/score-sheet-browser-use.md` 3-2절, `score-sheet-gui-agent.md` 3-3절). 임계값(20자 · 100자 · 100만 자 · 1% · 5%)은 Claude 가 정한 시작값이며 하영님 확인 대기.
   같은 문서에 3-3절 읽기 오류(`ADAPT-ERR` 치명, `<규칙>-ERR` 0점)도 정리됐다.
 
+- **1차 릴리즈 먼저, 로그에서 찾은 수정은 다음 릴리즈로 (2026-12-15, 하영님).** 1차 릴리즈는 사내 실행 `s2-20261215-122528`
+  (사내 commit `d505212`, 이 저장소에 없음) 결과를 쓴다. 그 로그에서 찾은 문제는 `TODO.md` "다음 릴리즈" 로 미뤘다.
+  - R9-f 오탐 (기호 2개 기준)
+  - R2-d 대량 drop (id 형식 파싱 문제로 보임)
+  - 중복 데이터셋
+  - MT-Mind2Web turn 단위 집계
+  - generic 열 선택이 실패하면 전부 drop
+
+  R9-f 는 이미 `의심` 이라 1차 릴리즈에서 행이 버려지지 않는다 (등급 review, 가중치 0, 학습 제외 · Stage 3 대기).
+  반대로 R2-d 는 확정 치명이라, 1차 릴리즈에서 해당 행은 drop 이고 해당 데이터셋 몇 개는 `보류` 다.
+
 ## 알려진 한계 · 주의
 
 - Stage 2 의 built-in adapter 9개는 HF datasets-server 앞 300행으로 만들었다. **사내 로컬 파일과 열 이름이 다를 수 있다**

@@ -91,6 +91,10 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 3. 지금 상태 (2026-12-15)
 
+- **12/15 사내 전체 실행 (1차 릴리즈 기준).** `s2-20261215-122528` 가 약 15분에 끝났고 시간 초과 · ADAPT-ERR 는 없었다.
+  - **사내 commit `d505212` 는 이 저장소보다 앞서 있다.** N1–N5 generic 코드와 `trajectory 아님 후보` 판정이 사내에만 있다. 고치기 전에 사내 파일부터 받는다.
+  - 로그에서 찾은 문제(R9-f 오탐, R2-d 파싱, 중복 데이터셋, 집계 버그)는 하영님 결정으로 다음 릴리즈에 고친다. 목록은 `TODO.md`.
+
 - **12/15 확신도 · review 등급.** `row_rules_sim.REVIEW_CASES` (지금 R9-f) 는 규칙 함수가 여전히 CRIT 를 돌려주지만 Stage 2 `case_record` 가
   `critical=False, review=True, points=0` 으로 바꾸고 행 등급을 `review` (가중치 0) 로 둔다. 확정 치명이 같이 걸리면 drop 이 이긴다.
   schema `stage2.v2`. 워크플로우 그림은 `docs/flow-diagram.md` (Stage 2 ↔ 3 반복). 가짜 폴더 시험: nnetnav-live A 264 · review 23 · drop 13.

@@ -2,36 +2,104 @@
 
 끝낸 일은 지우지 말고 맨 아래 "끝남" 으로 옮기고 날짜를 적는다. 우선순위 순.
 
-## 하영님 결정을 기다리는 것
-- [ ] **Stage 1 규칙이 너무 엄격한가?** 12/11 로그에서 보류가 93~95/120. 제안 3가지 중 하영님이 고르지 않았다:
-  (1) 그대로 + Stage 2 가 보류도 점수 (지금 이 상태), (2) 라이선스 없음을 hold → note, (3) text_obs "형식 못 찾음"을 hold → note.
-  **묻지 않고 바꾸지 말 것.**
-- [ ] **N1–N5 임계값 확인** (`score-sheet-browser-use.md` 3-2절): 20자 · 100자 · 100만 자 · 깨진 글자 1% / 5%. Claude 가 정한 시작값.
-- [ ] **의심으로 더 내릴 케이스?** 후보: R2-c/R2-d (관찰이 잘리거나 pruned 면 오탐, 12/13 Mind2Web-cleaned-lite 84%), R3-g. precision 결과를 보고 결정.
-- [ ] flow-diagram 3절의 멈추는 조건(precision ≥ 80%, A 놓친 비율 ≤ 10%, 판정 두 번 연속 같음)은 시작값.
-- [ ] `EVAL_BENCHMARKS` (R10 평가 벤치 목록): 하영님이 정해 주면 넣는다. 지금은 비어 있음.
+> **지금은 1차 릴리즈가 먼저다 (12/15 하영님 결정).** 1차 릴리즈는 사내 실행 `s2-20261215-122528` (사내 commit `d505212`) 결과를 그대로 쓴다.
+> 아래 "다음 릴리즈" 항목은 그 실행 로그에서 찾은 문제이며, 1차 릴리즈 뒤에 고친다.
 
-## 사내 실행 결과를 받아야 하는 것 (로그가 들어오면)
-- [ ] **12/13 draft 로그에서 나온 의심 3건** (수정판 다시 돌린 뒤 확인): (a) `johannhartmann/nnetnav-exploration-browseruse` 사내 열 이름이 built-in adapter 와 다름 (`observation` 없음) → `check` 출력 필요. (b) `vulture/miniwob-sft-data` 절반 행에 `messages` 없음 → 열 구조 확인. (c) `R2-d` 가 `Mind2Web-cleaned-lite-reward/value-model` 84% · `TIGER-Lab/BrowserAgent-Data` 50% · `webagent_policy_rationale_formatted` 41% — obs 가 잘렸거나 pruned 라서 요소 id 가 없는지, 규칙이 맞는지 사례로 판단. (d) `R9-f` 100% (`webagent_policy_rationale_formatted`) · 9~11% (`Workarena_SFT`, `thuml/webarena-world-model-cot`) 의 instruction 이 맞게 읽혔는지.
-- [ ] **Stage 2 `--draft` 멈춤 수정판 확인 (12/13)**: 로그에 `R9 사전용으로 N개` · `[k/N]` 줄이 나오는지, `시간 초과` 가 뜬 데이터셋이 어디인지. 느린 데이터셋 원인(큰 파일 · 형식)은 그걸로 판단.
-- [ ] **Stage 2 초안(`--draft`) 결과 확인**: `stage2_summary.jsonl` · `adapters.auto.md`. built-in 9개의 `ADAPT-ERR` 비율이 높으면 열 이름 차이 (`check` 로 확인).
-- [ ] **자동 추정 `ok` 로 점수 매겨진 데이터셋의 케이스 예시를 사람이 확인** (viewer 의 "자동" 표시). 맞게 읽혔으면 항목을 `adapters.json` 으로 옮긴다.
-- [ ] `adapters.auto.md` 의 **`review`** 데이터셋: 항목을 보고 고치거나 새 형식이 필요한지 판단.
-- [ ] `skip` 데이터셋 중 trajectory 가 아닌 것 (RICO, html-to-json, QA, RAG, WCAG 등): Stage 1 에서 제외하자고 하영님께 제안 (자동으로 제외하지는 않는다).
-- [ ] 정밀도 확인: `verify_samples.csv` 의 `check` 열을 사람이 채우면 `stage2_row_scores.py precision` 이 `precision.md` 를 쓴다 (precision < 80% → 규칙 고침).
+## 먼저 할 일: 사내 코드 받아 오기
+- [ ] **사내 코드가 이 저장소보다 앞서 있다.** 12/15 실행의 `git_commit` 은 `d505212` 인데, 이 저장소에는 그 commit 이 없다.
+  사내에만 있는 것으로 보이는 기능은 세 가지다. 하영님께 사내 파일을 붙여 달라고 해서 먼저 맞춘 뒤 고친다.
+  - `stage2_generic.py`: N1–N5 · `adapter_source: generic` · `text_plan`
+  - `보류 (trajectory 아님 후보)` 판정과 "하영님 확인(12/14)" 메모
+  - R9-f 변경 가능성: webagent_policy 가 12/13 300/300 에서 12/15 0 으로 바뀌었다
 
-## 코드 일
-- [ ] **Stage 3 후보 고르기** (`flow-diagram.md` PICK: review 전부 · B/C · drop 케이스별 50 · A 무작위 200, episode 단위) → `stage3_candidates.jsonl`. 그다음 LLM judge, review 행 최종 판정 반영.
-- [ ] **`scripts/stage2_generic.py` (N1–N5) 가 이 저장소에 없다.** 문서(3-2절)는 12/14 사내에서 고쳐 12/15 올렸지만 코드는 아직 안 올라옴.
-  사내에서 만든 것이 있으면 받아서 올리고, 없으면 문서대로 구현한다.
-- [ ] **Stage 2 가 text_obs note 데이터셋(주 파일 말고 다른 파일에 관찰이 있는 경우, 예: enigmalabs)을 읽도록** adapter 확장.
-- [ ] **새 형식 adapter**: DOM JSON (`isaiahbjork/webagent-dom`), Android view hierarchy · GUI 계열(AndroidControl-style, `adapters.json` 로는 아직 불가), tool-call transcript.
-- [ ] 자동 추정 개선: `stanfordnlp/nnetnav-wa` 가 `skip` 이 됨 (HF 표본이 잘려서일 수 있음 → 사내 데이터로 다시 확인).
-- [ ] 자동 시험 없음. 최소한 `make_test_root.py` 로 가짜 폴더를 만들어 Stage 1 → Stage 2 가 도는지 확인하는 스크립트/테스트.
-- [ ] Stage 3 (LLM judge) 코드: 하영님이 요청하면. 설계는 `docs/stage3-llm-judge.md`.
-- [ ] 큰 다운로드(gui-wm 계열 `--max-gb 120` 등): 하영님이 진행.
+## 다음 릴리즈: 12/15 사내 로그에서 찾은 문제
+
+### 규칙 (하영님 결정 필요)
+- [ ] **R9-f 오탐.**
+  - **원인:** `row_rules_sim.r9` 는 이상한 기호(`*{};`)가 2개만 있어도 R9-f 를 건다.
+  - **오탐 예:**
+    - `40*40*43cm` (eto-sft)
+    - WorkArena 과제 `order 9 "Laptop" with configuration {...}`: Workarena_SFT 32 · webagent-r1-distill 28
+    - 고유명사가 많은 instruction (MT-Mind2Web, 모르는 단어 18%)
+  - **진짜 문제로 보이는 것:**
+    - cloot2: instruction 자리에 200단어짜리 system prompt
+    - nnetnav-live: 모르는 단어 15%, 210단어
+  - **안:** 따옴표 안 · 숫자 사이(`40*40`) · `{...}` 묶음 안의 기호는 세지 않는다. 기호 기준만으로는 R9-f 를 걸지 않는다.
+  - **영향:** 지금은 R9-f 가 `의심` 이라 행이 버려지지 않는다. 등급은 `review`, 가중치 0 이다. 고칠 때까지 이 행들은 학습에 안 들어가고 Stage 3 확인을 기다린다.
+- [ ] **R2-d (확정 치명) 대량 drop 은 파싱 문제로 보인다.**
+  - **비율:**
+    - Anish13/web-agent-graph 99%
+    - webagent-r1-distill 88%
+    - Mind2Web-cleaned-lite reward · value 84%
+    - webagent_policy 41%
+    - TIGER-Lab/BrowserAgent 35%
+  - **근거:** webagent-r1-distill 예시가 `[a252] 없음` 이다. action 의 id 앞에 `a` 가 붙어 관찰 트리의 id 와 형식이 다르다.
+  - **안:**
+    - (1) 확정 치명 한 케이스가 한 데이터셋의 30% 넘게 걸리면 drop 대신 `보류 (adapter 확인)` 로 둔다.
+    - (2) R2-c/R2-d 를 `의심` 으로 내린다. 12/13 부터 후보였다.
+  - **할 일:** 데이터셋마다 id 형식(`a252` · 잘린 관찰 · pruned tree)을 확인한다.
+- [ ] 의심으로 더 내릴 케이스: R3-g. precision 결과를 보고 결정한다.
+- [ ] flow-diagram 3절의 멈추는 조건(precision ≥ 80%, A 놓친 비율 ≤ 10%, 판정 두 번 연속 같음)은 시작값이다.
+- [ ] N1–N5 임계값 확인 (`score-sheet-browser-use.md` 3-2절): 20자 · 100자 · 100만 자 · 깨진 글자 1% / 5%. Claude 가 정한 시작값이다.
+
+### 데이터
+- [ ] **중복 데이터셋 의심.** 케이스 분포와 예시가 같은 묶음이 있다.
+  - **묶음:**
+    - Mind2Web-cleaned-lite reward ↔ value
+    - srr-webshop 4개 (memo · memosim-invfix · srrel · train)
+    - tcod-webshop action-only ↔ rollouts
+    - saital action-only ↔ reasoning-action
+    - webagent_policy ↔ Mind2Web reward (R2-b 예시 `type → [114] ListMarker` 가 같음)
+    - matbee/web_policy_sft ↔ WebArena-Lite-SFT (R4-f 예시가 같음)
+  - **할 일:** 앞 300행만 같은 것인지 전체가 같은 것인지 확인한다. Stage 1 duplicate 게이트가 왜 못 잡았는지도 본다.
+- [ ] **데이터 파일 없음 9개.** 다운로드가 필요하다.
+  - lukakuma 4개 (web-agent-rollouts · web-trajectories-dpo · -recovery-sft · -sft)
+  - hkust-nlp/WebExplorer-QA
+  - OS-Copilot/OS-Genesis-web-data
+  - ST-WebAgentBench
+  - Lemaqwq/AndroidWorldAvd
+  - leosltl/Android-in-the-Zoo-mirror
+- [ ] **R1 이 안 돈 A 등급.** action 을 못 읽어서 R1 이 돌지 않았다. 걸린 규칙이 적어서 A 가 나온 것이지 품질 근거는 아니다.
+  - **대상:** isaiahbjork/webagent-dom, jadeleiyu 2개, Solaris99/AgentBank, thuml/webarena-world-model-cot, vulture/miniwob
+  - **할 일:** 새 형식 adapter(아래)를 만들거나, Stage 3 A 무작위 표본에서 확인한다.
+
+### 코드 버그
+- [ ] **MT-Mind2Web 집계.** `rate_all` 이 10.92 처럼 1을 넘는다. 행이 아니라 turn 단위로 세고, `example_uids` 에 같은 행이 반복된다. 행 단위로 센다.
+- [ ] **generic(N1–N5) 에서 열 선택이 실패하면 전부 drop 된다.** 텍스트가 짧은 게 아니라 열을 못 고른 것이므로 drop 대신 `읽기 실패` 로 표시한다. 사내 `stage2_generic.py` 를 받은 뒤 고친다.
+  - merve/browser-tasks: `text_fields: []` 인데 N1-d 300/300
+  - lamshiu: `loc` 열만 봄
+  - neulab/agent-data-collection, creative-graphic-design/Rico 도 비슷함
+- [ ] 사소한 것 두 개.
+  - R2 가 `rules_applied` 와 `rules_not_run` 에 동시에 들어간다 (eto 등).
+  - N 케이스 줄이 해당 dataset 줄보다 먼저 출력된다.
+
+## 코드 일 (그 밖)
+- [ ] **Stage 3 후보 고르기** (`flow-diagram.md` PICK: review 전부 · B/C · drop 케이스별 50 · A 무작위 200, episode 단위) → `stage3_candidates.jsonl`. 그다음 LLM judge 를 만들고, review 행의 최종 판정을 반영한다.
+- [ ] **새 형식 adapter:**
+  - DOM JSON (`isaiahbjork/webagent-dom`)
+  - Android view hierarchy · GUI 계열 (AndroidControl-style, `adapters.json` 로는 아직 불가)
+  - tool-call transcript
+- [ ] **Stage 2 가 text_obs note 데이터셋을 읽도록** adapter 를 확장한다. 주 파일이 아닌 다른 파일에 관찰이 있는 경우다 (예: enigmalabs).
+- [ ] 자동 시험이 없다. 최소한 `make_test_root.py` 로 가짜 폴더를 만들어 Stage 1 → Stage 2 가 도는지 확인하는 스크립트나 테스트를 만든다.
+- [ ] 큰 다운로드(gui-wm 계열 `--max-gb 120` 등)는 하영님이 진행한다.
+
+## 하영님 결정을 기다리는 것 (그 밖)
+- [ ] **Stage 1 규칙이 너무 엄격한가?** 12/11 로그에서 보류가 93~95/120 이었다. 제안 3가지 중 하영님이 아직 고르지 않았다. **묻지 않고 바꾸지 말 것.**
+  - (1) 그대로 두고 Stage 2 가 보류도 점수 (지금 상태)
+  - (2) 라이선스 없음을 hold → note
+  - (3) text_obs "형식 못 찾음"을 hold → note
+- [ ] `EVAL_BENCHMARKS` (R10 평가 벤치 목록): 하영님이 정해 주면 넣는다. 지금은 비어 있다.
+- [ ] 정밀도 확인: 사람이 `verify_samples.csv` 의 `check` 열을 채우면 `stage2_row_scores.py precision` 이 `precision.md` 를 쓴다. precision < 80% 면 규칙을 고친다.
+- [ ] 자동 추정 `ok` 로 점수 매겨진 데이터셋의 케이스 예시를 사람이 확인한다 (viewer 의 "자동" 표시). 맞게 읽혔으면 항목을 `adapters.json` 으로 옮긴다.
 
 ## 끝남
+- 2026-12-15 사내 전체 실행 `s2-20261215-122528` 이 끝까지 돎 (약 15분, 느린 것은 Mind2Web-HTML-with-tao 106초). 12/13 의심 사항을 정리했다.
+  - nnetnav-exploration: built-in 으로 300행 점수, ADAPT-ERR 없음
+  - nnetnav-wa: config 로 점수
+  - vulture/miniwob: 48행 점수
+  - R2-d · R9-f: 위 "다음 릴리즈" 로 넘김
+  - 시간 초과 · ADAPT-ERR: 없음
+- 2026-12-15 trajectory 가 아닌 데이터셋(RICO, html-to-json, QA 등)은 사내 코드가 `보류 (trajectory 아님 후보)` 로 두고 N1–N5 만 적용 (하영님 12/14 확인)
 - 2026-12-15 케이스 확신도 + 등급 `review` (R9-f 치명 → 의심), schema `stage2.v2`, viewer 에 review 표시, `docs/flow-diagram.md` 새로 작성
 - 2026-12-15 하영님이 사내에서 고친 `score-sheet-browser-use.md` 반영 (3-2절 N1–N5, 3-3절 읽기 오류)
 - 2026-12-15 같은 내용을 `score-sheet-gui-agent.md` 에도 반영 (3-3절 N1–N5, 3-4절 읽기 오류)
