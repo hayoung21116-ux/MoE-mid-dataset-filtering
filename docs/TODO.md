@@ -30,6 +30,7 @@
 
 ## 끝남
 - 2026-12-15 하영님이 사내에서 고친 `score-sheet-browser-use.md` 반영 (3-2절 N1–N5, 3-3절 읽기 오류)
+- 2026-12-15 같은 내용을 `score-sheet-gui-agent.md` 에도 반영 (3-3절 N1–N5, 3-4절 읽기 오류)
 - 2026-12-13 사내 draft 가 끝까지 돎 (약 8분, 24개 점수). ADAPT-ERR 행을 치명으로 · R3/R5/GUI 규칙 오류가 데이터셋을 죽이지 않게 · R9-f 근거 표시
 - 2026-12-13 Stage 2 멈춤 방지: 사전 읽기가 `--draft` 를 따름, 데이터셋별 시간 제한(`--dataset-timeout`), 진행 로그, `--nice` 10
 - 2026-12-11 Stage 1 사내 첫 실행 크래시 수정 (parquet 이미지 열, 문자열 행, 큰 json), license YAML list 읽기, csv/tsv reader

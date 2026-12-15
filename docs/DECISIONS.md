@@ -58,7 +58,7 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 
 - **trajectory 가 아닌 데이터셋에 일반 텍스트 규칙 N1–N5 (2026-12-14, 하영님이 사내에서 문서 수정 → 12/15 반영).**
   Stage 1 을 통과했지만 action · 관찰이 없는 데이터셋(HTML 변환 · 추출 · QA 등)은 `보류 (trajectory 아님 후보)` 로 두고 빈 텍스트 · 길이 · 깨진 글자 ·
-  중복만 본다 (`docs/score-sheet-browser-use.md` 3-2절). 임계값(20자 · 100자 · 100만 자 · 1% · 5%)은 Claude 가 정한 시작값이며 하영님 확인 대기.
+  중복만 본다 (`docs/score-sheet-browser-use.md` 3-2절, `score-sheet-gui-agent.md` 3-3절). 임계값(20자 · 100자 · 100만 자 · 1% · 5%)은 Claude 가 정한 시작값이며 하영님 확인 대기.
   같은 문서에 3-3절 읽기 오류(`ADAPT-ERR` 치명, `<규칙>-ERR` 0점)도 정리됐다.
 
 ## 알려진 한계 · 주의
