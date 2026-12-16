@@ -171,6 +171,34 @@ def adapter_source(ds: str) -> str:
     return "builtin" if ds in DATASETS else ADAPTER_SOURCE.get(ds, "config") if ds in ADAPTERS else ""
 
 
+NOT_JUDGED = {  # 규칙은 돌았지만 모든 행이 판단 대상이 아니어서 케이스가 하나도 안 나온 이유
+    "R1": "action 형식을 읽은 행이 없음", "R2": "action 에서 노드 id 를 못 읽음 (click[12] · click('12') 형태 아님)",
+    "R4": "연속 반복을 판단할 action 이 없음", "R6": "관찰을 읽은 행이 없음", "R7": "관찰을 읽은 행이 없음",
+    "R8": "관찰(obs)이 모든 행에서 비어 있음", "R9": "instruction 이 모든 행에서 비어 있음"}
+DATASET_ONLY = "데이터셋 전용 코드라 설정 · 자동 adapter 에는 안 붙음"
+
+
+def rules_not_run(ds: str, planned=(), judged=()) -> dict:
+    """안 도는 규칙, 또는 돌았지만 한 행도 판단 못 한 규칙과 이유 (viewer 가 "R1 - - - - 이유" 로 보여 준다).
+    planned: 실제 돈 규칙, judged: 케이스가 한 번이라도 나온 규칙."""
+    if ds in DATASETS or ds not in ADAPTERS:
+        return {}
+    cfg, out = ADAPTERS[ds], {}
+    for r in ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13", "G1"):
+        if r in planned:
+            if r not in judged and r in NOT_JUDGED:
+                out[r] = NOT_JUDGED[r]
+        elif r == "R1" and not cfg.get("action"):
+            out[r] = "action 설정 없음 (action 을 못 읽음)"
+        elif r in ("R10", "R11", "R12"):
+            out[r] = "보류 (12/10 하영님 결정)"
+        elif r in ("R3", "R5", "R13", "G1"):
+            out[r] = DATASET_ONLY
+        else:
+            out[r] = "adapter 의 rules 에서 뺌"
+    return out
+
+
 class Vocab:
     """관찰 텍스트에서 3번 이상 나온 단어를 '아는 단어'로 본다 (사전 대신)."""
 
@@ -194,6 +222,8 @@ class Vocab:
 
 def adapt(ds: str, rows: list[dict]) -> list[dict]:
     out = []
+    if ds in ADAPTERS and ds not in DATASETS:
+        rows = sa.expand_rows(ADAPTERS[ds], rows)   # "expand" 설정이 있는 데이터셋만 turn × action 으로 펼침
     for i, r in enumerate(rows):
         if ds in ADAPTERS and ds not in DATASETS:
             out.append(sa.adapt_row(ds, ADAPTERS[ds], i, r))
@@ -264,11 +294,36 @@ def confidence(case: str) -> str:
 NL_VERBS = r"(?:click|type|scroll|go_back|go_forward|stop|hover|press|goto|new_tab|tab_focus|close_tab)"
 
 
+def _tail(t: str, n: int = 80) -> str:
+    """끝 n자를 단어 중간에서 자르지 않고 보여 준다 (메모용; 줄바꿈은 ↵)."""
+    t = t.strip()
+    if len(t) > n:
+        t = t[-n:]
+        m = re.search(r"\s", t[:25])
+        if m:
+            t = t[m.end():]
+        t = "…" + t
+    return t.replace("\n", " ↵ ")
+
+
+def _r1b_why_ticks(o: str, m) -> str:
+    """nnetnav-live: action 앞뒤 backtick 개수로 무엇이 모자란지 적는다."""
+    pre = len(re.search(r"`*$", o[:m.start(1)].rstrip()).group(0))
+    post = len(re.match(r"\s*(`*)", o[m.end(1):]).group(1))
+    if pre == 0:
+        return "action 앞에 ``` 없음"
+    if pre < 3 and post < 3:
+        return f"backtick 이 앞 {pre}개 · 뒤 {post}개 (``` 3개여야 함)"
+    if post < 3:
+        return f"닫는 backtick 이 {post}개뿐 (``` 3개여야 함)"
+    return f"여는 backtick 이 {pre}개뿐 (``` 3개여야 함)"
+
+
 def r1(s):
     o, ds = s["raw_output"], s["ds"]
     if s.get("cfg"):  # 설정 기반: action 정규식이 맞아야 정상
         if s["target"].strip():
-            return ("R1-b", -10, s["target"][:80]) if s.get("r1_loose") else ("R1-a", 0, "")
+            return ("R1-b", -10, "느슨한 파싱으로 꺼냄: " + _tail(s["target"])) if s.get("r1_loose") else ("R1-a", 0, "")
         return "R1-d2", CRIT, "action 형식을 못 찾음: " + o.strip()[-80:]
     if ds == "stanfordnlp/nnetnav-live":
         if re.search(r"```\s*" + NL_VERBS + r"\b[^`]*```", o):
@@ -276,7 +331,8 @@ def r1(s):
         m = re.search(r"`{1,3}\s*(" + NL_VERBS + r"\b[^`\n]*?)\s*`{0,2}\s*(?:\.|\n|<\|eot_id\|>|$)", o)
         m = m or re.search(r"next action I will perform is\s*`*\s*(" + NL_VERBS + r"\b[^`\n]*)", o)
         if m:
-            return "R1-b", -10, m.group(1).strip()
+            why = _r1b_why_ticks(o, m) if o[:m.start(1)].rstrip().endswith("`") or "`" in o[m.end(1):m.end(1) + 3] else "action 이 backtick 없이 문장 속에 있음"
+            return "R1-b", -10, f"{why}: {m.group(1).strip()[:80]}"
         if re.search(r"(\b\S+\b)(?:\s+\1){9,}", o):
             return "R1-d3", CRIT, "반복 붕괴"
         if re.search(r"In summary,?\s*(?:<\|eot_id\|>)?\s*$", o.strip()):
@@ -287,7 +343,7 @@ def r1(s):
         if re.fullmatch(r'do\(action="[A-Za-z ]+"(, argument="[^"]*")?(, element="\d+")?\)|exit\(message=".*"\)|go_backward\(\)|go_forward\(\)', last):
             return "R1-a", 0, ""
         if re.search(r"(?i)do\(\s*action\s*=\s*['\"][a-z ]+['\"]", o) or re.search(r"exit\(", o):
-            return "R1-b", -10, last[:80]
+            return "R1-b", -10, "마지막 줄이 정식 형식이 아님 (앞뒤에 다른 글자): " + _tail(last)
         return "R1-d2", CRIT, last[:80]
     if ds == "CognitiveKernel/WebEvolver":
         T = s["targets"]
@@ -295,7 +351,10 @@ def r1(s):
         if not bad:
             return "R1-a", 0, ""
         if all(re.search(r"Action:\s*`{0,3}\s*\w+", t) or "```python" in t for t in bad):
-            return "R1-b", -10, bad[0][-80:]
+            b = bad[0]
+            why = ("```python 으로 열었는데 닫는 ``` 없음" if "```python" in b and not re.search(r"```python.*```\s*$", b, re.S)
+                   else "Action: 뒤에 ``` 블록이 없음" if re.search(r"Action:\s*(?!`)", b) else "코드 블록 형식이 다름")
+            return "R1-b", -10, f"{why}: {_tail(b)}"
         return "R1-d2", CRIT, bad[0][-80:]
     return None
 
