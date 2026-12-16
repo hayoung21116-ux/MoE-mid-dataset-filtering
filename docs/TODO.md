@@ -7,8 +7,8 @@
 
 ## 먼저 할 일: 사내 코드 받아 오기
 - [ ] **사내 코드와 이 저장소 맞추기 (12/16 시작, 하영님이 파일을 한 개씩 붙여 넣음).**
-  - 끝남: `count_tokens.py`, `text_fields.py`, `data_loader.py`, `stage2_adapters.py`, `row_rules_sim.py`, `stage2_viewer.html`, `stage2_row_scores.py`, `stage2_generic.py`
-  - **남음:** `viewer_server.py`, `adapters.json`, `stage1_dataset_gates.py`
+  - 끝남: `count_tokens.py`, `text_fields.py`, `data_loader.py`, `stage2_adapters.py`, `row_rules_sim.py`, `stage2_viewer.html`, `stage2_row_scores.py`, `stage2_generic.py`, `viewer_server.py`
+  - **남음:** `adapters.json`, `stage1_dataset_gates.py`
   - `stage2_row_scores.py` 에서 새로 들어온 것: `--workers`(최대 4) · `--max-mem-gb` · `--min-avail-gb` 병렬 처리, N1–N5 generic 경로(`score_generic`), `HOLD_NOT_TRAJ`, `NOT_TRAJECTORY_REVIEWED`, adapters.json `files`, `rules_not_run`, `adapter_todo.md`
 - [ ] **사내 코드가 이 저장소보다 앞서 있다.** 12/15 실행의 `git_commit` 은 `d505212` 인데, 이 저장소에는 그 commit 이 없다.
   사내에만 있는 것으로 보이는 기능은 세 가지다. 하영님께 사내 파일을 붙여 달라고 해서 먼저 맞춘 뒤 고친다.
