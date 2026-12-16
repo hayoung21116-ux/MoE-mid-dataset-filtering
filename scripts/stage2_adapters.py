@@ -4,7 +4,7 @@ adapters.json 형식 (데이터셋 id → 설정)::
 
     "saital/browser-agent-phase1-sft-action-only": {
       "messages": "messages",                       # chat 형식이면 메시지 목록이 있는 열 (없으면 flat 형식)
-      "obs_kind": "ax",                             # ax | html  (관찰 형식. R2 · R6 · R8 이 이걸로 노드를 읽는다)
+      "obs_kind": "ax",                             # ax | html | text  (관찰 형식. R2 · R6 · R8 이 이걸로 노드를 읽는다)
       "instruction": {"msg": "last_user", "regex": "Goal:\\s*(.*?)\\n"},
       "obs":         {"msg": "last_user", "regex": "Recent history:.*?\\n(.*)", "flags": "s"},
       "action":      {"msg": "last_assistant"},         # 또는 {"path": "output", "target_regex": "...", "loose_regex": "..."}
@@ -21,6 +21,9 @@ adapters.json 형식 (데이터셋 id → 설정)::
   loose_regex  (action 만) target_regex 가 안 맞을 때 느슨하게 읽는 정규식. 맞으면 R1-b (-10)
   json_decode (선택) 값이 JSON 으로 감싼 문자열이면 한 번 풀기
 
+선택 항목: "files": ["a.jsonl"] 을 주면 폴더 안에서 그 파일만 읽는다 (데이터가 아닌 json 이 같이 있을 때).
+선택 항목: "expand": {"outer": "turns", "inner": "actions"} 를 주면 한 행 안에 중첩된 turn · action 마다 step 하나로 펼친 뒤 읽는다 (MT-Mind2Web 꼴).
+  펼친 행의 경로: `turn.<turn 의 열>`, `act.<action 의 열>`, `aligned.<turn 안에서 action 과 길이가 같은 list 열의 해당 원소>`, `prev_reprs`(앞선 action 들, 줄바꿈으로 이어 붙임 — history 용).
 선택 항목: "rules": ["R2", "R6", ...] 를 주면 그 규칙만 건다. 없으면 obs_kind 로 기본 규칙을 고른다.
 """
 from __future__ import annotations
@@ -30,7 +33,7 @@ import re
 from pathlib import Path
 
 DEFAULT_RULES = ["R1", "R2", "R4", "R6", "R7", "R8", "R9"]   # R1 은 "action" 설정이 있을 때만 의미가 있다
-OBS_KINDS = ("ax", "html")
+OBS_KINDS = ("ax", "html", "text")   # text: WebShop [SEP] · Playwright aria 같은 텍스트 관찰. 노드를 못 읽어 R2 는 안 걸리고 R8 은 길이만 본다
 ROLE_MAP = {"human": "user", "gpt": "assistant", "bot": "assistant", "model": "assistant"}
 ROLE_KEYS, CONTENT_KEYS = ("role", "from"), ("content", "value")
 FLAGS = {"s": re.S, "m": re.M, "i": re.I}
@@ -64,6 +67,9 @@ def validate(c: dict) -> list[str]:
                 re.compile(sp.get("regex", ""))
             except re.error as e:
                 bad.append(f"{f}: regex 오류 {e}")
+    ex = c.get("expand")
+    if ex is not None and not (isinstance(ex, dict) and ex.get("outer") and ex.get("inner")):
+        bad.append("expand 는 {\"outer\": ..., \"inner\": ...} 꼴")
     return bad
 
 
@@ -86,7 +92,7 @@ def _text(v) -> str:
     if isinstance(v, str):
         return v
     if isinstance(v, list):  # [{"type": "text", "text": ...}] 꼴
-        return "\n".join(x.get("text", "") if isinstance(x, dict) else str(x) for x in v)
+        return "\n".join((x.get("text") or "") if isinstance(x, dict) else str(x) for x in v)  # {"text": None} 도 빈 문자열로
     return json.dumps(v, ensure_ascii=False)
 
 
@@ -175,6 +181,26 @@ def adapt_row(ds: str, cfg: dict, i: int, r: dict) -> dict:
         target = last_block_or_line(raw)
     return dict(ds=ds, idx=i, id=str(i), instruction=instr.strip(), obs=obs, obs_kind=cfg.get("obs_kind", "ax"),
                 target=target, history=hist, raw_output=raw, prev_obs=[], targets=[], extra=r, cfg=cfg, r1_loose=loose)
+
+
+def expand_rows(cfg: dict, rows: list[dict]) -> list[dict]:
+    """cfg["expand"] 가 있으면 행 하나(대화 · 세션)를 turn × action 마다 한 행으로 펼친다. 없으면 그대로."""
+    ex = cfg.get("expand")
+    if not ex:
+        return rows
+    out = []
+    for r in rows:
+        base = {k: v for k, v in r.items() if k != ex["outer"]}
+        prev: list[str] = []
+        for ti, t in enumerate(r.get(ex["outer"]) or []):
+            inner = t.get(ex["inner"]) or []
+            turn = {k: v for k, v in t.items() if k != ex["inner"]}
+            for ai, a in enumerate(inner):
+                aligned = {k: v[ai] for k, v in turn.items() if isinstance(v, list) and len(v) == len(inner)}
+                out.append({**base, "turn": turn, "act": a, "aligned": aligned, "turn_idx": ti, "act_idx": ai,
+                            "prev_reprs": "\n".join(prev)})
+                prev.append(str(aligned.get("action_reprs", "")))
+    return out
 
 
 def rules_of(cfg: dict) -> list[str]:
