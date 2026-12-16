@@ -12,7 +12,7 @@
   - 사내 d505212 의 N1–N5 generic · `보류 (trajectory 아님 후보)` · 12/14 확인 메모도 이 반영에 들어 있다.
   - `adapters.json` 에 키가 두 번 나오는 항목이 있다 (`magicgh/MT-Mind2Web`, `xlangai/AgentTrek`). JSON 은 뒤의 것이 이겨서 MT-Mind2Web 은 `expand` 버전이 쓰인다. 사내 파일 그대로 두었다. 정리는 하영님 확인 뒤에.
   - 아직 실제 데이터로는 이 저장소 코드를 돌려 보지 못했다. 사내에서 `git pull` 이 아니라 사내 파일이 기준이다.
-  - 사내 비교 기준: `main` = `63cda9d` (태그 `stage2-v1`), `upstream/HEAD` = `ceb01e3` (이 저장소의 flow-diagram 커밋). `63cda9d` 는 이 저장소에 없다.
+  - 사내 diff 기준: 사내 `main` = `63cda9d` (태그 `stage2-v1`) 를 `upstream` (= 이 저장소) 과 비교했고, 사내가 본 `upstream/HEAD` 는 `ceb01e3` 였다. `63cda9d` 는 이 저장소에 없다.
   - 이후 사내에서 코드를 고치면 같은 방법(파일을 붙여 넣기)으로 맞춘다.
 
 ## 다음 릴리즈: 12/15 사내 로그에서 찾은 문제
