@@ -24,6 +24,7 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 | 코드는 **별도 저장소**(이 저장소)에서 관리, 사내 서버는 `git pull` | 12/11. worklog_agent 의 `worklogs/moe/scripts` 에 있던 것을 옮김 |
 | **케이스 확신도 (확정 / 휴리스틱 / 의심)와 등급 `review`.** 휴리스틱인데 치명인 케이스는 drop 하지 않고 review (가중치 0) 로 두어 Stage 3 확인을 받는다. 지금 의심은 **R9-f 하나** | 12/15. 하영님 판단: R9-f 같은 사전 · 임계값 판정은 타당한지 모르는데 drop 이면 좋은 행이 조용히 사라진다 (12/13 `webagent_policy_rationale_formatted` 300/300 오탐 의심). R1-d1 · R1-d3 은 이름표일 뿐 근거가 "action 못 뽑음" 이라 확정. 다른 케이스를 의심으로 올릴지는 precision 결과를 보고 하영님이 정한다 |
 | **Stage 2 ↔ Stage 3 은 여러 번 오간다** (`docs/flow-diagram.md`) | 12/15. Stage 3 후보는 규칙에 걸린 행(review · B · C · drop 표본)과 **A 무작위**(규칙이 놓친 불량) 두 갈래. 결과로 규칙을 고쳐 Stage 2 를 다시 돌린다 |
+| **Stage 3 판정은 GPT-6 API, 후보 행만.** classifier 확장은 보류 (선택 사항) | 12/16 하영님 결정. 판정 안 받은 행은 Stage 2 등급을 그대로 쓴다. 흐름은 `stage3-llm-judge.md` 0절 |
 
 ## 기술 결정 (왜 이렇게 만들었나)
 
