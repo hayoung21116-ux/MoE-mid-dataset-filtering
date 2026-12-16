@@ -7,12 +7,12 @@
 
 ## 먼저 할 일: 사내 코드 받아 오기
 - [ ] **사내 코드와 이 저장소 맞추기 (12/16 시작, 하영님이 파일을 한 개씩 붙여 넣음).**
-  - 끝남: `count_tokens.py`, `text_fields.py`, `data_loader.py`, `stage2_adapters.py`, `row_rules_sim.py`, `stage2_viewer.html`, `stage2_row_scores.py`
-  - **남음:** `stage2_generic.py` (**없으면 `stage2_row_scores.py` 가 import 에서 실패한다. 이 저장소에서는 지금 실행 불가**), `viewer_server.py`, `adapters.json`, `stage1_dataset_gates.py`
+  - 끝남: `count_tokens.py`, `text_fields.py`, `data_loader.py`, `stage2_adapters.py`, `row_rules_sim.py`, `stage2_viewer.html`, `stage2_row_scores.py`, `stage2_generic.py`
+  - **남음:** `viewer_server.py`, `adapters.json`, `stage1_dataset_gates.py`
   - `stage2_row_scores.py` 에서 새로 들어온 것: `--workers`(최대 4) · `--max-mem-gb` · `--min-avail-gb` 병렬 처리, N1–N5 generic 경로(`score_generic`), `HOLD_NOT_TRAJ`, `NOT_TRAJECTORY_REVIEWED`, adapters.json `files`, `rules_not_run`, `adapter_todo.md`
 - [ ] **사내 코드가 이 저장소보다 앞서 있다.** 12/15 실행의 `git_commit` 은 `d505212` 인데, 이 저장소에는 그 commit 이 없다.
   사내에만 있는 것으로 보이는 기능은 세 가지다. 하영님께 사내 파일을 붙여 달라고 해서 먼저 맞춘 뒤 고친다.
-  - `stage2_generic.py`: N1–N5 · `adapter_source: generic` · `text_plan`
+  - `stage2_generic.py`: N1–N5 · `adapter_source: generic` · `text_plan` (12/16 저장소에 반영 끝)
   - `보류 (trajectory 아님 후보)` 판정과 "하영님 확인(12/14)" 메모
   - R9-f 변경 가능성: webagent_policy 가 12/13 300/300 에서 12/15 0 으로 바뀌었다
 
@@ -100,7 +100,7 @@
 
 ### 코드 버그
 - [ ] **MT-Mind2Web 집계.** `rate_all` 이 10.92 처럼 1을 넘는다. 행이 아니라 turn 단위로 세고, `example_uids` 에 같은 행이 반복된다. 행 단위로 센다.
-- [ ] **generic(N1–N5) 에서 열 선택이 실패하면 전부 drop 된다.** 텍스트가 짧은 게 아니라 열을 못 고른 것이므로 drop 대신 `읽기 실패` 로 표시한다. 사내 `stage2_generic.py` 를 받은 뒤 고친다.
+- [ ] **generic(N1–N5) 에서 열 선택이 실패하면 전부 drop 된다.** 텍스트가 짧은 게 아니라 열을 못 고른 것이므로 drop 대신 `읽기 실패` 로 표시한다. `stage2_generic.py` 는 저장소에 있으므로 이제 고칠 수 있다.
   - merve/browser-tasks: `text_fields: []` 인데 N1-d 300/300
   - lamshiu: `loc` 열만 봄
   - neulab/agent-data-collection, creative-graphic-design/Rico 도 비슷함
