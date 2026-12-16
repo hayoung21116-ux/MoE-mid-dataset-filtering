@@ -94,7 +94,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 - **Stage 3 설계 갱신 (12/16).** 판정 모델은 GPT-6 API, 후보 행만 판정, classifier 는 보류. `stage3-llm-judge.md` 0절에 흐름 그림을 넣고 review · 확신도에 맞췄다. Stage 3 코드는 후보 고르기(`stage3_pick.py`)만 있고 GPT-6 판정은 아직 없다.
 - **12/15 사내 전체 실행 (1차 릴리즈 기준).** `s2-20261215-122528` 가 약 15분에 끝났고 시간 초과 · ADAPT-ERR 는 없었다.
-  - **사내 commit `d505212` 는 이 저장소보다 앞서 있다.** N1–N5 generic 코드와 `trajectory 아님 후보` 판정이 사내에만 있다. 고치기 전에 사내 파일부터 받는다.
+  - **사내 코드와 맞춤 끝 (12/16).** 사내 commit `d505212` 이후 코드(N1–N5 generic, 병렬 `--workers`, `count_tokens.py`, `viewer_server.py`, 22개 더 늘어난 `adapters.json` 등)를 하영님이 붙여 넣은 파일로 반영했다. 사내는 업로드·push 가 막혀 있어 앞으로도 붙여 넣기로 맞춘다. 고치기 전에 사내 파일이 더 새로운지 먼저 묻는다.
   - 로그에서 찾은 문제(R9-f 오탐, R2-d 파싱, 중복 데이터셋, 집계 버그)는 하영님 결정으로 다음 릴리즈에 고친다. 목록은 `TODO.md`.
 
 - **12/15 확신도 · review 등급.** `row_rules_sim.REVIEW_CASES` (지금 R9-f) 는 규칙 함수가 여전히 CRIT 를 돌려주지만 Stage 2 `case_record` 가
@@ -113,6 +113,8 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 - 자동 시험은 없다. 아래 5절의 가짜 폴더 실행으로 확인한다.
 
 ---
+
+- **파일 지도 변경 (12/16):** 추가 `count_tokens.py`(유효 토큰 수), `text_fields.py`(텍스트 열 고르기), `stage2_generic.py`(N1–N5), `viewer_server.py`(viewer 가 서버 파일을 읽음).
 
 ## 4. 다음에 할 일
 
