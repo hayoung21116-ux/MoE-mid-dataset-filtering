@@ -24,7 +24,7 @@ from pathlib import Path
 
 log = logging.getLogger("data_loader")
 SPLIT_NAMES = ("train", "validation", "valid", "dev", "test")
-JSON_MAX_BYTES = 1_000_000_000      # 이보다 큰 .json 은 읽지 않는다 (통째로 메모리에 올라감)
+JSON_MAX_BYTES = 1_000_000_000      # 이보다 큰 .json 은 통째로 올리지 않고 흘려 읽는다 (_json_stream)
 COUNT_EXACT_BYTES = 2_000_000_000   # 이보다 큰 jsonl 은 줄 수를 세지 않고 앞부분으로 추정한다
 
 
@@ -66,7 +66,10 @@ CATEGORIES = ("browser-use", "gui-agent")  # /group-volume/lit/data/MoE_mid-trai
 
 
 def downloading(path: Path) -> bool:
-    """huggingface_hub 가 아직 받는 중이면 .cache/huggingface/download 아래에 *.incomplete 가 남아 있다."""
+    """huggingface_hub 가 아직 받는 중이면 .cache/huggingface/download 아래에 *.incomplete 가 남아 있다.
+    단 `.complete` 가 있으면 다 받은 것이다 (남은 .incomplete 는 예전 찌꺼기)."""
+    if (path / ".complete").exists():
+        return False
     return any(path.glob(".cache/huggingface/download/**/*.incomplete"))
 
 
@@ -118,27 +121,113 @@ def _split_of(p: Path) -> str:
     return "train"
 
 
+# 압축으로만 들어 있는 데이터셋 (폴더 이름 → (압축 확장자, 읽을 파일 확장자)). 디스크에 풀지 않고 압축 안의 파일을 앞에서부터 하나씩 읽는다.
+# 행 1개 = 압축 안 파일 1개, 열 = 파일 확장자 ({".html": 텍스트}). 일반 텍스트 규칙(N1–N5) 점수 · 토큰 수가 이 행을 쓴다.
+_TEXT_EXTS = (".html", ".htm", ".txt", ".md", ".csv", ".tsv", ".json", ".jsonl", ".xml", ".yaml", ".yml",
+              ".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".css")
+ARCHIVE_ROWS = {
+    "X-LANCE__WebSRC_v1.0": ((".zip",), (".html", ".csv")),
+    "hyungjoochae__webagent-gym-sites": ((".tar.gz", ".tgz", ".tar"), _TEXT_EXTS),
+}
+ARCHIVE_READ_BYTES = 8_000_000   # 압축 안 파일 하나에서 읽는 최대 바이트
+
+
+def _archive_cfg(f: Path):
+    for d in f.parents:
+        if d.name in ARCHIVE_ROWS:
+            suffix, exts = ARCHIVE_ROWS[d.name]
+            return exts if f.name.lower().endswith(suffix) else None
+    return None
+
+
+def iter_archive_rows(f: Path, exts: tuple[str, ...], limit: int | None = None):
+    """압축(zip · tar 계열) 안의 텍스트 파일을 앞에서부터 {확장자: 텍스트} 로. node_modules · .git · __MACOSX 는 건너뜀. 압축은 풀어 저장하지 않는다."""
+    def ok(name: str) -> bool:
+        return Path(name).suffix.lower() in exts and "node_modules/" not in name and "/.git/" not in name and "__MACOSX" not in name
+    n = 0
+    if f.name.lower().endswith(".zip"):
+        import zipfile
+        with zipfile.ZipFile(f) as z:
+            for i in z.infolist():
+                if i.is_dir() or not ok(i.filename):
+                    continue
+                with z.open(i) as fh:
+                    yield {Path(i.filename).suffix.lower(): fh.read(ARCHIVE_READ_BYTES).decode("utf-8", errors="replace")}
+                n += 1
+                if limit is not None and n >= limit:
+                    return
+        return
+    import tarfile
+    with tarfile.open(f, "r|*") as tf:   # 스트리밍: 앞에서부터 읽으며 limit 에서 멈춘다
+        for m in tf:
+            if not m.isfile() or not ok(m.name):
+                continue
+            fh = tf.extractfile(m)
+            if fh is None:
+                continue
+            yield {Path(m.name).suffix.lower(): fh.read(ARCHIVE_READ_BYTES).decode("utf-8", errors="replace")}
+            n += 1
+            if limit is not None and n >= limit:
+                return
+
+
 def _files(root: Path, exts: tuple[str, ...]) -> list[Path]:
     if root.is_file():
         return [root] if root.suffix in exts else []
     return sorted(p for p in root.rglob("*") if p.suffix in exts and p.is_file() and ".cache" not in p.parts)
 
 
+EMPTY_PARQUET_BYTES = 1024
+
+
 def splits(path: Path) -> dict[str, list[Path]]:
     """split 이름 → 파일 목록. save_to_disk 폴더는 {"<split>": [폴더]}."""
+    if path.name in ARCHIVE_ROWS:   # 압축으로만 읽는 데이터셋: 같은 폴더의 *_answers.json 같은 메타 파일은 데이터가 아님
+        arch = sorted(p for p in path.rglob("*") if p.is_file() and ".cache" not in p.parts and p.name.lower().endswith(ARCHIVE_ROWS[path.name][0]))
+        if arch:
+            return {"train": arch}
     if (path / "dataset_dict.json").exists():
         names = json.loads((path / "dataset_dict.json").read_text())["splits"]
         return {n: [path / n] for n in names}
     if (path / "state.json").exists():
         return {"train": [path]}
     for exts in ((".parquet",), (".arrow",), (".jsonl", ".json", ".csv", ".tsv")):
-        fs = [f for f in _files(path, exts) if f.name not in ("dataset_info.json", "state.json", "dataset_dict.json")]
+        fs = [f for f in _files(path, exts) if f.name not in ("dataset_info.json", "state.json", "dataset_dict.json") and not f.name.endswith(".stats.json")]
+        if exts == (".parquet",):  # 행이 0개인 껍데기 parquet (수백 바이트, 예: Anish13/web-agent-graph-dataset) 이면 다음 형식으로 넘어간다
+            fs = [f for f in fs if f.stat().st_size >= EMPTY_PARQUET_BYTES]
         if fs:
             out: dict[str, list[Path]] = {}
             for f in fs:
                 out.setdefault(_split_of(f), []).append(f)
-            return out
+            return {k: _one_config(v) for k, v in out.items()}
     return {}
+
+
+def _one_variant(fs: list[Path]) -> list[Path]:
+    """같은 폴더에 같은 내용을 형식만 달리 저장한 파일들 (예: x.chat.jsonl 과 x.prompt_completion.jsonl) 은 하나만 읽는다.
+    둘 다 읽으면 행이 두 번 세어지고 열 구조도 섞인다. 이름에 숫자가 없는 (= shard 가 아닌) 변형만 묶고, 있으면 `chat` · `messages` 우선."""
+    groups: dict = {}
+    for f in fs:
+        parts = f.name.split(".")
+        if len(parts) >= 3 and not any(ch.isdigit() for ch in ".".join(parts[1:-1])):
+            groups.setdefault((f.parent, parts[0], parts[-1]), []).append(f)
+    drop = set()
+    for g in groups.values():
+        if len(g) > 1:
+            keep = sorted(g, key=lambda f: (not any(k in f.name for k in ("chat", "messages")), f.name))[0]
+            drop.update(f for f in g if f != keep)
+    return [f for f in fs if f not in drop]
+
+
+def _one_config(fs: list[Path]) -> list[Path]:
+    """같은 split 에 같은 파일 이름이 폴더 여러 곳에 있으면 (예: data/train.parquet 와 browsergym_states/train.parquet,
+    HF 의 config 폴더들) 서로 다른 열 구조라 섞으면 안 된다. 한 폴더만 고른다: `data` 가 있으면 그것, 없으면 경로가 짧은 것 순."""
+    fs = _one_variant(fs)
+    names = [f.name for f in fs]
+    if len(set(names)) == len(names):
+        return fs
+    dirs = sorted({f.parent for f in fs}, key=lambda d: (d.name != "data", len(d.parts), str(d)))
+    return [f for f in fs if f.parent == dirs[0]]
 
 
 ALT_EXTS = (".jsonl", ".json", ".csv", ".tsv", ".parquet", ".xml", ".html")
@@ -182,6 +271,14 @@ def read_alt_rows(files: list[Path], per_file: int = 5, max_rows: int = 15, text
         except Exception as e:  # 읽을 수 없는 파일은 건너뜀
             log.debug("alt 파일 %s 건너뜀: %s", f, e)
     return rows, names
+
+
+def choose_split(entry: dict, sp: dict) -> str | None:
+    """Stage 1 이 적어 둔 split(entry["split"])을 쓰되, 압축으로만 읽는 데이터셋(ARCHIVE_ROWS)은 무시한다 —
+    Stage 1 이 폴더의 *_test_answers.json 을 읽어 'test' 로 적은 것이라 압축에는 그 split 이 없다."""
+    if Path(entry.get("path") or "").name in ARCHIVE_ROWS:
+        return pick_split(sp)
+    return entry.get("split") or pick_split(sp)
 
 
 def pick_split(sp: dict, want: str | None = None) -> str | None:
@@ -242,6 +339,12 @@ def iter_rows(files: list[Path], limit: int | None = None):
     for f in files:
         if limit is not None and n >= limit:
             return
+        a_exts = _archive_cfg(f) if f.is_file() else None
+        if a_exts:
+            for r in iter_archive_rows(f, a_exts, None if limit is None else limit - n):
+                yield r
+                n += 1
+            continue
         if f.is_dir() or f.suffix == ".arrow":
             import datasets
             ds = datasets.load_from_disk(str(f)) if f.is_dir() else datasets.Dataset.from_file(str(f))
@@ -297,10 +400,17 @@ def iter_rows(files: list[Path], limit: int | None = None):
                     if limit is not None and n >= limit:
                         return
         elif f.suffix == ".json":
-            if f.stat().st_size > JSON_MAX_BYTES:  # 큰 .json: 통째로 읽지 않고 앞쪽 원소만 읽는다 (limit 필요)
-                if limit is None:
-                    raise ValueError(f"{f.name} 가 {f.stat().st_size / 1e9:.1f}GB 인 .json → 전체는 못 읽음")
-                yield from _json_head(f, limit)
+            if _json_lines_like(f):   # 확장자는 .json 인데 실제로는 한 줄에 객체 하나(jsonl) — 줄 단위로 읽는다 (메모리 · 크기 제한도 없음)
+                with f.open(encoding="utf-8", errors="replace") as fh:
+                    for line in fh:
+                        if line.strip():
+                            yield json.loads(line)
+                            n += 1
+                            if limit is not None and n >= limit:
+                                return
+                continue
+            if f.stat().st_size > JSON_MAX_BYTES:  # 큰 .json: 통째로 올리지 않고 원소 하나씩 (limit 이 없으면 끝까지 흘려 읽음 — 메모리는 원소 크기 + 32MB)
+                yield from (_json_head(f, limit) if limit is not None else _json_stream(f))
                 return
             d = json.loads(f.read_text(encoding="utf-8"))
             rows = d["rows"] if isinstance(d, dict) and "rows" in d else d if isinstance(d, list) else []
@@ -309,6 +419,71 @@ def iter_rows(files: list[Path], limit: int | None = None):
                 n += 1
                 if limit is not None and n >= limit:
                     return
+
+
+def _json_lines_like(f: Path) -> bool:
+    """첫 줄만 따로 JSON 객체로 읽히고 그 뒤에 줄이 더 있으면 jsonl 형식으로 본다 (들여쓴 일반 .json 은 첫 줄이 `{` · `[` 라 아님)."""
+    try:
+        with f.open(encoding="utf-8", errors="replace") as fh:
+            first, second = fh.readline(), fh.readline()
+        return bool(second.strip()) and isinstance(json.loads(first), dict)
+    except (ValueError, OSError):
+        return False
+
+
+def _json_stream(f: Path, chunk: int = 32_000_000):
+    """큰 .json (최상위가 list 또는 {"rows": [...]}) 의 원소를 처음부터 끝까지 하나씩. 파일을 chunk 바이트씩 읽고, 원소가 chunk 경계에서 잘리면 이어 붙인다."""
+    dec, ws = json.JSONDecoder(), re.compile(r"[\s,]*")
+    with f.open(encoding="utf-8", errors="replace") as fh:
+        buf = fh.read(chunk)
+        i = buf.find("[")
+        if i < 0:
+            raise ValueError(f"{f.name}: 최상위가 list 가 아님")
+        pos = i + 1
+        while True:
+            pos = ws.match(buf, pos).end()
+            if pos >= len(buf):
+                more = fh.read(chunk)
+                if not more:
+                    return
+                buf, pos = more, 0
+                continue
+            if buf[pos] == "]":
+                return
+            try:
+                obj, end = dec.raw_decode(buf, pos)
+            except json.JSONDecodeError:   # 원소가 chunk 끝에서 잘렸다 → 더 읽어 이어 붙임 (끝까지 읽어도 안 되면 진짜 오류)
+                more = fh.read(chunk)
+                if not more:
+                    raise
+                buf, pos = buf[pos:] + more, 0
+                continue
+            yield obj
+            pos = end
+
+
+def _json_est_count(f: Path, chunk: int = 64_000_000) -> int | None:
+    """큰 .json 의 원소 수 추정: 앞 chunk 바이트에 온전히 든 원소 수와 그 바이트로 평균 원소 크기를 잡아 파일 크기에 곱한다 (끝까지 읽지 않음)."""
+    with f.open(encoding="utf-8", errors="replace") as fh:
+        head = fh.read(chunk)
+    i = head.find("[")
+    if i < 0:
+        return None
+    dec, ws, pos, n = json.JSONDecoder(), re.compile(r"[\s,]*"), i + 1, 0
+    while True:
+        pos = ws.match(head, pos).end()
+        if pos >= len(head) or head[pos] == "]":
+            break
+        try:
+            _, pos = dec.raw_decode(head, pos)
+        except json.JSONDecodeError:
+            break
+        n += 1
+    if n == 0:
+        return None
+    if pos >= len(head) and len(head) < chunk:   # 파일 전체가 chunk 안에 들어옴 → 정확
+        return n
+    return int(f.stat().st_size / (len(head[i + 1:pos].encode("utf-8")) / n))
 
 
 def _json_head(f: Path, limit: int, chunk: int = 64_000_000):
@@ -353,6 +528,11 @@ def count_rows(files: list[Path]) -> int | None:
                     head = fh.read(64_000_000)
                     k = head.count(b"\n") or 1
                     total += int(size / (len(head) / k))
+        elif f.suffix == ".json" and f.stat().st_size > JSON_MAX_BYTES and not _json_lines_like(f):   # 큰 .json: 앞부분으로 추정
+            n = _json_est_count(f)
+            if n is None:
+                return None
+            total += n
         elif f.is_dir() or f.suffix == ".arrow":
             try:
                 import datasets
