@@ -19,17 +19,24 @@ row_sha1 = 행 내용(JSON, key 정렬)의 sha1 앞 16자리. 파일이 바뀌�
 """
 from __future__ import annotations
 
+import os as _os
+for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS", "ARROW_DEFAULT_MEMORY_POOL_THREADS"):
+    _os.environ.setdefault(_k, "1")   # 공유 서버: 라이브러리 import 전에 스레드를 1개로 (프로세스를 늘려도 스레드가 곱해지지 않게)
+_os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+
 import argparse
 import collections
 import csv
 import datetime as dt
 import hashlib
+import itertools
 import json
 import os
 import logging
 import random
 import signal
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -38,6 +45,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data_loader as dl  # noqa: E402
 import row_rules_sim as rr  # noqa: E402
+import stage2_generic as sg  # noqa: E402
+import text_fields as tf  # noqa: E402
 
 log = logging.getLogger("stage2")
 SCHEMA_VERSION = "stage2.v2"  # v2 (12/15): 케이스에 confidence, 등급에 review(의심)
@@ -142,10 +151,23 @@ def decision(d: dict) -> tuple[str, list[str]]:
 # --------------------------------------------------------------------------- 점수
 
 
+HOLD_NOT_TRAJ = "보류 (trajectory 아님 후보)"
+# 자동 추정이 `review` 로 끝났지만 내용이 에이전트 trajectory 가 아니라 HTML 변환 · 추출 · 정리 작업이라고 하영님이 확인한 것 (12/14).
+# 자동 판정(표식 없음)으로는 못 거르므로 이름으로 지정한다. 새로 추가할 때는 하영님 확인 뒤에.
+NOT_TRAJECTORY_REVIEWED = {
+    "espsluar/crawlerlm-html-to-json", "franktheglock/html-to-markdown-10000-pairs", "Jiraya/html_to_json_information_extraction_dataset",
+    "kgmyh/html_to_content_1240_sft_trainset", "cowWhySo/selenium-finetuning-dataset", "zstanjj/HtmlRAG-train",
+    "Mozilla/smart-form-fill-field-detection", "Mozilla/smart-form-fill-non-standard-field-detection",
+}
+
+
 def load_dataset_rows(entry: dict, limit: int | None, sample_eps: int | None, seed: int):
     path = Path(entry["path"])
     sp = dl.splits(path)
-    split = entry.get("split") or dl.pick_split(sp)
+    only = (rr.ADAPTERS.get(entry["id"]) or {}).get("files")  # adapters.json 의 "files": 폴더 안에 데이터가 아닌 json 이 섞여 있을 때 읽을 파일만 지정
+    if only:
+        sp = {"train": [path / f for f in only]}
+    split = dl.choose_split(entry, sp)
     if not split:
         raise RuntimeError(f"읽을 데이터 파일이 없음: {path}")
     rows = list(dl.iter_rows(sp[split], limit=limit))
@@ -162,6 +184,10 @@ def load_dataset_rows(entry: dict, limit: int | None, sample_eps: int | None, se
         rows, idx = [rows[i] for i in keep], keep
         mode = f"{mode}, episode {min(sample_eps, len(eps))}/{len(eps)} 무작위 (seed {seed})"
     return split, rows, idx, mode
+
+
+def _dom(e):  # 점수를 못 매긴 데이터셋도 viewer 에서 종류를 구분할 수 있게
+    return "gui" if e.get("category") == "gui-agent" else "browser" if e.get("category") else None
 
 
 def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> dict:
@@ -214,7 +240,7 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
     g1 = [c for (rule, case, _, _, _), v in cases_c.items() for c in [case] * v if rule == "G1"]
     d = dict(type="dataset", run_id=run_id, dataset=ds, split=split, domain=domain, path=entry["path"], sample_mode=mode,
              adapter_source=rr.adapter_source(ds),
-             rows_scored=n, rules_applied=planned, grades={k: grades.get(k, 0) for k in GRADES},
+             rows_scored=n, rules_applied=planned, rules_not_run=rr.rules_not_run(ds, planned, set(applied_c)), grades={k: grades.get(k, 0) for k in GRADES},
              drop_rate=round(grades["drop"] / n, 4) if n else None,
              review_rate=round(grades["review"] / n, 4) if n else None, review_cases=dict(review_c),
              mean_score_kept=round(sum(scores_kept) / len(scores_kept), 2) if scores_kept else None,
@@ -236,6 +262,89 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
             log.info("    %-8s %-4s n=%-6d %5.1f%% of %s  예: %s", c["case"], "의심" if c["review"] else "치명" if c["critical"] else c["points"],
                      c["n"], 100 * c["rate_in_rule"], c["rule"], (c["example_notes"] or [""])[0][:80])
     return dict(dataset=d, cases=cases_out, rows=rows, split=split)
+
+
+def score_generic(entry: dict, x: dict, args, run_id: str, fout, rng: random.Random):
+    """"보류 (trajectory 아님 후보)" 데이터셋에 일반 텍스트 규칙(N1–N5)만 걸어 행마다 점수를 매긴다 (stage2_generic.py).
+    행은 스트리밍으로 읽고 보관하지 않는다. 돌려주는 값: (dataset 요약, case 요약 목록, verify 표본 목록)."""
+    ds, t0 = entry["id"], time.time()
+    sp = dl.splits(Path(entry["path"]))
+    split = dl.choose_split(entry, sp)
+    if not split or split not in sp:
+        raise RuntimeError("읽을 수 있는 데이터 파일이 없음")
+    it = iter(dl.iter_rows(sp[split], limit=args.limit))
+    head = list(itertools.islice(it, 20))
+    dicts = [r for r in head if isinstance(r, dict)]
+    if not dicts:
+        raise RuntimeError("행이 dict 가 아님")
+    plan = tf.plan_auto(dicts)
+    cat = entry.get("category")
+    domain = "gui" if cat == "gui-agent" else "browser"
+    seen: set[int] = set()
+    grades, crit_c = collections.Counter(), collections.Counter()
+    first_ex, reservoir, res_n = collections.defaultdict(list), collections.defaultdict(list), collections.Counter()
+    case_info: dict[str, dict] = {}
+    scores_kept, n, K = [], 0, args.verify_k
+    for idx, r in enumerate(itertools.chain(head, it)):
+        text = "\n".join(tf.texts_of(r, plan).values()) if isinstance(r, dict) else ""
+        cases = [case_record(c["rule"], c["case"], rr.CRIT if c["critical"] else c["points"], c["note"]) for c in sg.check(text, seen)]   # N1–N5 는 결정적 판정 → confidence "확정"
+        score, grade, crit = grade_of(cases)
+        grades[grade] += 1
+        n += 1
+        if crit:
+            crit_c[crit[0]] += 1
+        else:
+            scores_kept.append(score)
+        uid = f"{ds}:{split}:{idx:08d}"
+        fout.write(json.dumps(dict(uid=uid, dataset=ds, split=split, row_idx=idx, source_id=None, episode_id=None, step=None,
+                                   row_sha1=hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()[:16], domain=domain, rules=cases,
+                                   not_applied=[], penalty=sum(c["points"] or 0 for c in cases), score=score, grade=grade,
+                                   critical_cases=crit, weight=WEIGHT[grade], schema=SCHEMA_VERSION, run_id=run_id,
+                                   text_chars=len(text)), ensure_ascii=False) + "\n")
+        labels = [(c["case"], c["note"]) for c in cases] or ([("A-sample", "규칙에 안 걸린 A 행 (놓친 문제가 있는지)")] if grade == "A" else [])
+        for case, note in labels:
+            if case != "A-sample":
+                case_info[case] = next(c for c in cases if c["case"] == case)
+            res_n[case] += 1
+            if len(first_ex[case]) < 5:
+                first_ex[case].append((uid, note, text[:500]))
+            cap = K * (2 if case == "A-sample" else 1)
+            item = (uid, note, text[:500])
+            if len(reservoir[case]) < cap:
+                reservoir[case].append(item)
+            else:
+                j = rng.randrange(res_n[case])
+                if j < cap:
+                    reservoir[case][j] = item
+    cases_out, picks = [], []
+    for case in sorted(c for c in res_n if c != "A-sample"):
+        c = case_info[case]
+        cases_out.append(dict(type="case", run_id=run_id, dataset=ds, rule=c["rule"], case=case, points=c["points"], critical=c["critical"],
+                              confidence=c["confidence"], review=c["review"],
+                              n=res_n[case], rate_in_rule=round(res_n[case] / n, 4), rate_all=round(res_n[case] / n, 4),
+                              example_uids=[u for u, _, _ in first_ex[case]], example_notes=[t for _, t, _ in first_ex[case][:3]]))
+    for case in list(reservoir) + [c for c in first_ex if c not in reservoir and c != "A-sample"]:
+        c = case_info.get(case, {})
+        have = {u for u, _, _ in reservoir.get(case, [])}
+        extra = [] if case == "A-sample" else [x for x in first_ex.get(case, []) if x[0] not in have]
+        for uid, note, ex in reservoir.get(case, []) + extra:   # 예시(처음 5개)는 무작위 표본에 안 들어도 내용을 남긴다
+            picks.append(dict(uid=uid, dataset=ds, rule=c.get("rule", "A"), case=case, points="치명" if c.get("critical") else c.get("points", 0),
+                              note=note, instruction="", action="", obs_excerpt=ex))
+    d = dict(type="dataset", run_id=run_id, dataset=ds, split=split, domain=domain, path=entry["path"],
+             sample_mode=f"first {args.limit}" if args.limit else "all", adapter_source="generic", rows_scored=n,
+             rules_applied=sg.RULES, rules_not_run=[], grades={k: grades.get(k, 0) for k in GRADES},
+             drop_rate=round(grades["drop"] / n, 4) if n else None,
+             review_rate=round(grades["review"] / n, 4) if n else None, review_cases={},
+             mean_score_kept=round(sum(scores_kept) / len(scores_kept), 2) if scores_kept else None,
+             kept_rows_AB=grades["A"] + grades["B"], top_critical=dict(crit_c.most_common(5)), errors={}, g1_unnamed_rate=None,
+             seconds=round(time.time() - t0, 1), auto_status=x.get("auto_status"), text_fields=tf.plan_desc(plan), text_plan=plan,
+             decision=HOLD_NOT_TRAJ,
+             hold_reasons=["trajectory 아님 후보 — 일반 텍스트 규칙 N1–N5 만 적용 (의미 판정은 Stage 3)"] + list(x.get("hold_reasons", [])[1:]))
+    log.info("[%s] 일반 규칙: A %d · B %d · C %d · 의심 %d · drop %d (센 열 %s)", ds, *d["grades"].values(), d["text_fields"] or "없음!")
+    for c in cases_out:
+        log.info("    %-6s %-4s n=%-6d %5.1f%%  예: %s", c["case"], "치명" if c["critical"] else c["points"], c["n"], 100 * c["rate_all"],
+                 (c["example_notes"] or [""])[0][:80])
+    return d, cases_out, picks
 
 
 def write_verify(path: Path, picks: list[dict]):
@@ -271,9 +380,24 @@ def cmd_check(args):
     elif ds not in rr.ADAPTERS:
         print("→ adapters.json 에 없음. 첫 행의 열 이름:")
         print("  ", list(rows[0])[:40] if rows and isinstance(rows[0], dict) else type(rows[0]).__name__ if rows else "(행 없음)")
-        print("  항목을 추가하는 방법: stage2_adapters.py 머리말")
+        import stage2_autoconfig as ac  # score 가 하듯 자동 추정을 해 보고, ok 면 그 항목으로 읽어 보여 준다
+        res = ac.propose(ds, rows)
+        print(f"→ 자동 추정: {res['status']}  {res.get('stats') or ''}  {'; '.join(res.get('reasons') or [])}")
+        if res["status"] != "ok":
+            print("  항목을 추가하는 방법: stage2_adapters.py 머리말")
+            return
+        print("  추정한 항목:", json.dumps(res["entry"], ensure_ascii=False)[:600])
+        rr.register_adapter(ds, res["entry"], "auto")
+    if rows and isinstance(rows[0], dict):
+        print("첫 행의 열 이름:", list(rows[0])[:40])
+    try:
+        steps = rr.adapt(ds, rows)
+    except Exception as e:  # 열 이름이 달라 못 읽는 경우: 열과 첫 행 값을 보여 준다
+        print(f"\n⚠ adapter 가 행을 못 읽음: {type(e).__name__}: {e}")
+        if rows and isinstance(rows[0], dict):
+            for k, v in list(rows[0].items())[:20]:
+                print(f"  {k}: {str(v)[:120]!r}")
         return
-    steps = rr.adapt(ds, rows)
     cfg = rr.ADAPTERS.get(ds)
     print("걸리는 규칙:", ", ".join(sa.rules_of(cfg)) if cfg else "(내장 PLAN)")
     for st in steps:
@@ -286,7 +410,9 @@ def cmd_check(args):
     print("\n케이스 (이 행들):")
     for rule, L in sorted(res.items()):
         print(f"  {rule}: {dict(collections.Counter(x[2] for x in L))}")
-    empty = [f for f in ("instruction", "obs", "target") if not all(st[f] for st in steps)]
+    # 내장 adapter 는 target 대신 raw_output 으로 규칙을 건다 → 설정 기반일 때만 target 을 검사
+    fields = ("instruction", "obs", "target") if cfg else ("instruction", "obs", "raw_output")
+    empty = [f for f in fields if not all(st[f] for st in steps)]
     if empty:
         print(f"\n⚠ 비어 있는 행이 있는 필드: {empty} → regex · path 를 확인하세요")
 
@@ -390,11 +516,163 @@ def write_adapter_todo(out: Path, rows: list[dict]):
     (out / "adapter_todo.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 
 
+
+MAX_WORKERS = 4    # 공유 서버 보호 (cpu-safe 규칙): --workers 가 이보다 커도 이만큼만
+_CTX: dict = {}    # fork 된 프로세스가 물려받는 실행 정보 (args · vocab · run_id · parts 폴더)
+
+
+def _init_worker(args):
+    """프로세스마다 한 번: 스레드 수 1 · 메모리 상한."""
+    for k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS", "TOKENIZERS_PARALLELISM"):
+        os.environ.setdefault(k, "false" if k == "TOKENIZERS_PARALLELISM" else "1")
+    try:   # pyarrow 는 기본으로 코어 수(128)만큼 스레드를 만든다 → 프로세스당 1 · I/O 2 로 제한
+        import pyarrow as pa
+        pa.set_cpu_count(1)
+        pa.set_io_thread_count(2)
+    except Exception:
+        pass
+    if args.workers > 1:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)   # Ctrl-C 는 부모가 처리 (nice 는 부모가 이미 걸어 fork 가 물려받음)
+    if args.max_mem_gb:   # 메모리가 넘치면 서버가 아니라 이 프로세스(그 데이터셋)가 먼저 실패하게 한다
+        import resource
+        hard = int(args.max_mem_gb * 4 * 2**30)   # 가상 메모리 상한 (pyarrow 등이 주소를 넉넉히 잡아서 4배)
+        try:
+            resource.setrlimit(resource.RLIMIT_AS, (hard, hard))
+        except (ValueError, OSError) as ex:
+            log.warning("메모리 상한(RLIMIT_AS)을 못 걸음: %s", ex)
+
+
+def _task(t) -> dict:
+    """데이터셋 하나를 점수 매겨 행 기록을 parts/<번호>.jsonl 에 쓰고 (요약 · 확인용 표본 · 일반 규칙 요약)을 돌려준다.
+    t = (번호, "traj" | "gen", entry, skipped 항목 또는 None). 실패 · 시간 초과는 그 데이터셋만 기록하고 넘어간다."""
+    k, kind, e, x = t
+    args, run_id = _CTX["args"], _CTX["run_id"]
+    ds = e["id"]
+    rng = random.Random(f"{args.seed}:{ds}")   # 데이터셋마다 독립 (프로세스 수 · 순서와 무관하게 같은 표본)
+    res = dict(summary=[], picks=[], gen=None)
+    log.info("[%d/%d] [%s] %s 점수 매기는 중", k + 1, _CTX["total"], ds, "N1–N5" if kind == "gen" else "")
+    try:
+        with (_CTX["parts"] / f"{k:05d}.jsonl").open("w", encoding="utf-8") as fout, time_limit(args.dataset_timeout):
+            if kind == "gen":
+                d, cases_out, gpicks = score_generic(e, x, args, run_id, fout, rng)
+                res.update(summary=cases_out, picks=gpicks, gen=d)
+                return res
+            case_rows = collections.defaultdict(list)
+            r = score_one(e, _CTX["vocab"], args, run_id, fout, case_rows)
+            res["summary"] = [r["dataset"]] + r["cases"]
+            for (cds, case), L in case_rows.items():
+                normal = case.endswith("-a") and case != "A-sample"   # 정상(0점) 케이스는 viewer 예시용 처음 5개만
+                kk = 0 if normal else args.verify_k * (2 if case == "A-sample" else 1)
+                # viewer 의 예시(case 레코드의 example_uids = 처음 5개)는 내용이 항상 있어야 한다 → 먼저 넣고, 나머지는 무작위로 채운다
+                head = L[:5] if case != "A-sample" else []
+                rest = L[len(head):]
+                chosen = head + rng.sample(rest, max(0, min(kk - len(head), len(rest))))
+                for uid, i, note in chosen:
+                    c = next((c for c in r["cases"] if c["case"] == case), {})
+                    res["picks"].append(dict(uid=uid, dataset=cds, rule=c.get("rule", "A"), case=case,
+                                             points="의심" if c.get("review") else "치명" if c.get("critical") else c.get("points", 0),
+                                             note=note, **excerpt(cds, r["rows"][i])))
+            return res
+    except DatasetTimeout as ex:
+        log.error("[%s] 시간 초과 (%s) → 건너뜀. --dataset-timeout 을 늘리거나 --limit 을 줄여 이 데이터셋만 다시", ds, ex)
+        why, dec = f"{args.dataset_timeout}초 안에 못 끝냄 (파일이 매우 크거나 행이 큼)", "시간 초과"
+    except MemoryError as ex:
+        log.error("[%s] 메모리 부족 (%s) → 건너뜀. --max-mem-gb 를 늘리거나 --workers 를 줄여 이 데이터셋만 다시", ds, ex)
+        why, dec = f"프로세스당 메모리 상한(--max-mem-gb {args.max_mem_gb:g})을 넘음", "메모리 부족"
+    except Exception as ex:
+        log.exception("[%s] 실패", ds)
+        why, dec = repr(ex)[:200], "오류"
+    if kind == "gen":   # 일반 규칙을 못 걸면 보류 사유만 덧붙인다
+        res["summary"] = [f"일반 규칙: {dec} — {why}"]
+        res["picks"] = []
+    else:
+        res["summary"] = [dict(type="dataset", run_id=run_id, dataset=ds, domain=_dom(e), decision=dec, hold_reasons=[why])]
+    return res
+
+
+
+def _mem_available_gb() -> float:
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) / 2**20
+    except (OSError, ValueError):
+        pass
+    return float("inf")   # 못 읽으면 막지 않는다
+
+
+def _child(t, conn, args):
+    try:
+        _init_worker(args)
+        conn.send(_task(t))
+    finally:
+        conn.close()
+
+
+def _run_pool(tasks, workers: int, args, run_id: str) -> dict[int, dict]:
+    """데이터셋마다 프로세스를 하나씩 fork 해 최대 workers 개를 동시에 돌린다. 끝나면 프로세스가 사라지므로 큰 데이터셋의 메모리가
+    바로 반환되고, 프로세스가 죽어도(OOM kill 등) 그 데이터셋만 '오류' 로 기록하고 계속한다."""
+    import multiprocessing as mp
+    from multiprocessing.connection import wait
+    ctx = mp.get_context("fork")   # vocab · 규칙 사전을 복사 없이 물려받는다
+    queue, running, results = list(tasks), {}, {}
+    last_warn = 0.0
+    try:
+        while queue or running:
+            while queue and len(running) < workers:
+                avail = _mem_available_gb()
+                if args.min_avail_gb and avail < args.min_avail_gb:   # 서버 여유 메모리가 모자라면 새 프로세스를 띄우지 않고 기다린다
+                    if time.time() - last_warn > 60:
+                        log.warning("서버 여유 메모리 %.0f GB < %g GB → 새 데이터셋 시작을 미룸 (도는 프로세스 %d개)", avail, args.min_avail_gb, len(running))
+                        last_warn = time.time()
+                    break
+                t = queue.pop(0)
+                rc, wc = ctx.Pipe(duplex=False)
+                pr = ctx.Process(target=_child, args=(t, wc, args), daemon=True)
+                pr.start()
+                wc.close()
+                running[pr.sentinel] = (pr, rc, t)
+            if not running:   # 메모리 때문에 대기 중이고 도는 것이 없음 → 잠깐 쉬고 다시 확인
+                time.sleep(5)
+                continue
+            ready = wait([v[1] for v in running.values()] + list(running), timeout=5)
+            for key, (pr, rc, t) in list(running.items()):
+                if rc in ready or key in ready:
+                    res = None
+                    try:
+                        if rc.poll(1):
+                            res = rc.recv()
+                    except (EOFError, OSError):
+                        pass
+                    pr.join()
+                    rc.close()
+                    del running[key]
+                    if res is None:
+                        log.error("[%s] 프로세스가 결과 없이 죽음 (exitcode %s; OOM kill 이면 --max-mem-gb · --workers 를 줄임)", t[2]["id"], pr.exitcode)
+                        res = dict(summary=[dict(type="dataset", run_id=run_id, dataset=t[2]["id"], domain=_dom(t[2]), decision="오류",
+                                                 hold_reasons=[f"프로세스가 죽음 (exitcode {pr.exitcode})"])], picks=[], gen=None)
+                        if t[1] == "gen":
+                            res["summary"] = [f"일반 규칙: 프로세스가 죽음 (exitcode {pr.exitcode})"]
+                    results[t[0]] = res
+    except KeyboardInterrupt:
+        log.error("중단됨 — 도는 프로세스를 끕니다 (끝난 데이터셋의 부분 결과는 parts/ 에 남음)")
+        for pr, _, _ in running.values():
+            pr.terminate()
+        raise
+    return results
+
+
 def cmd_score(args):
     if args.nice:  # 사내 공유 서버: 다른 작업을 막지 않게 우선순위를 낮춘다 (Stage 1 과 같음)
         try:
             os.nice(args.nice)
         except OSError:
+            pass
+        try:   # 디스크 I/O 도 최저 우선순위 (자식 프로세스가 물려받음)
+            subprocess.run(["ionice", "-c3", "-p", str(os.getpid())], check=False, timeout=5,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
             pass
     n_ad = rr.load_adapters(args.adapters)
     if args.draft and args.limit is None:  # 초안: 데이터셋마다 앞 300행만 (전체 실행 전 점검용)
@@ -407,7 +685,7 @@ def cmd_score(args):
     if args.out is None:  # Stage 1 과 같은 실행 폴더에 둔다. 이미 있으면 stage2-HHMM
         if args.stage1:
             base = args.stage1.parent.parent / ("stage2-draft" if args.draft else "stage2")
-            args.out = base if not base.exists() else base.with_name(dt.datetime.now().strftime("stage2-draft-%H%M%S" if args.draft else "stage2-%H%M%S"))
+            args.out = base if not base.exists() else base.with_name(dt.datetime.now().strftime("stage2-draft-%m%d-%H%M%S" if args.draft else "stage2-%m%d-%H%M%S"))
         else:
             args.out = dl.new_run_dir("stage2", args.runs_dir)
     out: Path = args.out
@@ -457,24 +735,32 @@ def cmd_score(args):
     for e in entries:
         if not rr.supported(e["id"]):
             ar = auto_res.get(e["id"])
-            why = ["adapter 없음"] + ([f"자동 추정 {ar['status']}: " + "; ".join(ar["reasons"])] if ar else [])
-            skipped.append(dict(type="dataset", run_id=run_id, dataset=e["id"], decision="adapter 없음",
+            # 관찰(AXTree · HTML · 텍스트 표식)이 어느 열에도 없으면 trajectory 가 아닐 가능성이 크다 (QA · 과제 목록 · 변환 쌍).
+            # 제외하지 않고 보류로 둔다 (Stage 3 에서 LLM 으로 Mid-Training 에 쓸 만한지 볼 수 있게).
+            not_traj = (bool(ar) and ar["status"] == "skip" and any("표식" in x or "dict 가 아니" in x for x in ar["reasons"])) \
+                or e["id"] in NOT_TRAJECTORY_REVIEWED
+            kind = HOLD_NOT_TRAJ if not_traj else "adapter 없음"
+            why = [kind] + ([f"자동 추정 {ar['status']}: " + "; ".join(ar["reasons"])] if ar else []) \
+                + (["하영님 확인(12/14): HTML 변환 · 추출 · 정리 작업이라 trajectory 아님"] if e["id"] in NOT_TRAJECTORY_REVIEWED else [])
+            skipped.append(dict(type="dataset", run_id=run_id, dataset=e["id"], domain=_dom(e), decision=kind,
                                 auto_status=ar["status"] if ar else None, hold_reasons=why))
             log.debug("[%s] adapter 없음", e["id"])
         elif not e.get("path"):
-            skipped.append(dict(type="dataset", run_id=run_id, dataset=e["id"], decision="폴더 없음", hold_reasons=[]))
+            skipped.append(dict(type="dataset", run_id=run_id, dataset=e["id"], domain=_dom(e), decision="폴더 없음", hold_reasons=[]))
             log.warning("[%s] 폴더를 못 찾음", e["id"])
         else:
             todo.append(e)
-    no_ad = [x for x in skipped if x["decision"] == "adapter 없음"]
+    no_ad = [x for x in skipped if x["decision"] in ("adapter 없음", HOLD_NOT_TRAJ)]
+    n_hold = sum(x["decision"] == HOLD_NOT_TRAJ for x in no_ad)
     if no_ad:
         todo_rows = []
         for x in no_ad:
             e = next(y for y in entries if y["id"] == x["dataset"])
             todo_rows.append(dict(dataset=e["id"], category=e.get("category"), path=e.get("path"), **survey_columns(e, args.dataset_timeout)))
         write_adapter_todo(out, todo_rows)
-        log.warning("adapter 없음 %d개 → 점수 못 매김. 열 이름 · 형식 추정은 %s (adapters.json 에 항목을 추가하세요)",
-                    len(no_ad), out / "adapter_todo.md")
+        log.warning("점수 못 매긴 %d개 = 보류(trajectory 아님 후보 — 관찰 열 없음, 제외 아님) %d + adapter 없음(자동 추정이 못 풂) %d. "
+                    "열 이름 · 형식은 %s, 자동 추정 사유는 summary 의 hold_reasons · %s",
+                    len(no_ad), n_hold, len(no_ad) - n_hold, out / "adapter_todo.md", out / "adapters.auto.md")
     # R9 가 쓰는 '아는 단어' 사전: 이번에 돌리는 데이터셋들의 관찰 앞부분으로 만든다
     vocab_rows = {}
     vocab_n = min(args.limit, VOCAB_ROWS) if args.limit else VOCAB_ROWS   # --draft · --limit 이면 사전도 그만큼만
@@ -494,35 +780,51 @@ def cmd_score(args):
     vocab = rr.build_vocab(vocab_rows)
     log.info("R9 vocab: 데이터셋 %d개 × 앞 %d행, 단어 %d개", len(vocab_rows), vocab_n, len(vocab.c))
     del vocab_rows
-    rng = random.Random(args.seed)
+    gen = [] if args.no_generic else [x for x in skipped if x["decision"] == HOLD_NOT_TRAJ and x.get("dataset")]
+    tasks = [(k, "traj", e, None) for k, e in enumerate(todo)]
+    for x in gen:   # trajectory 아님 후보: 일반 텍스트 규칙만 걸어 샘플별 점수를 남긴다
+        e = next(y for y in entries if y["id"] == x["dataset"])
+        if e.get("path"):
+            tasks.append((len(tasks), "gen", e, x))
+    parts = out / "parts"   # 데이터셋마다 행 기록을 따로 쓰고 끝에 순서대로 합친다 (프로세스끼리 같은 파일에 안 쓰도록)
+    parts.mkdir(exist_ok=True)
+    _CTX.update(args=args, vocab=vocab, run_id=run_id, parts=parts, total=len(tasks))
+    workers = max(1, min(args.workers, MAX_WORKERS, len(tasks) or 1))
+    log.info("점수 매기기: 데이터셋 %d개 (trajectory %d + 일반 규칙 %d), 프로세스 %d개 (nice %s, 프로세스당 메모리 상한 %s GB)",
+             len(tasks), len(todo), len(tasks) - len(todo), workers, args.nice, args.max_mem_gb or "없음")
+    results: dict[int, dict] = {}
+    if workers == 1:
+        _init_worker(args)
+        for t in tasks:
+            results[t[0]] = _task(t)
+    else:
+        results.update(_run_pool(tasks, workers, args, run_id))
     picks, summary = [], [run_line]
     with (out / "stage2_rows.jsonl").open("w", encoding="utf-8") as fout:
-        for k, e in enumerate(todo, 1):
-            case_rows = collections.defaultdict(list)
-            log.info("[%d/%d] [%s] 점수 매기는 중", k, len(todo), e["id"])
-            try:
-                with time_limit(args.dataset_timeout):
-                    r = score_one(e, vocab, args, run_id, fout, case_rows)
-            except DatasetTimeout as ex:
-                log.error("[%s] 시간 초과 (%s) → 건너뜀. --dataset-timeout 을 늘리거나 --limit 을 줄여 이 데이터셋만 다시", e["id"], ex)
-                summary.append(dict(type="dataset", run_id=run_id, dataset=e["id"], decision="시간 초과",
-                                    hold_reasons=[f"{args.dataset_timeout}초 안에 못 끝냄 (파일이 매우 크거나 행이 큼)"]))
+        for t in tasks:
+            r = results.get(t[0])
+            if r is None:
                 continue
-            except Exception as ex:
-                log.exception("[%s] 실패", e["id"])
-                summary.append(dict(type="dataset", run_id=run_id, dataset=e["id"], decision="오류", hold_reasons=[repr(ex)[:200]]))
-                continue
-            summary += [r["dataset"]] + r["cases"]
-            for (ds, case), L in case_rows.items():
-                if case.endswith("-a") and case != "A-sample":
-                    continue
-                k = args.verify_k * (2 if case == "A-sample" else 1)
-                for uid, i, note in rng.sample(L, min(k, len(L))):
-                    c = next((c for c in r["cases"] if c["case"] == case), {})
-                    picks.append(dict(uid=uid, dataset=ds, rule=c.get("rule", "A"), case=case,
-                                      points="의심" if c.get("review") else "치명" if c.get("critical") else c.get("points", 0), note=note,
-                                      **excerpt(ds, r["rows"][i])))
-            del r
+            part = parts / f"{t[0]:05d}.jsonl"
+            if part.exists():
+                with part.open("r", encoding="utf-8") as fin:
+                    shutil.copyfileobj(fin, fout)
+                part.unlink()
+            if t[1] == "traj":
+                summary += r["summary"]
+            else:
+                x = t[3]
+                if r["gen"]:   # 일반 규칙이 성공하면 skipped 의 그 항목을 데이터셋 요약으로 바꾼다
+                    x.clear()
+                    x.update(r["gen"])
+                    summary += r["summary"]
+                else:
+                    x["hold_reasons"] = list(x.get("hold_reasons", [])) + r["summary"]
+            picks += r["picks"]
+    try:
+        parts.rmdir()
+    except OSError:
+        pass
     run_line["finished"] = dt.datetime.now().isoformat(timespec="seconds")
     summary += skipped
     with (out / "stage2_summary.jsonl").open("w", encoding="utf-8") as f:
@@ -581,6 +883,13 @@ def main(argv=None):
     s.add_argument("--dataset-timeout", type=int, default=DEFAULT_TIMEOUT,
                    help="데이터셋 하나를 읽거나 점수 매기는 최대 초. 넘으면 그 데이터셋만 건너뛰고 계속 (0 이면 제한 없음)")
     s.add_argument("--nice", type=int, default=10, help="CPU 우선순위를 낮춤 (기본 10, 0 이면 끔)")
+    s.add_argument("--workers", type=int, default=1,
+                   help=f"데이터셋 단위로 병렬 처리할 프로세스 수 (기본 1, 최대 {MAX_WORKERS}). 프로세스마다 데이터셋 하나를 통째로 메모리에 올린다")
+    s.add_argument("--max-mem-gb", type=float, default=8,
+                   help="프로세스당 메모리 상한 GB (기본 8). 넘으면 그 데이터셋만 '메모리 부족' 으로 건너뜀. 가상 메모리는 4배에서 하드 제한. 0 이면 끔")
+    s.add_argument("--min-avail-gb", type=float, default=200,
+                   help="서버 여유 메모리(MemAvailable)가 이 값(GB)보다 작으면 새 데이터셋을 시작하지 않고 기다림 (기본 200, 0 이면 끔)")
+    s.add_argument("--no-generic", action="store_true", help="trajectory 아님 후보에 일반 텍스트 규칙(N1–N5)을 걸지 않음")
     s.add_argument("--no-auto", action="store_true", help="adapter 없는 데이터셋의 자동 추정을 끔 (기본: 추정해서 ok 인 것만 씀)")
     s.add_argument("--list", type=Path, help="Stage 1 없이 돌릴 때 데이터셋 목록 (data_loader.py 형식)")
     s.add_argument("--data-root", type=Path)
