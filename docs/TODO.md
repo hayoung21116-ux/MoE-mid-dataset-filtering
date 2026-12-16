@@ -106,6 +106,10 @@
 
 ## 코드 일 (그 밖)
 - [ ] **Stage 3 후보 고르기** → `stage3_candidates.jsonl`. 단위는 episode. 그다음 LLM judge 를 만들고 review 행의 최종 판정을 반영한다.
+  - **12/16 `scripts/stage3_pick.py` 를 만들었다** (LLM 없이 후보만 고름). 가짜 데이터에서 2,613행 중 2,045행이 후보가 됐다. 사내 실행 결과는 아직 없다.
+  - 고칠 수 있는 행은 케이스 이름(`FIXABLE_CASES` = R3-d · R9-f)으로 찾는다. 다른 확정 치명이 같이 있으면 fix 묶음에서 뺀다.
+  - R5-c · R2-b 판정 후보는 결정 대기라 기본으로는 안 뽑는다. `--judge-cases R5-c` 로 켤 수 있다.
+  - 남은 일: GPT-6 판정 스크립트 (후보 → 원본 행 다시 읽기 → 프롬프트 → JSON).
   - **후보 묶음** (`flow-diagram.md` PICK):
     - review 전부
     - B · C 전부 (최대 1,000)
