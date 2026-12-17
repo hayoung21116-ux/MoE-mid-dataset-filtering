@@ -147,7 +147,7 @@ def resolve_stage2(arg: str, runs: Path) -> Path:
     if arg == "latest":
         d = dl.latest_run_dir("stage2", "stage2_rows.jsonl", runs)
         if d is None:
-            raise SystemExit(f"--stage2 latest: {runs}/*/stage2/stage2_rows.jsonl 이 없습니다")
+            raise SystemExit(f"--stage2 latest: {runs}/*/stage2(-MMDD-HHMMSS)/stage2_rows.jsonl 이 없습니다")
         return d
     p = Path(arg)
     return p.parent if p.is_file() else p

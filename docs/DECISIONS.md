@@ -135,6 +135,8 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   사내 `main` 은 `63cda9d` (태그 `stage2-v1`), 사내가 본 `upstream/HEAD` 는 `ceb01e3` (이 저장소의 "flow-diagram 에 Stage 레벨 한눈에 보기 추가" 커밋)였다.
   `63cda9d` 는 이 저장소에 없는 사내 커밋이다. `ceb01e3` 는 사내가 마지막으로 fetch 한 시점의 이 저장소 HEAD 라서, 이후 이 저장소에 쌓인 커밋은 사내 diff 에 안 보인다.
 
+- **`latest` 가 `stage2-MMDD-HHMMSS` 폴더도 찾는다 (2026-12-17).** 같은 실행 폴더에서 Stage 2 를 다시 돌리면 `stage2` 가 이미 있어 `stage2-1216-173127` 처럼 시각이 붙는다. 예전 `latest_run_dir` 는 `*/stage2/` 만 봐서 사내 `stage3_pick.py --stage2 latest` 가 "없습니다" 로 멈췄다. `stage2-draft*` 는 계속 제외한다 (draft 는 판정 후보로 쓰지 않음).
+
 ## 알려진 한계 · 주의
 
 - Stage 2 의 built-in adapter 9개는 HF datasets-server 앞 300행으로 만들었다. **사내 로컬 파일과 열 이름이 다를 수 있다**

@@ -42,8 +42,9 @@ def new_run_dir(stage: str, runs: Path = RUNS_DIR) -> Path:
 
 
 def latest_run_dir(stage: str, need: str, runs: Path = RUNS_DIR) -> Path | None:
-    """runs/*/<stage>/<need> 가 있는 가장 최근 폴더 (수정 시각 기준)."""
-    c = [p.parent for p in runs.glob(f"*/{stage}/{need}")]
+    """runs/*/<stage>/<need> 가 있는 가장 최근 폴더 (수정 시각 기준).
+    같은 실행 폴더에 다시 돌려 생긴 <stage>-MMDD-HHMMSS 도 찾는다 (<stage>-draft* 는 제외)."""
+    c = [p.parent for pat in (f"*/{stage}/{need}", f"*/{stage}-[0-9]*/{need}") for p in runs.glob(pat)]
     return max(c, key=lambda p: (p / need).stat().st_mtime) if c else None
 
 def read_list(path: Path) -> list[dict]:
