@@ -150,6 +150,8 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 
 - **Stage 3 판정 프롬프트 v2 (2026-12-17, 하영님 요청).** v1(3-2절 그대로)은 역할 · 척도만 있어 판정 기준이 모델마다 · 행마다 흔들릴 수 있다. v2 는 정답 기준(과제 기준, 다른 길도 인정) · action 별 확인 · 0–5 전부의 기준 · problem 정의를 system 에 넣고 `why` 를 먼저 쓰게 했다. 하영님이 길이 · 비용을 걱정해 system 을 ≈575 token 으로 줄였고 출력 필드는 늘리지 않았다 (행당 입력 +11%). Azure 의 prompt caching 은 1,024 token 이상 같은 앞부분에만 걸려 이 길이로는 기대하지 않는다. v1 은 `--prompt v1` 로 남겨 같은 행에서 `compare` 로 비교한다. 예시(few-shot)는 8절 사람 확인 뒤에 넣는다.
 
+- **판정 폴더는 덮어쓰지 않는다 · call 은 남은 시간을 보여 준다 (2026-12-17, 하영님 요청).** 새 프롬프트 판정을 이전 것과 비교하려고, `prepare` 는 `<stage3>/judge` 가 있으면 `judge-<프롬프트>-MMDD-HHMMSS/` 를 새로 만들고 끝에 다음 명령(call · report · 가장 최근 판정과의 compare)을 출력한다. `call` 은 처음 5행 뒤 한 번, 그 뒤 `--progress` 초(기본 30)마다 진행률 · 행/분 · 남은 시간 · 끝 예상 시각을 쓰고, `--limit` 시험이 끝나면 "이 속도면 남은 N행은 약 h:mm:ss · 입력 token 약 …" 을 쓴다. 끝난 순서대로 받도록 바꿔 느린 요청 하나가 진행 표시를 막지 않는다.
+
 ## 알려진 한계 · 주의
 
 - Stage 2 의 built-in adapter 9개는 HF datasets-server 앞 300행으로 만들었다. **사내 로컬 파일과 열 이름이 다를 수 있다**

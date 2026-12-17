@@ -265,7 +265,11 @@ def cmd_prepare(a):
         except OSError:
             pass
     s3 = resolve_stage3(a.stage3, a.runs_dir)
-    out = a.out or s3 / "judge"
+    out = a.out
+    if out is None:                                    # 이미 있으면 덮어쓰지 않고 새 폴더 (이전 판정과 비교할 수 있게)
+        out = s3 / "judge"
+        if out.exists():
+            out = s3 / dt.datetime.now().strftime(f"judge-{a.prompt}-%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)
     setup_logging(out / "prepare.log")
     cands = list(read_jsonl(s3 / "stage3_candidates.jsonl"))
@@ -325,6 +329,11 @@ def cmd_prepare(a):
     L += ["", "step = Stage 2 adapter 로 과제 · 페이지 · action 을 나눠 보여 줌. raw = 원본 레코드를 (라벨 빼고) 잘라 그대로 보여 줌."]
     (out / "prepare.md").write_text("\n".join(L) + "\n", encoding="utf-8")
     log.info("끝: %s (≈%s token)", out / "requests.jsonl", f"{tot['chars'] // 4:,}")
+    log.info("다음: python scripts/stage3_judge.py call --requests %s --limit 20 --shuffle", out / "requests.jsonl")
+    log.info("      python scripts/stage3_judge.py report --judge %s", out)
+    old = sorted(p for p in s3.glob("judge*") if p.is_dir() and p != out and (p / "judgments.jsonl").exists())
+    if old:
+        log.info("      비교: python scripts/stage3_judge.py compare --a %s --b %s", old[-1], out)
 
 
 # --------------------------------------------------------------------------- call
@@ -457,10 +466,27 @@ def cmd_call(a):
             time.sleep(min(60, 2 ** attempt + random.random()))
         return dict(uid=req["uid"], error=msg)
 
-    t0 = time.time()
+    n_left_all = sum(1 for r in read_jsonl(a.requests) if r["uid"] not in skip)   # --limit 밖까지 포함한 남은 행
+    t0 = last_log = time.time()
+
+    def progress(k: int, final=False):
+        el = time.time() - t0
+        rate = k / el if el else 0.0                     # 행/초 (동시 요청 포함한 실제 속도)
+        left = (len(reqs) - k) / rate if rate else 0
+        eta = (dt.datetime.now() + dt.timedelta(seconds=left)).strftime("%H:%M")
+        log.info("%d/%d (%.0f%%) 성공 %d · 실패 %d · 경과 %s · %.1f행/분 · 남은 약 %s (끝 %s 예상) · token 입력 %s 출력 %s",
+                 k, len(reqs), 100 * k / max(1, len(reqs)), n_ok[0], n_err[0], hms(el), rate * 60, hms(left), eta,
+                 f"{usage['prompt_tokens']:,}", f"{usage['completion_tokens']:,}")
+        rest = n_left_all - k
+        if final and rest > 0 and rate:
+            log.info("이 속도(workers %d)면 %s 의 남은 %d행은 약 %s 걸림 · 입력 token 약 %s", a.workers, a.requests.name, rest, hms(rest / rate),
+                     f"{usage['prompt_tokens'] // max(1, n_ok[0]) * rest:,}" if n_ok[0] else "?")
+
     with cf.ThreadPoolExecutor(a.workers) as ex:
-        for k, res in enumerate(ex.map(one, reqs), 1):
-            res.update(prompt_version=reqs[k - 1].get("prompt_version"), at=dt.datetime.now().isoformat(timespec="seconds"))
+        futs = {ex.submit(one, r): r for r in reqs}
+        for k, fu in enumerate(cf.as_completed(futs), 1):  # 끝난 순서대로 (느린 요청 하나가 진행 표시를 막지 않게)
+            res = fu.result()
+            res.update(prompt_version=futs[fu].get("prompt_version"), at=dt.datetime.now().isoformat(timespec="seconds"))
             fout.write(json.dumps(res, ensure_ascii=False) + "\n")
             fout.flush()
             if res.get("error"):
@@ -470,12 +496,18 @@ def cmd_call(a):
             else:
                 n_ok[0] += 1
                 usage.update({k2: v for k2, v in (res.get("usage") or {}).items() if isinstance(v, int)})
-            if k % 50 == 0 or k == len(reqs):
-                el = time.time() - t0
-                log.info("%d/%d (성공 %d · 실패 %d) %.0fs, 남은 약 %.0f분 · token 입력 %s 출력 %s", k, len(reqs), n_ok[0], n_err[0], el,
-                         el / k * (len(reqs) - k) / 60, f"{usage['prompt_tokens']:,}", f"{usage['completion_tokens']:,}")
+            if k == len(reqs):
+                progress(k, final=True)
+            elif k == 5 or time.time() - last_log >= a.progress:   # 처음 5행에서 한 번 (첫 예상), 그 뒤 --progress 초마다
+                progress(k)
+                last_log = time.time()
     fout.close()
     log.info("끝: 성공 %d · 실패 %d → %s (실패한 행은 다시 돌리면 다시 보낸다)", n_ok[0], n_err[0], out)
+
+
+def hms(sec: float) -> str:
+    sec = int(sec)
+    return f"{sec // 3600}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
 
 
 def cmd_ping(a):
@@ -732,7 +764,7 @@ def main(argv=None):
     p = sub.add_parser("prepare", help="후보 + 원본 데이터 → requests.jsonl (오프라인)")
     p.add_argument("--stage3", default="latest", help="stage3_candidates.jsonl 이 있는 폴더 (latest 면 가장 최근 runs/*/stage3)")
     p.add_argument("--runs-dir", type=Path, default=Path("runs"), help="기본 ./runs (다른 스크립트와 같음)")
-    p.add_argument("--out", type=Path, help="기본: <stage3>/judge")
+    p.add_argument("--out", type=Path, help="기본: <stage3>/judge, 이미 있으면 <stage3>/judge-<프롬프트>-MMDD-HHMMSS")
     p.add_argument("--prompt", default="v2", choices=sorted(PROMPTS), help="v2 (기본, 채점 기준을 system 에) · v1 (stage3-llm-judge.md 3-2절 그대로). 비교하려면 --out 을 달리")
     p.add_argument("--only", default="", help="이 데이터셋만 (쉼표)")
     p.add_argument("--limit", type=int, default=0, help="시험용: 데이터셋마다 앞 N개 후보만")
@@ -777,6 +809,7 @@ def main(argv=None):
     p.add_argument("--limit", type=int, default=0, help="이번에 보낼 최대 행 (시험용)")
     p.add_argument("--shuffle", action="store_true", help="섞어서 보냄 (--limit 시험을 데이터셋 여러 개에 퍼뜨림)")
     p.add_argument("--dry-run", action="store_true", help="보내지 않고 첫 요청 body 만 출력")
+    p.add_argument("--progress", type=int, default=30, help="진행 · 남은 시간을 몇 초마다 로그에 쓸지 (기본 30)")
 
     p = sub.add_parser("export-batch", help="requests.jsonl → OpenAI Batch API 입력 파일")
     p.add_argument("--requests", type=Path, required=True)
