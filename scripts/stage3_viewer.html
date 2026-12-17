@@ -66,7 +66,7 @@
   <button id="openpath">열기</button> <span id="perr" class="err"></span><br>
   <span class="muted">scripts/viewer_server.py 로 띄운 서버가 읽습니다 (원본 행 보기도 이 서버가 데이터 폴더에서 읽어 옵니다).
   로컬 파일은 끌어 놓거나 <input type="file" id="file"> 로 고를 수도 있습니다 (이때는 원본 행 보기가 안 됩니다).</span></div>
-<main id="mn" style="display:none"><div id="list"></div><div id="split" title="드래그해서 너비 조절 · 더블클릭하면 원래대로"></div><div id="detail"><div class="muted">왼쪽에서 고르세요.</div></div></main>
+<main id="mn" style="display:none"><div id="list"></div><div id="split" title="드래그해서 너비 조절 · 더블클릭하면 원래대로"></div><div id="detail"><div class="muted">왼쪽에서 행을 고르면 여기에 샘플 내용이 나옵니다 (↑ ↓ 로 넘김).</div></div></main>
 <div id="modal"><div id="mbox"></div></div>
 <script>
 const $ = s => document.querySelector(s);
@@ -201,6 +201,7 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
 // ---------- 그리기
 function render() { tab === "sum" ? renderSum() : renderRows(); }
 function renderSum() {
+  shown = null;
   const rows = ROWS.filter(r => match(r));
   const cols = Object.keys(BUCKET).filter(b => rows.some(r => r.why.some(w => bkey(w) === b)));
   const by = {};
@@ -242,7 +243,11 @@ function renderRows() {
   document.querySelectorAll("#nx").forEach(e => e.onclick = () => { page++; renderRows(); $("#list").scrollTop = 0; });
   document.querySelectorAll("tr.row").forEach(e => e.onclick = () => {
     sel = +e.dataset.i; document.querySelectorAll("tr.sel").forEach(x => x.classList.remove("sel")); e.classList.add("sel"); detail(ROWS[sel]); });
+  const cur = document.querySelector("tr.row.sel") || document.querySelector("tr.row");   // 고른 행이 목록에 없으면 첫 행을 보여 준다
+  if (cur && +cur.dataset.i !== shown) cur.click();
+  else if (!cur) { $("#detail").innerHTML = `<div class="muted">조건에 맞는 행이 없습니다.</div>`; shown = null; }
 }
+let shown = null;
 
 // ---------- 오른쪽: 한 행
 function judgeNotes(r) {
@@ -262,21 +267,22 @@ function judgeNotes(r) {
   return out.join("");
 }
 function detail(r) {
+  shown = r._i;
   const kv = [["uid", `<code>${esc(r.uid)}</code>`], ["dataset", esc(r.dataset)], ["split · row_idx", `${esc(r.split)} · ${r.row_idx}`],
     ["episode · step", `${r.episode_id == null ? "null" : esc(r.episode_id)} · ${r.step == null ? "null" : esc(r.step)}`],
     ["등급 · 점수", `<span class="tag ${esc(r.grade)}">${esc(r.grade)}</span> ${r.score ?? ""}`],
     ["fixable", (r.fixable || []).map(esc).join(", ") || "—"], ["path", `<code>${esc(r.path || "—")}</code>`]];
   $("#detail").innerHTML = `<dl class="kv">${kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
-    <h3>왜 뽑혔고 판정 뒤 어떻게 되나</h3>${judgeNotes(r)}
     <h3>케이스</h3><table><tr><th>case</th><th>점수</th><th>확신</th></tr>${(r.cases || []).map(c => `<tr><td>${caseChip(c, r.fixable)}</td><td>${c.critical ? "치명" : c.review ? "의심 (0)" : c.points}</td><td>${esc(c.confidence)}</td></tr>`).join("")}</table>
-    <h3>원본 행</h3><div id="rowbox">${typeof SRC === "string" && r.path ? `<button id="loadrow">불러오기</button> <span class="muted">데이터 폴더에서 이 행을 읽어 Stage 2 adapter 로 풉니다. 뒤쪽 행은 몇십 초 걸릴 수 있습니다.</span>` : `<span class="muted">파일을 서버 경로로 열어야 원본 행을 볼 수 있습니다.</span>`}</div>
+    <details><summary><b>왜 뽑혔고 판정 뒤 어떻게 되나</b> <span class="muted">${r.why.map(esc).join(" · ")}</span></summary>${judgeNotes(r)}</details>
+    <h3>샘플 내용</h3><div id="rowbox">${typeof SRC === "string" && r.path ? "" : `<span class="muted">파일을 서버 경로로 열어야 원본 행을 볼 수 있습니다.</span>`}</div>
     <details><summary>후보 레코드 (JSON)</summary><pre>${esc(JSON.stringify(Object.fromEntries(Object.entries(r).filter(([k]) => k !== "_i")), null, 1))}</pre></details>`;
-  const b = $("#loadrow"); if (b) b.onclick = () => loadRow(r);
+  if (typeof SRC === "string" && r.path) loadRow(r);   // 고르면 바로 원본 행을 읽는다
 }
 const ROWCACHE = new Map();
 async function loadRow(r) {
   const box = $("#rowbox");
-  box.innerHTML = `<span class="muted">읽는 중… (${esc(r.dataset)} ${r.row_idx}번째)</span>`;
+  box.innerHTML = `<span class="muted">읽는 중… (${esc(r.dataset)} ${r.row_idx}번째. 큰 데이터셋 뒤쪽 행은 몇십 초 걸릴 수 있습니다)</span>`;
   try {
     let d = ROWCACHE.get(r.uid);
     if (!d) {
@@ -289,13 +295,23 @@ async function loadRow(r) {
     const step = (s, i, n) => {
       const part = (k, t, open) => s[k] == null ? "" : `<details ${open ? "open" : ""}><summary><b>${t}</b>${typeof s[k] === "string" ? ` <span class="muted">${s[k].length.toLocaleString()}자</span>` : Array.isArray(s[k]) ? ` <span class="muted">${s[k].length}개</span>` : ""}</summary><pre>${esc(typeof s[k] === "string" ? s[k] : JSON.stringify(s[k], null, 1))}</pre></details>`;
       return `<div class="box">${n > 1 ? `<b>step ${i}</b> ` : ""}${s.obs_kind ? `<span class="muted">관찰 종류 ${esc(s.obs_kind)}</span>` : ""}
-        ${part("instruction", "instruction", true)}${part("history", "이전 action (history)", false)}${part("obs", "현재 관찰", false)}${part("raw_output", "action (정답 출력)", true)}${part("target", "target", false)}${part("prev_obs", "이전 관찰", false)}</div>`;
+        ${part("instruction", "instruction", true)}${part("history", "이전 action (history)", true)}${part("obs", "현재 관찰", true)}${part("raw_output", "action (정답 출력)", true)}${part("target", "target", false)}${part("prev_obs", "이전 관찰", false)}</div>`;
     };
     box.innerHTML = (d.adapt_error ? `<div class="err">adapter 로 풀지 못함: ${esc(d.adapt_error)}</div>` : "") +
       (d.steps.length ? d.steps.map((s, i) => step(s, i, d.steps.length)).join("") : `<div class="muted">adapter 결과 없음 (일반 텍스트 데이터셋이면 아래 원본 레코드를 보세요)</div>`) +
       `<details ${d.steps.length ? "" : "open"}><summary><b>원본 레코드</b> <span class="muted">긴 문자열은 3,000자에서 자름</span></summary><pre>${esc(JSON.stringify(d.raw, null, 1))}</pre></details>`;
-  } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div> <button id="loadrow">다시</button>`; $("#loadrow").onclick = () => loadRow(r); }
+  } catch (e) { if (sel !== r._i) return; box.innerHTML = `<div class="err">${esc(e.message)}</div> <button id="loadrow">다시</button>`; $("#loadrow").onclick = () => loadRow(r); }
 }
+
+// ---------- ↑ ↓ (또는 k j) 로 다음 · 이전 행
+document.addEventListener("keydown", e => {
+  if (tab !== "rows" || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const d = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[e.key]; if (!d) return;
+  const trs = [...document.querySelectorAll("tr.row")]; if (!trs.length) return;
+  e.preventDefault();
+  const i = trs.findIndex(t => +t.dataset.i === sel), t = trs[Math.max(0, Math.min(trs.length - 1, i < 0 ? 0 : i + d))];
+  t.click(); t.scrollIntoView({ block: "nearest" });
+});
 
 // ---------- 왼쪽 · 오른쪽 너비
 { const sp = $("#split"), L = $("#list"); let on = false;
