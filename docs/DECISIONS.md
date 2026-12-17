@@ -60,6 +60,59 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 - **R9-f 메시지에 근거를 더했다.** `webagent_policy_rationale_formatted` 가 300/300 "깨진 문장 (모르는 단어 0%, 이상한 기호 0)" 이었다. 단어 120개 초과 조건이
   걸린 것으로 보이며 instruction 열을 잘못 읽었을 가능성이 크다. 메시지에 단어 수와 앞 80자를 넣었다 (원인 확인은 다음 로그에서).
 
+- **같은 split 파일이 폴더 여러 곳에 있으면 한 폴더만 읽는다 (2026-12-13, 사내 `check` 로그).** `johannhartmann/nnetnav-exploration-browseruse` 가
+  `data/` · `browsergym_decisions/` · `browsergym_states/` 의 `train.parquet` 를 한 split 으로 섞어 읽어 `KeyError: 'observation'`. `data/` 우선.
+  `vulture/miniwob-sft-data` 는 같은 48개가 `*.chat.jsonl` 과 `*.prompt_completion.jsonl` 로 두 번 저장돼 96행 (절반 `messages` 없음) → `chat` 우선, `*.stats.json` 은 행으로 안 읽음.
+  이 수정은 같은 구조의 다른 데이터셋의 Stage 1 · 2 결과도 바꿀 수 있다 (다시 돌려 확인 필요). 정한 사람: Claude (하영님이 원인 조사를 요청).
+- **자동 추정이 행마다 같은 값인 열을 instruction 으로 쓰지 않는다 (2026-12-13).** `LangAGI-Lab/webagent_policy_rationale_formatted` 의 `instruction` 열은
+  시스템 프롬프트(2,400자, 모든 행 동일)였다 → R9-f 100% 의 원인. 그런 열은 뒤로 미루고 다른 열의 `OBJECTIVE:` 같은 라벨에서 먼저 찾는다. **라벨이 없으면 그 열을 다시 쓴다** (12/14: 표본이 앞쪽 연속 행이라 한 episode 의 goal 도 같아서, 처음엔 `Workarena_SFT` · Mind2Web 3개가 `review` 로 떨어졌다 → 되돌림).
+  `Workarena_SFT_version_1` 은 `goal` 열이 맞게 읽혔다 (R9-f 9~11% 는 긴 goal 때문일 수 있고, R9-f 의 120단어 조건은 하영님이 정한 규칙이라 안 바꿈).
+- **Stage 2 viewer 가 안 도는 규칙과 이유를 보여 준다 (2026-12-14, 하영님 요청).** 설정 · 자동 adapter 는 일부 규칙만 돌아 "R이 일부만 있다" 가 오해를 낳았다 → 데이터셋 상세에 `R1 - - - - action 설정 없음` 처럼 표시 (`rules_not_run` 필드). 이유는 R1(action 없음) · 보류(R10–R12) · 데이터셋 전용(R3 · R5 · R13 · G) · rules 에서 뺌 · 돌았지만 한 행도 판단 못 함(예: R2 는 action 에 노드 id 없음) 로 구분.
+- **Stage 2 viewer 우측 상단에 "R 평가표" · "G 평가표" 팝업 버튼 (2026-12-14, 하영님 요청).** 규칙별 케이스 · 채점하는 경우 · 예시 · 점수를 보여 준다. 내용은 `docs/rule-case-scoring.md` 전체 점수표를 `stage2_viewer.html` 의 `SHEETS` 에 옮긴 것이라 규칙을 바꾸면 `CASE_DESC` 와 같이 고쳐야 한다. R10–R12 는 "보류" 로 표시.
+ 데이터셋도 자동 추정으로 읽어서 보여 준다.** 내장 adapter 는 target 대신 raw_output 으로 규칙을 건다 (경고 오탐 수정).
+
+- **viewer 는 서버 경로로 연다 (12/14, 하영님 요청: 파일 업로드가 귀찮음).** 브라우저는 임의 경로를 읽을 수 없어 `scripts/viewer_server.py`
+  (표준 라이브러리만)를 같이 둔다. viewer 에 경로 입력칸이 생겼고 끌어 놓기 · 파일 고르기도 그대로 된다. `/file?path=` 는 서버를 띄운 사용자가
+  읽을 수 있는 모든 파일을 내보내므로 기본은 127.0.0.1 만 받는다 (원격 PC 는 `ssh -L 8765:localhost:8765`).
+- **데이터 읽기 · 가공은 CPU 를 아끼게 만든다 (12/14, 하영님 요청: 돌릴 때마다 CPU 부하로 서버가 내려감).** 서버는 공유라서 부하가 크면 내려간다.
+  기본은 스트리밍 · 청크 · 단일 프로세스, 병렬은 낮은 상한을 두고 옵션으로만, 실행 안내에는 `nice -n 19` + 작은 표본 먼저. 새 코드도 이 기준을 지킨다.
+- **adapter 없음 데이터셋은 한 행씩만 읽어 붙인다 (12/14).** 12/13 에 여러 데이터셋을 한꺼번에 읽다가 서버가 내려가 세션이 중단됐다.
+  trajectory 가 아닌 것(관찰 열 없음)은 제외가 아니라 보류 (`HOLD_NOT_TRAJ`)로 이미 처리됨. 새 형식은 `check --rows 3` 으로 확인한 것만 `adapters.json` 에 넣는다. 정한 사람: 하영님 요청, Claude 가 구현.
+- **adapters.json 에 `expand` 추가 (12/14).** `magicgh/MT-Mind2Web` 은 한 행에 turns[] · actions[] 가 중첩돼 있어 "행=step" 구조로 못 읽었다.
+  `"expand": {"outer": "turns", "inner": "actions"}` 가 있는 데이터셋만 읽을 때 turn × action 마다 한 행으로 펼친다 (읽기만, 저장 없음 — Stage 2 는 점수만). 주의: `--limit N` 은 펼치기 전 행 N개라 step 은 훨씬 많고, 행 하나가 HTML 수백 KB 라 메모리 · CPU 를 쓴다 (작은 limit + nice).
+- **토큰 수 재는 스크립트 `count_tokens.py` 추가 (12/14).** 하영님 요청: (1) 폴더 안 모든 데이터셋 (`all`), (2) Stage 2 에서 '사용' 판정된 데이터셋의 A · B 행 (`used`).
+  Stage 2 처럼 읽기만 한다 (점수 · 변환 · 저장 없음). tokenizer 는 `--tokenizer` 로 받는다 (기본값 없음). 하영님이 알려 준 `Muse-Glimmer-30B` 폴더(사내 `meta-models` 아래)의 `tokenizer.json` 으로 로드 · 계수 확인함 (`tokenizer.json` 이 있으면 transformers 없이 `tokenizers` 로 읽음 — 이 세션 환경은 transformers 가 `regex` 부재로 import 실패). `add_special_tokens=False`.
+  **샘플 기준 (하영님이 정정, 12/14):** 데이터셋 판정(사용 · 보류 · …)과 상관없이 Stage 2 에서 점수가 매겨진 모든 데이터셋의 `drop` 이 아닌 행(A · B · C)을 센다. `--decisions` · `--grades` 로 좁힐 수 있음.
+  **어떤 필드를 셌나**는 결과 폴더 `token_fields.json/.md` 에 데이터셋마다 기록 (순서: `--fields` 수동 > `adapters.json` > 앞 20행 자동 추정). 메시지 형식은 system · user · assistant 별로 따로 기록 (system 이 반복돼 부풀릴 수 있어 `--exclude-roles system` 으로 뺄 수 있음, 기본은 포함).
+  `--limit N`(기본 200) 이면 앞 N행 평균 × 전체 행 수로 추정(`is_estimate`), 전체는 `--limit 0`. 이유: CPU 공유 서버 → 작게 시작.
+- **download_datasets.py: `.complete` 없는 빈 껍데기 폴더는 다시 받는다 (12/14, 하영님 요청).** 12/14 토큰 수 실행에서 9개 폴더(lukakuma 6 · WebExplorer-QA · OS-Genesis-web-data · st-webagentbench)가 README · `.lock` 뿐인데도
+  `ALREADY_DOWNLOADED`(12/10 `ls` 기준 목록) 때문에 건너뛰어져 있었다. 이제 폴더에 `.complete` 가 없고 README · LICENSE · `.cache` 를 뺀 데이터가 1MB 미만이면 (`is_empty_shell`) 그 목록에 있어도 다시 받는다.
+  데이터가 있는데 `.complete` 가 없는 폴더(손으로 받은 것 등 약 19개)는 예전처럼 건너뛴다 (`--resume` 이면 이어 받기) — 통째로 다시 받는 일을 막기 위함. 위 9개는 목록에 `gated` 로 표시돼 있어 HF 접근 승인이 없으면 다시 실패할 수 있다.
+- **count_tokens: 압축 · hdf5 데이터셋 3개는 세고 2개는 안 센다 (12/14, 하영님 결정).** 안 셈: `Lemaqwq/AndroidWorldAvd`(에뮬레이터 디스크 이미지, 텍스트 없음) · `leosltl/Android-in-the-Zoo-mirror`(PNG 19,097 + JSON 2,505, 스크린샷 중심) — 이유는 `SKIP_REASONS` 에 있고 `token_counts.jsonl/.md` 에 그대로 기록된다.
+  셈: `X-LANCE/WebSRC_v1.0`(zip 안 `.html` · `.csv` 만 — `.json` 은 요소 위치 · 글꼴 메타데이터, `.txt` 는 제목 · URL 이라 뺌), `hyungjoochae/webagent-gym-sites`(tar.gz 안 텍스트 · 코드 파일. **trajectory 가 아니라 웹사이트 소스 코드**라 토큰 대부분이 `.py` · `.json`), `farama-minari/webagents`(WebLINX hdf5, step 마다 actions · action_history · candidates · clean_html · utterances, viewport 는 뺌).
+  압축은 디스크에 풀지 않고 안의 파일을 하나씩 메모리로 읽는다 (행 1개 = 파일 1개, 필드 = 확장자). zip 은 `--limit` 이면 전체에서 고르게 뽑고, tar.gz 는 앞에서부터라 **전체 행 수를 몰라 추정 총 토큰이 비어 있다** (`--limit 0` 이면 3GB 를 끝까지 읽음). hdf5 는 `h5py` 필요. 이 3개는 Stage 2 adapter 가 없어 `used` 에는 안 들어간다.
+- **'받는 중' 판정에서 `.complete` 가 있으면 받는 중이 아니다 (12/14, 하영님 요청).** `WebEvolver` 는 `.complete` 가 있는데 12/08 에 남은 0바이트 `*.incomplete` 때문에 토큰 수 · Stage 1 · 2 에서 "받는 중" 으로 건너뛰어졌다 (`data_loader.downloading`). 또 `download_datasets.py --resume` 은 `ALREADY_DOWNLOADED` 목록에 있어도 `.complete` 없는 폴더를 이어 받는다 (`Android-World-Eval` 용).
+- **토큰 수 기록을 데이터 폴더에도 남긴다 (12/14, 하영님 요청).** `count_tokens.py all` 이 끝나면 `<data-root>/browser-use/` · `gui-agent/` 에 `token_amounts_<YYYYMMDD-HHMMSS>.jsonl` (데이터셋 하나 = 한 줄, `token_counts.jsonl` 과 같은 필드) 을 쓴다. `jsonl` 로 정한 이유: 데이터셋마다 필드 구성이 달라 표보다 줄 단위 JSON 이 맞음. `--only` 로 일부만 돌리면 그 데이터셋만 들어간다. 시험 실행은 `--no-data-dir-file`.
+- **count_tokens 진행률 · 남은 시간 표시 (12/14, 하영님 요청).** 터미널에서 직접 돌리면 tqdm 막대(전체 + 데이터셋별), `nohup … > log` 처럼 터미널이 아니면 `--heartbeat`(기본 60초)마다 로그에 `행 n/전체 (%) · 전체 % (경과, 남은 약 …)` 한 줄. 전체 진행률은 `--limit 0` 이면 **데이터 파일 크기(바이트) 기준** — 데이터셋 개수로 세면 크기 차이 때문에 남은 시간이 안 맞는다. 남은 시간은 지금까지 속도로 낸 추정이라 큰 데이터셋(압축 · 긴 HTML)이 뒤에 있으면 어긋난다. expand 데이터셋은 step 수를 몰라 데이터셋 안 % 가 없다.
+- **자동 추정 `review` 8개를 "보류 (trajectory 아님 후보)" 로 옮김 (12/14, 하영님 확인).** 12/13 draft 에서 `adapter 없음` 19개 중 8개(crawlerlm-html-to-json · html-to-markdown-10000-pairs · Jiraya/html_to_json · kgmyh/html_to_content · selenium-finetuning-dataset · HtmlRAG-train · Mozilla smart-form-fill field-detection 2종)는
+  HTML 변환 · 추출 · 정리 · 폼 필드 분류라 에이전트 trajectory 가 아닌데, 자동 추정이 `skip` 이 아니라 `review` 로 끝나 보류 칸으로 못 갔다. 이름으로 지정(`NOT_TRAJECTORY_REVIEWED`, `stage2_row_scores.py`)한다 — 제외가 아니라 보류. 새로 추가할 때는 하영님 확인 뒤에.
+  남은 `adapter 없음` 11개 = 읽을 파일 없음 10개(README 만 7 · 압축 3) + `BlitherBoom/AutoDroid-V2-Dataset`(진짜 후보, 새 GUI 형식 adapter 필요).
+- **trajectory 아닌 데이터셋도 건너뛰지 않고 샘플별로 점수를 매긴다: 일반 텍스트 규칙 N1–N5 (12/14, 하영님 방향 · Claude 가 규칙 설계).** 하영님: raw HTML 같은 것도 mid-training 에 도움이 될 수 있으니 통째로 건너뛰지 말고 샘플별로 판단해야 한다.
+  "도움이 된다"의 기준을 아직 못 정해, 일단 형식과 무관한 최소 규칙만 건다 (`scripts/stage2_generic.py`): N1 비어 있음(<20자, 치명) · N2 너무 짧음(<100자, -10) · N3 너무 김(>100만 자, -20) · N4 깨진 글자/제어문자(≥1% -20, ≥5% 치명) · N5 같은 데이터셋 안 중복(치명).
+  **임계값은 Claude 가 정한 시작값이다 — 하영님 확인 · 조정 대기.** 데이터셋 판정은 계속 `보류 (trajectory 아님 후보)` 로 두고(점수가 아니라 의미 판정이 필요하므로), grades · 행별 점수만 남긴다. 의미 판정("mid-training 에 도움이 되나")은 Stage 3 몫이며 아직 기준 · 코드 없음.
+  센 텍스트는 `text_fields.plan_auto` 가 고른 열(`count_tokens.py` 와 같은 도구, `text_fields.py` 로 분리). 압축 · hdf5 데이터셋(WebSRC · farama-minari 등)은 못 읽어 점수 없이 보류로 남는다. `--no-generic` 으로 끌 수 있음.
+  자동 추정 `review` 였던 8개(HTML 변환 등)도 같은 방식으로 점수가 매겨진다 (위 항목).
+- **count_tokens: 시간 제한에 걸려도 센 만큼은 남긴다 (12/14).** 사내 전체 실행에서 `apurvaga/go-browse-wa`(16만 행, 약 13억 토큰 추정)가 `--dataset-timeout 1800` 에 걸려 72% 까지 센 결과가 통째로 버려졌다.
+  이제 시간 초과 시 `status = "시간 초과 (부분 집계)"` 로 그때까지 센 행 · 토큰을 남기고, 총량은 평균 × 전체 행 수로 추정(`is_estimate`) 한다 (expand 데이터셋은 추정 못 함). 정확한 값이 필요하면 해당 줄을 `token_counts.jsonl` 에서 지우고 `--resume --only <id> --dataset-timeout 7200` 으로 다시.
+- **count_tokens `all --sample N`: 균등 표본으로 추정 (12/14, 하영님: 전체가 너무 오래 걸려 추정으로).** 전체를 다 세면 60시간대라(큰 데이터셋 하나가 30분 이상) 데이터셋마다 N행만 균등 간격(stride = 전체 행 수 ÷ N)으로 골라 tokenizer 에 넣고, 총량 = 표본 평균 × 전체 행 수, 95% 오차 범위(`tokens_est_ci95`)를 같이 적는다. 읽기는 전부 하지만 비싼 tokenizer 는 표본에만 쓴다.
+  검증: 실제 전체 값이 있는 두 데이터셋에서 (web-value-sft 64.8M → 추정 65.6M ±5.6M, WM-webarena-sft 72.2M → 70.1M ±3.4M) 오차 범위 안에 들었고 시간은 약 1/12. 한계: 전체 행 수를 모르거나(expand · tar.gz) 행 길이가 극단적으로 치우친 데이터셋은 오차가 크다. 앞 N행만 보는 `--limit` 보다 편향이 적다.
+- **count_tokens 메모리 상한 `--max-mem-gb` (기본 24) (12/14, 하영님: 전체 세기 실행에서 서버가 내려간 적이 있음).** 원인은 로그에 없어 **확인하지 못했다** (두 로그 모두 traceback · MemoryError 없이 끊김). 그래서 원인을 가정하지 않고 서버 대신 이 프로세스가 먼저 죽게 하는 안전장치만 넣었다:
+  RSS 가 상한을 넘으면 그 데이터셋을 `메모리 부족` 으로 건너뛰고(소프트), 가상 메모리는 상한의 4배에서 하드 제한(`RLIMIT_AS`). 한계: 1GB 이하 `.json` 을 통째로 읽는 순간(`data_loader.iter_rows`)은 소프트 검사가 못 잡고 하드 제한만 막는다. 동시에 여러 무거운 작업(다운로드 · `used` · `all`)을 돌린 것이 원인일 수 있어, 한 번에 하나씩 돌린다.
+  작은 가짜 데이터로만 시험했다 (큰 실제 데이터로는 안 돌림).
+- **`.json` 인데 실제로는 jsonl 인 파일 읽기 + 스키마가 다른 파일이 한 split 에 섞인 경우 (12/14, 사내 전체 세기 로그).** `CognitiveKernel/WebAggregatorQA` 의 `train/` 에 `QAs.json`(들여쓴 list) · `trajs.json`(878MB, **한 줄에 객체 하나 = jsonl**) · `urls.json` 이 있어 `json.loads` 가 `Extra data` 로 죽었다.
+  `data_loader.iter_rows` 가 첫 줄만 따로 JSON 객체로 읽히고 뒤에 줄이 더 있으면 jsonl 로 읽는다 (크기 제한 · 메모리 없음, Stage 1 · 2 도 같이 이득). 또 한 split 에 열 구조가 다른 파일이 섞이면(위 3개처럼) `count_tokens` 가 앞 행의 계획에 맞는 열이 없는 행은 행 구조별로 따로 센 열을 고른다 (`token_fields.md` 에 "열 구조가 다른 행" 으로 표시).
+  Stage 2 는 아직 같은 split 의 다른 스키마 파일을 한 adapter 로 읽는다 — WebAggregatorQA 가 Stage 2 에 붙을 때 주의.
+- **count_tokens `used --sample N` (12/14, 하영님 요청: 많으면 추정으로).** 선택된 행(A·B·C)에서 균등 간격으로 N개만 세고 나머지는 평균 × 선택된 행 수로 추정, 95% 오차 범위를 같이 적는다 (`--limit` 은 앞 N개라 편향이 커서 sample 이 있으면 무시). 새 draft(`stage2-draft-205645`)는 점수 매겨진 100개 데이터셋에 drop 아닌 행이 23,575개 (58개는 일반 규칙 N1–N5).
 - **trajectory 가 아닌 데이터셋에 일반 텍스트 규칙 N1–N5 (2026-12-14, 하영님이 사내에서 문서 수정 → 12/15 반영).**
   Stage 1 을 통과했지만 action · 관찰이 없는 데이터셋(HTML 변환 · 추출 · QA 등)은 `보류 (trajectory 아님 후보)` 로 두고 빈 텍스트 · 길이 · 깨진 글자 ·
   중복만 본다 (`docs/score-sheet-browser-use.md` 3-2절, `score-sheet-gui-agent.md` 3-3절). 임계값(20자 · 100자 · 100만 자 · 1% · 5%)은 Claude 가 정한 시작값이며 하영님 확인 대기.
@@ -76,7 +129,7 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   R9-f 는 이미 `의심` 이라 1차 릴리즈에서 행이 버려지지 않는다 (등급 review, 가중치 0, 학습 제외 · Stage 3 대기).
   반대로 R2-d 는 확정 치명이라, 1차 릴리즈에서 해당 행은 drop 이고 해당 데이터셋 몇 개는 `보류` 다.
 
-- **사내 코드가 기준이다 (2026-12-16, 하영님).** 사내 환경은 업로드·push 가 막혀 있다. 사내에서 코드를 고치면 하영님이 파일을 붙여 넣고,
+- **사내 코드가 기준이다 (2026-12-16, 하영님; 12/17 에 바뀜 — 위 표 "사내 ↔ 저장소").** 사내 환경은 업로드·push 가 막혀 있다. 사내에서 코드를 고치면 하영님이 파일을 붙여 넣고,
   이 저장소는 diff 를 확인해 그대로 반영한다. 이유: 사내 코드가 저장소보다 앞서 있었다 (d505212). 이 저장소에서 사내 파일을 고칠 때는 사내 최신본을 먼저 받는다.
   사내 diff 기준 (하영님 전달, 12/16): 하영님이 사내 환경에서 사내 `main` 과 `upstream` (= 이 GitHub 저장소) 을 비교했다.
   사내 `main` 은 `63cda9d` (태그 `stage2-v1`), 사내가 본 `upstream/HEAD` 는 `ceb01e3` (이 저장소의 "flow-diagram 에 Stage 레벨 한눈에 보기 추가" 커밋)였다.
@@ -90,3 +143,14 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 - 이 클라우드 세션에서는 HF 의 앞 몇 행으로만 시험할 수 있다 (긴 문자열은 잘려 옴). 진짜 결과는 사내 로그로 확인한다.
 - `save_to_disk` · `.arrow` 읽기는 `datasets` 가 없어 시험하지 못했다.
 - 자동 추정이 `ok` 여도 목적이 다른 데이터(world-model 등 "다음 상태 예측")는 action 규칙이 맞지 않는다.
+
+- **토큰 수 md 에 종류별(browser-use / gui-agent) 합계를 넣는다 (12/15, 하영님 요청).** `token_counts.md` 가 합계만 있어서 `token_counts.jsonl` 의 `category` 로 나눠 더했다 (`count_tokens.py` 가 md 를 쓸 때 같이 씀). 12/14 전체 실행 기준: gui-agent 15개 20.89B (±0.32B, 62%) · browser-use 93개 12.64B (±0.07B, 38%). gui-agent 는 `gui-wm/agentnet-success-v1` 하나가 11.96B 로 절반 넘음.
+
+- **`count_tokens.py --resume --only X` 는 기록이 있어도 X 를 다시 센다 (12/15, 하영님 요청).** 12/14 전체 실행에서 오류로 남은 `CognitiveKernel/WebAggregatorQA` · `xlangai/AgentTrek` 을 토큰 기록에 채우려고. 이전에는 `--resume` 이 기록된 데이터셋(오류 포함)을 무조건 건너뛰었다. 다시 세기 전에 `token_counts.jsonl.bak-<시각>` 으로 백업한다. WebAggregatorQA 의 `JSONDecodeError` 는 jsonl 모양 `.json` 읽기(df08b60, 20:58)가 들어가기 전(20:57)에 난 것이라 코드 수정 없이 다시 돌리면 풀릴 것 (미확인). AgentTrek(1.8GB `.json` 한 덩이 list)은 `data_loader._json_stream` 으로 32MB 씩 흘려 읽고, 행 수는 `_json_est_count` 가 앞 64MB 의 평균 원소 크기로 추정해서 `--sample` 이 먹는다 (`rows_total` 은 추정치). 가짜 데이터로만 시험함.
+
+- **압축으로만 있는 데이터셋도 일반 규칙(N1–N5)으로 점수를 매긴다 (12/15, 하영님 요청: "trajectory 가 아니어도 최소 규칙으로 재본다").** `X-LANCE/WebSRC_v1.0`(zip) · `hyungjoochae/webagent-gym-sites`(tar.gz)는 draft 에서 점수를 못 받았다 (WebSRC 는 폴더의 `*_test_answers.json` 을 데이터로 잘못 집어 "행이 dict 가 아님", gym-sites 는 tar.gz 를 못 열어 "읽을 데이터 파일이 없음"). 압축을 디스크에 풀지 않고 `data_loader.iter_archive_rows` 가 안의 텍스트 파일을 앞에서부터 하나씩 읽는다 (행 1개 = 파일 1개, 열 = 확장자; WebSRC 는 `.html` · `.csv`, gym-sites 는 텍스트 확장자, `node_modules/` · `.git/` 제외). `ARCHIVE_ROWS` 표(폴더 이름 기준)에 있는 데이터셋만 이렇게 읽는다. 알게 된 한계: 앞에서부터라 무작위가 아니다 (WebSRC 앞 300행은 html 290 · csv 10). 이 두 데이터셋은 trajectory 가 아니라 `보류` 로 남고 일반 규칙 점수만 받는다. `count_tokens used` 는 이 데이터셋을 Stage 2 와 같은 순서로 읽는다 (`open_rows(ordered=True)`). 가짜가 아닌 실제 폴더로 읽기만 시험했고 Stage 2 전체 실행은 아직.
+- **`BlitherBoom/AutoDroid-V2-Dataset` adapter 추가 (12/15, 하영님 요청).** `conversations`(from/value) 한 턴: instruction = `Your ultimate task is: …`, 관찰(`obs_kind: text`) = `Current screen elements:` 아래 id 목록, action = assistant 의 `{plan, script}` 통째. step 별 trajectory 가 아니라 과제 하나를 스크립트 한 번으로 푸는 형식이라는 점은 쓸지 정할 때 고려 (하영님 판단).
+- **원격 c64a861(케이스 확신도 · review 등급)을 사내 변경과 병합 (12/15, 하영님 요청).** 사내 로컬 46개 커밋과 원격 3개 커밋이 12/13 `eb3e66d` 에서 갈라져 있었다. 사내에서 `git rebase` 를 시작했으나 46개를 하나씩 다시 얹으면 문서 충돌이 반복돼 중단(`rebase --abort`)하고 **병합 커밋 하나**로 합쳤다 (중단 전 상태는 브랜치 `backup-main-before-merge-1215`). 충돌 처리: `stage2_row_scores.score_generic` 의 N1–N5 도 `case_record` 를 거치게 해 confidence "확정" 을 붙이고(결정적 판정이라 `HEURISTIC_CASES` 에 안 넣음), summary 의 `grades` 는 `GRADES`(review 포함) 로 두되 로컬의 `rules_not_run` 은 유지, viewer 는 종류 열 + 등급 헤더 "A B C review drop", `docs/flow-diagram.md` 는 원격의 Stage 2 ↔ 3 반복 구조에 사내 ASCII 단계도를 5절로 붙임(③④ 에 review 반영). 규칙 · 임계값은 바꾸지 않음.
+- **`verify_samples.csv` 에 viewer 예시 행을 항상 넣는다 (12/15, 하영님: viewer 에서 "내용은 verify_samples.csv 에 없음" 이 많이 뜸).** 원인: 케이스 레코드의 `example_uids`(처음 5개)와 CSV 표본(케이스마다 무작위 `--verify-k` 개)이 따로 뽑혀 겹치지 않았고, 정상(`-a`) 케이스는 아예 CSV 에서 뺐다. 이제 예시 5개를 먼저 넣고 나머지를 무작위로 채우며(trajectory · 일반 규칙 둘 다), 정상 케이스도 예시 5개만 넣는다. 한계: 행 찾기 탭에서 임의의 행을 열면 여전히 CSV 에 없을 수 있다 (CSV 는 표본). 가짜 폴더로 예시 45개가 모두 CSV 에 있는 것을 확인.
+- **Stage 2 `score` 에 `--workers N`(데이터셋 단위 병렬, 최대 16, 기본 1) 와 `--max-mem-gb`(프로세스당, 기본 8) 추가 (12/16, 하영님 요청: 전체 데이터셋에 CPU 16개로 분산 실행).** 데이터셋마다 프로세스 하나를 fork 해 최대 N 개를 동시에 돌린다 (끝나면 프로세스가 사라져 메모리 반환, 죽어도 그 데이터셋만 `오류`). 행 기록은 `parts/` 에 따로 쓰고 끝에 순서대로 합쳐 `stage2_rows.jsonl` 을 만든다. R9 사전 · 자동 추정은 직렬로 남음. 한계: 데이터셋 하나는 통째로 메모리에 올라가므로 아주 큰 데이터셋(`go-browse-wa` 등)은 `메모리 부족` 으로 기록될 수 있다. 확인용 표본의 난수를 데이터셋별(`seed:데이터셋`)로 바꿔 예전 실행과 표본 행이 다르다 (점수 · 요약은 같음, 가짜 20행 시험으로 workers 1 · 4 가 동일함을 확인).
+- **`--workers` 상한 16 → 4, 스레드 · 메모리 · I/O 안전장치 추가 (12/16, 하영님 요청: `--workers 16` 전체 실행 중 서버가 내려감).** `run_full.log` 는 14:54:35 에 오류 없이 끊김(서버가 통째로 멈춤, OOM 로그는 못 봄). 정황: 데이터셋 전체를 `list(iter_rows)` 로 적재 × 16 프로세스, pyarrow 스레드 풀이 코어 수(128) 기준, 공유 스토리지 동시 읽기(읽기 시간 3~7초 → 19~86초), `ionice` 없음, cpu-safe 상한(4) 위반. 조치: `MAX_WORKERS=4`, import 전 스레드 환경변수 + `pyarrow.set_cpu_count(1)` · `set_io_thread_count(2)`, `ionice -c3`, `--min-avail-gb`(기본 200, MemAvailable 가 모자라면 새 데이터셋 시작을 미룸). 원인 확정은 아님 — 관리자의 14:54 전후 서버 모니터링 확인 필요. `monitor_resources.py`(상위 폴더)에 호스트 CPU · 프로세스별 RSS 기록 추가. 결정: Claude + 하영님.
