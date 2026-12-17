@@ -15,6 +15,7 @@
     export OPENAI_BASE_URL=https://<사내 gateway>/v1      # 또는 --url 로 전체 주소
     python scripts/stage3_judge.py ping                     # 짧은 요청 하나: 주소 · 키 · 모델 · JSON 모드 확인
     #    gateway 가 OpenAI 와 다르면: --auth-header api-key --auth-prefix '' · --api-version · --ca-bundle · --no-proxy · --header
+    #    CERTIFICATE_VERIFY_FAILED (self-signed) 면: --ca-bundle <사내 인증서> (없으면 마지막 수단 --insecure)
     python scripts/stage3_judge.py call --requests <judge>/requests.jsonl --limit 20   # 시험 20행
     python scripts/stage3_judge.py call --requests <judge>/requests.jsonl               # 나머지 (이어서)
     #    → <judge>/responses.jsonl  (끊겨도 다시 돌리면 받은 uid 는 건너뛴다)
@@ -335,7 +336,11 @@ class Gateway:
             k, _, v = h.partition(":")
             self.headers[k.strip()] = v.strip()
         ctx = None
-        if a.ca_bundle:                                    # 사내 인증서
+        if a.insecure:                                     # 사내 망이 TLS 를 중간에서 다시 서명할 때, 인증서 파일이 없으면 마지막 수단
+            import ssl
+            ctx = ssl._create_unverified_context()
+            print("주의 --insecure: TLS 인증서를 확인하지 않습니다 (사내 망에서만. 가능하면 --ca-bundle 로)", file=sys.stderr)
+        elif a.ca_bundle:                                  # 사내 인증서
             import ssl
             ctx = ssl.create_default_context(cafile=a.ca_bundle)
         handlers = [urllib.request.HTTPSHandler(context=ctx)] if ctx else []
@@ -664,6 +669,7 @@ def main(argv=None):
         p.add_argument("--header", action="append", help="더 보낼 헤더 'Name: value' (비밀이 아닌 것만, 여러 번)")
         p.add_argument("--ca-bundle", default=os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("SSL_CERT_FILE"), help="사내 인증서 파일")
         p.add_argument("--no-proxy", action="store_true", help="환경의 http(s)_proxy 를 쓰지 않음 (사내 주소)")
+        p.add_argument("--insecure", action="store_true", help="TLS 인증서를 확인하지 않음 (self-signed certificate 오류가 나고 사내 인증서 파일이 없을 때만)")
         p.add_argument("--timeout", type=int, default=300)
 
     p = sub.add_parser("ping", help="gateway 에 짧은 요청 하나 (주소 · 키 · 모델 확인)")
