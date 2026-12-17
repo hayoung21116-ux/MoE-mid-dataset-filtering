@@ -115,7 +115,8 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ---
 
-- **파일 지도 변경 (12/16):** 추가 `count_tokens.py`(유효 토큰 수), `text_fields.py`(텍스트 열 고르기), `stage2_generic.py`(N1–N5), `viewer_server.py`(viewer 가 서버 파일을 읽음).
+- **파일 지도 변경 (12/16):** 추가 `count_tokens.py`(유효 토큰 수), `text_fields.py`(텍스트 열 고르기), `stage2_generic.py`(N1–N5), `viewer_server.py`(viewer 가 서버 파일을 읽음). 12/17 추가 `token_table.py`(이미 만든 token_counts · stage2_summary jsonl 로 종류별 토큰 표, 데이터셋은 안 읽음).
+- **사내 ↔ 저장소 맞추는 법 (12/17 하영님과 정함).** 이 저장소가 기준이다. 사내는 merge 하지 않는다: `git status --short` 로 바뀐 파일을 붙여 넣어 받아 이 저장소에 커밋 → 사내는 `git fetch upstream && git reset --hard upstream/main`. enterprise GitHub 는 복사본으로만 (`git push enterprise upstream/main:main --force`). 사내 로그(`*.log`)는 `.gitignore`.
 
 ## 4. 다음에 할 일
 
