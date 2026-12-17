@@ -114,7 +114,8 @@
   - R5-c · R2-b 판정 후보는 결정 대기라 기본으로는 안 뽑는다. `--judge-cases R5-c` 로 켤 수 있다.
   - **12/17 `scripts/stage3_judge.py` (step 판정 Q1–Q4) 를 만들었다.** `prepare`(오프라인) → `call`(API 에 닿는 곳) → `report`(오프라인). 가짜 데이터 + 가짜 API 로만 확인했다. 실제 GPT-6 로는 아직 안 돌렸다.
   - Stage 3 판정 남은 일:
-    - [ ] **하영님 결정: GPT-6 를 어디서 부르나.** 사내 서버는 오프라인. `call` 은 `requests.jsonl` 과 스크립트만 있으면 되고 `--base-url` 로 사내 gateway 도 된다. Batch API 면 `export-batch`.
+    - [x] ~~GPT-6 를 어디서 부르나~~ → **사내 API gateway (12/17 하영님)**. `ping` 으로 먼저 확인.
+    - [ ] 사내 gateway 값 확인 (하영님, 사내에서): 주소(`OPENAI_BASE_URL` 또는 `--url`), 키 헤더(Bearer / `api-key`), `api-version` 필요 여부, 인증서 · proxy, 모델 이름, 분당 요청 한도(`--rpm`). 비밀번호 · 키 값은 저장소에 쓰지 않는다.
     - [ ] **하영님 결정: 모델 이름 · 파라미터** (`--model` 기본 `gpt-6`, `--max-tokens 4000`, temperature 는 안 보냄).
     - [ ] **하영님 결정: R9-f "깨짐" 기준** (Q3 몇 점 이하). 지금 report 는 분포만 적는다.
     - [ ] 프롬프트 맞추기 (8절): 시험 20행 → `human_check.csv` 50행 사람 확인 → 일치율.

@@ -6,8 +6,11 @@
     python scripts/stage3_judge.py prepare --stage3 latest
     #    → <stage3>/judge/requests.jsonl · prepare.md (행 수 · 입력 글자 · token 어림)
 
-    # 2) call: 프롬프트 → GPT-6 (API 에 닿는 곳에서. 데이터 · 다른 스크립트가 필요 없다: 이 파일과 requests.jsonl 만)
-    export OPENAI_API_KEY=...      # 키는 환경 변수로만. 인자 · 파일에 쓰지 않는다
+    # 2) call: 프롬프트 → GPT-6. 사내 API gateway 로 부른다 (12/17 하영님). 데이터는 필요 없다: 이 파일과 requests.jsonl 만
+    export OPENAI_API_KEY=...      # 키는 환경 변수로만. 인자 · 파일에 쓰지 않는다 (read -s OPENAI_API_KEY 로 넣으면 history 에도 안 남는다)
+    export OPENAI_BASE_URL=https://<사내 gateway>/v1      # 또는 --url 로 전체 주소
+    python scripts/stage3_judge.py ping                     # 짧은 요청 하나: 주소 · 키 · 모델 · JSON 모드 확인
+    #    gateway 가 OpenAI 와 다르면: --auth-header api-key --auth-prefix '' · --api-version · --ca-bundle · --no-proxy · --header
     python scripts/stage3_judge.py call --requests <judge>/requests.jsonl --model gpt-6 --limit 20   # 시험 20행
     python scripts/stage3_judge.py call --requests <judge>/requests.jsonl --model gpt-6               # 나머지 (이어서)
     #    → <judge>/responses.jsonl  (끊겨도 다시 돌리면 받은 uid 는 건너뛴다)
@@ -287,11 +290,36 @@ def done_uids(p: Path) -> set[str]:
     return {r["uid"] for r in read_jsonl(p) if not r.get("error") and parse_answer(r.get("content"))[0]}   # JSON 이 깨진 답도 다시 보낸다
 
 
-def post(url: str, body: dict, key: str, timeout: int) -> dict:
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
-                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)
+class Gateway:
+    """API 를 부르는 곳. 사내 gateway 는 OpenAI 와 주소 · 키 헤더 · 인증서가 다를 수 있어 인자로 맞춘다 (값은 하영님이 사내에서 확인)."""
+
+    def __init__(self, a, key: str | None):
+        self.url = a.url or a.base_url.rstrip("/") + "/chat/completions"
+        if a.api_version:                                  # Azure 식 gateway: ?api-version=...
+            self.url += ("&" if "?" in self.url else "?") + "api-version=" + a.api_version
+        self.headers = {"Content-Type": "application/json"}
+        if key:
+            self.headers[a.auth_header] = (a.auth_prefix + " " + key).strip() if a.auth_prefix else key
+        for h in a.header or []:                           # 비밀이 아닌 헤더만 (예: X-Team: moe)
+            k, _, v = h.partition(":")
+            self.headers[k.strip()] = v.strip()
+        ctx = None
+        if a.ca_bundle:                                    # 사내 인증서
+            import ssl
+            ctx = ssl.create_default_context(cafile=a.ca_bundle)
+        handlers = [urllib.request.HTTPSHandler(context=ctx)] if ctx else []
+        if a.no_proxy:                                     # 사내 주소인데 환경의 proxy 를 타면 막힌다
+            handlers.append(urllib.request.ProxyHandler({}))
+        self.opener = urllib.request.build_opener(*handlers)
+        self.timeout = a.timeout
+
+    def post(self, body: dict) -> dict:
+        req = urllib.request.Request(self.url, data=json.dumps(body).encode(), method="POST", headers=self.headers)
+        with self.opener.open(req, timeout=self.timeout) as r:
+            return json.load(r)
+
+    def shown(self) -> str:                                 # 로그용: 키는 가린다
+        return f"{self.url} headers={[k for k in self.headers]}"
 
 
 def body_of(req: dict, a) -> dict:
@@ -319,8 +347,8 @@ def cmd_call(a):
         random.Random(0).shuffle(reqs)
     if a.limit:
         reqs = reqs[:a.limit]
-    url = a.base_url.rstrip("/") + "/chat/completions"
-    log.info("call: %s → %s (%d행, 이미 받음 %d) model=%s workers=%d rpm=%s", a.requests, url, len(reqs), len(skip), a.model, a.workers, a.rpm or "-")
+    gw = Gateway(a, key)
+    log.info("call: %s → %s (%d행, 이미 받음 %d) model=%s workers=%d rpm=%s", a.requests, gw.shown(), len(reqs), len(skip), a.model, a.workers, a.rpm or "-")
     if a.dry_run:
         if reqs:
             print(json.dumps(body_of(reqs[0], a), ensure_ascii=False, indent=1)[:6000])
@@ -339,7 +367,7 @@ def cmd_call(a):
                     time.sleep(wait)
             t0 = time.time()
             try:
-                r = post(url, body_of(req, a), key, a.timeout)
+                r = gw.post(body_of(req, a))
                 ch = (r.get("choices") or [{}])[0]
                 return dict(uid=req["uid"], content=(ch.get("message") or {}).get("content"), finish=ch.get("finish_reason"),
                             usage=r.get("usage"), model=r.get("model") or a.model, seconds=round(time.time() - t0, 1))
@@ -371,6 +399,30 @@ def cmd_call(a):
                          el / k * (len(reqs) - k) / 60, f"{usage['prompt_tokens']:,}", f"{usage['completion_tokens']:,}")
     fout.close()
     log.info("끝: 성공 %d · 실패 %d → %s (실패한 행은 다시 돌리면 다시 보낸다)", n_ok[0], n_err[0], out)
+
+
+def cmd_ping(a):
+    """gateway 에 짧은 요청 하나를 보내 주소 · 키 · 모델 · JSON 모드가 되는지 본다 (데이터 없이)."""
+    key = os.environ.get(a.key_env)
+    if not key:
+        print(f"주의: 환경 변수 {a.key_env} 가 비어 있음 (키 없이 보냄)")
+    gw = Gateway(a, key)
+    req = dict(messages=[dict(role="system", content=SYSTEM),
+                         dict(role="user", content='Reply in JSON only: {"q1_action_correct": 5, "q2_reasoning_matches_page": null, "q3_task_clear": 5, "q4_learning_value": 0, "problem": "none", "why": "ping"}')])
+    print("보냄:", gw.shown(), "model", a.model)
+    t0 = time.time()
+    try:
+        r = gw.post(body_of(req, a))
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"HTTP {e.code}: {e.read()[:800].decode('utf-8', 'replace')}")
+    except Exception as e:
+        raise SystemExit(f"{type(e).__name__}: {e}")
+    ch = (r.get("choices") or [{}])[0]
+    content = (ch.get("message") or {}).get("content")
+    q, err = parse_answer(content)
+    print(f"{time.time() - t0:.1f}s · model {r.get('model')} · finish {ch.get('finish_reason')} · usage {r.get('usage')}")
+    print("답:", (content or "")[:500])
+    print("JSON 읽기:", "OK" if q else f"실패 ({err})")
 
 
 def cmd_export_batch(a):
@@ -568,15 +620,30 @@ def main(argv=None):
         p.add_argument("--no-json-mode", dest="json_mode", action="store_false", help="response_format=json_object 를 보내지 않음")
         p.add_argument("--extra-body", default=None, help="요청 body 에 더할 JSON (예: '{\"seed\": 1}')")
 
-    p = sub.add_parser("call", help="requests.jsonl → GPT-6 → responses.jsonl (API 에 닿는 곳에서)")
+    def gw_args(p):
+        p.add_argument("--base-url", default=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+                       help="<base-url>/chat/completions 로 보냄 (환경 변수 OPENAI_BASE_URL 로도)")
+        p.add_argument("--url", default=os.environ.get("JUDGE_URL"), help="전체 주소를 그대로 쓸 때 (--base-url 무시). 환경 변수 JUDGE_URL 로도")
+        p.add_argument("--api-version", default=None, help="Azure 식 gateway 면 ?api-version= 값")
+        p.add_argument("--key-env", default="OPENAI_API_KEY", help="API 키가 든 환경 변수 이름")
+        p.add_argument("--auth-header", default="Authorization", help="키를 넣는 헤더 (Azure 식이면 api-key)")
+        p.add_argument("--auth-prefix", default="Bearer", help="키 앞 글자 (api-key 헤더면 '' 로)")
+        p.add_argument("--header", action="append", help="더 보낼 헤더 'Name: value' (비밀이 아닌 것만, 여러 번)")
+        p.add_argument("--ca-bundle", default=os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("SSL_CERT_FILE"), help="사내 인증서 파일")
+        p.add_argument("--no-proxy", action="store_true", help="환경의 http(s)_proxy 를 쓰지 않음 (사내 주소)")
+        p.add_argument("--timeout", type=int, default=300)
+
+    p = sub.add_parser("ping", help="gateway 에 짧은 요청 하나 (주소 · 키 · 모델 확인)")
+    gw_args(p)
+    api_args(p)
+
+    p = sub.add_parser("call", help="requests.jsonl → GPT-6 → responses.jsonl")
     p.add_argument("--requests", type=Path, required=True)
     p.add_argument("--out", type=Path, help="기본: requests 옆 responses.jsonl (이어 쓰기)")
-    p.add_argument("--base-url", default=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"))
-    p.add_argument("--key-env", default="OPENAI_API_KEY", help="API 키가 든 환경 변수 이름")
+    gw_args(p)
     api_args(p)
     p.add_argument("--workers", type=int, default=4, help="동시 요청 수")
     p.add_argument("--rpm", type=float, default=0, help="분당 요청 상한 (0 이면 없음)")
-    p.add_argument("--timeout", type=int, default=300)
     p.add_argument("--retries", type=int, default=5, help="429 · 5xx · 네트워크 오류 재시도")
     p.add_argument("--limit", type=int, default=0, help="이번에 보낼 최대 행 (시험용)")
     p.add_argument("--shuffle", action="store_true", help="섞어서 보냄 (--limit 시험을 데이터셋 여러 개에 퍼뜨림)")
@@ -594,7 +661,7 @@ def main(argv=None):
     p.add_argument("--human-n", type=int, default=50, help="사람 확인용 데이터셋마다 행 수 (8절)")
 
     a = ap.parse_args(argv)
-    {"prepare": cmd_prepare, "call": cmd_call, "export-batch": cmd_export_batch, "report": cmd_report}[a.cmd](a)
+    {"prepare": cmd_prepare, "ping": cmd_ping, "call": cmd_call, "export-batch": cmd_export_batch, "report": cmd_report}[a.cmd](a)
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 | **Stage 2 ↔ Stage 3 은 여러 번 오간다** (`docs/flow-diagram.md`) | 12/15. Stage 3 후보는 규칙에 걸린 행(review · B · C · drop 표본)과 **A 무작위**(규칙이 놓친 불량) 두 갈래. 결과로 규칙을 고쳐 Stage 2 를 다시 돌린다 |
 | **Stage 3 판정은 GPT-6 API, 후보 행만.** classifier 확장은 보류 (선택 사항) | 12/16 하영님 결정. 판정 안 받은 행은 Stage 2 등급을 그대로 쓴다. 흐름은 `stage3-llm-judge.md` 0절 |
 | **사내 ↔ 저장소: 이 저장소가 기준, 사내는 merge 대신 덮어쓰기** (`reset --hard upstream/main`) | 12/17. 사내에서 rebase 하자 여러 파일이 충돌함. 사내는 push 가 막혀 바뀐 파일을 붙여 넣어 받는다. enterprise GitHub 는 복사본 |
+| **Stage 3 GPT-6 는 사내 API gateway 로 부른다** | 12/17 하영님 결정. 사내 서버에서 prepare → call → report 를 차례로 돌린다. gateway 의 주소 · 헤더 · 인증서가 OpenAI 와 다를 수 있어 `stage3_judge.py` 에 `--url` · `--auth-header` · `--api-version` · `--ca-bundle` · `--no-proxy` · `--header` 와 `ping` 을 두었다 |
 
 ## 기술 결정 (왜 이렇게 만들었나)
 
