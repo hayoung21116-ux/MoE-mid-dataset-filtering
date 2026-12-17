@@ -633,7 +633,7 @@ def cmd_report(a):
 # --------------------------------------------------------------------------- 명령
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub = ap.add_subparsers(dest="cmd")
 
     p = sub.add_parser("prepare", help="후보 + 원본 데이터 → requests.jsonl (오프라인)")
     p.add_argument("--stage3", default="latest", help="stage3_candidates.jsonl 이 있는 폴더 (latest 면 가장 최근 runs/*/stage3)")
@@ -694,6 +694,9 @@ def main(argv=None):
     p.add_argument("--human-n", type=int, default=50, help="사람 확인용 데이터셋마다 행 수 (8절)")
 
     a = ap.parse_args(argv)
+    if not a.cmd:                       # 명령 없이 부르면 순서 안내(이 파일 맨 위 설명)를 보여 준다
+        ap.print_help()
+        raise SystemExit(2)
     if hasattr(a, "api_type"):
         apply_api_env(a)
     {"prepare": cmd_prepare, "ping": cmd_ping, "call": cmd_call, "export-batch": cmd_export_batch, "report": cmd_report}[a.cmd](a)
