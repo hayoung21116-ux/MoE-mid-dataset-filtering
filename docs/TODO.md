@@ -104,10 +104,11 @@
   - lamshiu: `loc` 열만 봄
   - neulab/agent-data-collection, creative-graphic-design/Rico 도 비슷함
 - [ ] 사소한 것 두 개.
-  - R2 가 `rules_applied` 와 `rules_not_run` 에 동시에 들어간다 (eto 등).
+  - R2 가 `rules_applied` 와 `rules_not_run` 에 동시에 들어간다 (eto 등). → 12/17 `rules_not_run` 을 새로 써서 돈 규칙은 빠지게 됨 (사내 재실행으로 확인 필요).
   - N 케이스 줄이 해당 dataset 줄보다 먼저 출력된다.
 
 ## 코드 일 (그 밖)
+- [x] **끝남 (12/17).** 모든 데이터셋(내장 · adapter · generic)에 `rules_not_run` 이유. Stage 2 viewer 상세가 모든 규칙을 통과 · 걸림 · 안 돎 이유와 함께 보임. 사내에서 Stage 2 를 다시 돌려야 이유가 채워진다.
 - [ ] **Stage 3 후보 고르기** → `stage3_candidates.jsonl`. 단위는 episode. 그다음 LLM judge 를 만들고 review 행의 최종 판정을 반영한다.
   - **12/16 `scripts/stage3_pick.py` 를 만들었다** (LLM 없이 후보만 고름). 가짜 데이터에서 2,613행 중 2,045행이 후보가 됐다. 사내 실행 결과는 아직 없다. 12/17 사내에서 처음 돌림 (`--stage2 latest` 가 `stage2-1216-173127` 폴더를 못 찾던 문제를 고침). 12/17 `stage3_viewer.html` 추가 — 하영님이 후보를 눈으로 보고 묶음 · 양을 정하는 데 쓴다.
   - 고칠 수 있는 행은 케이스 이름(`FIXABLE_CASES` = R3-d · R9-f)으로 찾는다. 다른 확정 치명이 같이 있으면 fix 묶음에서 뺀다.

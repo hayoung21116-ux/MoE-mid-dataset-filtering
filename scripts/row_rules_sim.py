@@ -178,13 +178,24 @@ NOT_JUDGED = {  # 규칙은 돌았지만 모든 행이 판단 대상이 아니�
 DATASET_ONLY = "데이터셋 전용 코드라 설정 · 자동 adapter 에는 안 붙음"
 
 
-def rules_not_run(ds: str, planned=(), judged=()) -> dict:
-    """안 도는 규칙, 또는 돌았지만 한 행도 판단 못 한 규칙과 이유 (viewer 가 "R1 - - - - 이유" 로 보여 준다).
-    planned: 실제 돈 규칙, judged: 케이스가 한 번이라도 나온 규칙."""
-    if ds in DATASETS:   # 내장 데이터셋도 안 건 R 규칙과 이유를 남긴다 (12/17: viewer 에서 R 표가 통째로 안 보이던 문제)
-        out = {}
-        for r in ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13"):
+R_RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13")
+G_RULES = ("G1", "G2", "G3", "G4")
+G_NO_CODE = "G 규칙 코드는 Android view hierarchy 형식(AndroidControlParsed)만 읽음"
+GENERIC_REASON = "일반 텍스트 데이터셋 (Stage 1: trajectory 아님 후보) → N1–N5 만 건다"
+
+
+def rules_not_run(ds: str, planned=(), judged=(), domain: str | None = None, generic: bool = False) -> dict:
+    """안 건 규칙, 또는 돌았지만 한 행도 판단 못 한 규칙과 이유. 모든 데이터셋에 쓴다 (12/17 하영님: 상세 페이지에 모든 규칙이 보이게).
+    planned: 실제 돈 규칙, judged: 케이스가 한 번이라도 나온 규칙, domain: browser · gui (gui 면 G1–G4 도 적는다)."""
+    G = G_RULES if domain == "gui" else ()
+    if generic:
+        return {r: (GENERIC_REASON if r[0] == "R" else G_NO_CODE) for r in R_RULES + G}
+    out = {}
+    if ds in DATASETS:
+        for r in R_RULES + G:
             if r in planned:
+                if r not in judged and r in NOT_JUDGED:
+                    out[r] = NOT_JUDGED[r]
                 continue
             if r in ("R10", "R11", "R12"):
                 out[r] = "보류 (12/10 하영님 결정)"
@@ -192,13 +203,15 @@ def rules_not_run(ds: str, planned=(), judged=()) -> dict:
                 out[r] = "좌표 action 이라 G1 이 대신 본다"
             elif r in ("R3", "R5"):
                 out[r] = "이 데이터셋용 코드 없음 (결과 라벨 · 다음 관찰 연결)"
+            elif r.startswith("G"):
+                out[r] = G_NO_CODE
             else:
                 out[r] = "이 데이터셋에 거는 코드 없음 (row_rules_sim.PLAN)"
         return out
     if ds not in ADAPTERS:
-        return {}
+        return {r: "adapter 가 없어 점수를 안 매김" for r in R_RULES + G}
     cfg, out = ADAPTERS[ds], {}
-    for r in ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13", "G1"):
+    for r in R_RULES + (G_RULES if domain == "gui" else ("G1",)):
         if r in planned:
             if r not in judged and r in NOT_JUDGED:
                 out[r] = NOT_JUDGED[r]
@@ -208,6 +221,8 @@ def rules_not_run(ds: str, planned=(), judged=()) -> dict:
             out[r] = "보류 (12/10 하영님 결정)"
         elif r in ("R3", "R5", "R13", "G1"):
             out[r] = DATASET_ONLY
+        elif r.startswith("G"):
+            out[r] = G_NO_CODE
         else:
             out[r] = "adapter 의 rules 에서 뺌"
     return out

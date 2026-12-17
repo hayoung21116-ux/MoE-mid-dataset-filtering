@@ -240,7 +240,7 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
     g1 = [c for (rule, case, _, _, _), v in cases_c.items() for c in [case] * v if rule == "G1"]
     d = dict(type="dataset", run_id=run_id, dataset=ds, split=split, domain=domain, path=entry["path"], sample_mode=mode,
              adapter_source=rr.adapter_source(ds),
-             rows_scored=n, rules_applied=planned, rules_not_run=rr.rules_not_run(ds, planned, set(applied_c)), grades={k: grades.get(k, 0) for k in GRADES},
+             rows_scored=n, rules_applied=planned, rules_not_run=rr.rules_not_run(ds, planned, set(applied_c), domain=domain), grades={k: grades.get(k, 0) for k in GRADES},
              drop_rate=round(grades["drop"] / n, 4) if n else None,
              review_rate=round(grades["review"] / n, 4) if n else None, review_cases=dict(review_c),
              mean_score_kept=round(sum(scores_kept) / len(scores_kept), 2) if scores_kept else None,
@@ -332,7 +332,7 @@ def score_generic(entry: dict, x: dict, args, run_id: str, fout, rng: random.Ran
                               note=note, instruction="", action="", obs_excerpt=ex))
     d = dict(type="dataset", run_id=run_id, dataset=ds, split=split, domain=domain, path=entry["path"],
              sample_mode=f"first {args.limit}" if args.limit else "all", adapter_source="generic", rows_scored=n,
-             rules_applied=sg.RULES, rules_not_run=[], grades={k: grades.get(k, 0) for k in GRADES},
+             rules_applied=sg.RULES, rules_not_run=rr.rules_not_run(ds, domain=domain, generic=True), grades={k: grades.get(k, 0) for k in GRADES},
              drop_rate=round(grades["drop"] / n, 4) if n else None,
              review_rate=round(grades["review"] / n, 4) if n else None, review_cases={},
              mean_score_kept=round(sum(scores_kept) / len(scores_kept), 2) if scores_kept else None,
