@@ -152,6 +152,13 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 
 - **판정 폴더는 덮어쓰지 않는다 · call 은 남은 시간을 보여 준다 (2026-12-17, 하영님 요청).** 새 프롬프트 판정을 이전 것과 비교하려고, `prepare` 는 `<stage3>/judge` 가 있으면 `judge-<프롬프트>-MMDD-HHMMSS/` 를 새로 만들고 끝에 다음 명령(call · report · 가장 최근 판정과의 compare)을 출력한다. `call` 은 처음 5행 뒤 한 번, 그 뒤 `--progress` 초(기본 30)마다 진행률 · 행/분 · 남은 시간 · 끝 예상 시각을 쓰고, `--limit` 시험이 끝나면 "이 속도면 남은 N행은 약 h:mm:ss · 입력 token 약 …" 을 쓴다. 끝난 순서대로 받도록 바꿔 느린 요청 하나가 진행 표시를 막지 않는다.
 
+- **AndroidControlParsed 에도 R 규칙을 건다 (2026-12-17, 하영님 결정 A).** 설계(`score-sheet-gui-agent.md`)는 GUI 데이터셋에 R1–R13 + G1–G4 인데, 코드는 이 데이터셋을 `PLAN` 의 어느 R 목록에도 넣지 않아 G1–G4 만 걸렸다 (사내 viewer 에 R 표가 없어서 발견, 사내 Claude 가 원인 추정). 내장 데이터셋은 `rules_not_run` 도 비워 두어 viewer 에 "안 돈 이유" 도 없었다.
+  - `adapt` 에 이 데이터셋 branch: instruction · previous_actions · assistant(`!FUNCTIONCALL{json}`) · 관찰 = view hierarchy 를 G3 처럼 줄인 AX 형식 텍스트(`vh_text`: `[k] role 'label' clickable class=… bounds=[l,t][r,b]`). R8 이 요소를 세고 Stage 3 판정이 좌표 ↔ 요소를 볼 수 있게 bounds 를 넣었다. 판정용 메모리 표현이고 학습 형식은 G3 에서 정한다.
+  - 건 규칙: R1(FUNCTIONCALL 형식) · R4 · R6(Android 이동 · 멈춤 동사 추가) · R8(Android 함수 이름을 이동 · 멈춤으로 인식: wait · navigate_back · navigate_home · open_app · status) · R9 · R13. 안 건 것: R2(좌표라 G1 이 대신) · R3 · R5(라벨 · 다음 화면 연결 코드 없음) · R7.
+  - 내장 데이터셋도 `rules_not_run` 에 안 건 R 규칙과 이유를 쓴다 (viewer 에 "R2 좌표 action 이라 G1 이 대신" 처럼 보임).
+  - 가짜 데이터(앞 300행): A 263 · B 35 · C 2 · drop 0 → **A 255 · B 43 · C 2 · drop 0**. 바뀐 것: R4-b 10 · R4-d 7 · R9-c 4 · R9-d 3 · R13-b 2 · R8-c 1. 다른 데이터셋 점수는 그대로.
+  - 처음엔 `wait` 행 2개가 R8-d(치명)로 drop 됐다 → R8 이 Android 함수 이름을 못 읽은 탓이라 고쳤다 (로딩 화면에서 wait 는 정상, R8-e 0점).
+
 ## 알려진 한계 · 주의
 
 - Stage 2 의 built-in adapter 9개는 HF datasets-server 앞 300행으로 만들었다. **사내 로컬 파일과 열 이름이 다를 수 있다**

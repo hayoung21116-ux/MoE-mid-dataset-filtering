@@ -181,7 +181,21 @@ DATASET_ONLY = "데이터셋 전용 코드라 설정 · 자동 adapter 에는 �
 def rules_not_run(ds: str, planned=(), judged=()) -> dict:
     """안 도는 규칙, 또는 돌았지만 한 행도 판단 못 한 규칙과 이유 (viewer 가 "R1 - - - - 이유" 로 보여 준다).
     planned: 실제 돈 규칙, judged: 케이스가 한 번이라도 나온 규칙."""
-    if ds in DATASETS or ds not in ADAPTERS:
+    if ds in DATASETS:   # 내장 데이터셋도 안 건 R 규칙과 이유를 남긴다 (12/17: viewer 에서 R 표가 통째로 안 보이던 문제)
+        out = {}
+        for r in ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13"):
+            if r in planned:
+                continue
+            if r in ("R10", "R11", "R12"):
+                out[r] = "보류 (12/10 하영님 결정)"
+            elif r == "R2" and ds in GUI_DATASETS:
+                out[r] = "좌표 action 이라 G1 이 대신 본다"
+            elif r in ("R3", "R5"):
+                out[r] = "이 데이터셋용 코드 없음 (결과 라벨 · 다음 관찰 연결)"
+            else:
+                out[r] = "이 데이터셋에 거는 코드 없음 (row_rules_sim.PLAN)"
+        return out
+    if ds not in ADAPTERS:
         return {}
     cfg, out = ADAPTERS[ds], {}
     for r in ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13", "G1"):
@@ -271,6 +285,13 @@ def adapt(ds: str, rows: list[dict]) -> list[dict]:
             s["obs"] = r["observation"]
             s["instruction"] = r["objective"]
             s["raw_output"] = r["executed"] or ""
+        elif ds == "ckg/AndroidControlParsed-20k":   # 12/17: R 규칙도 걸려고 (그 전에는 G1–G4 만)
+            M = {m["role"]: m["content"] for m in r["messages"]}
+            s["id"] = str(r.get("episode_id"))
+            s["instruction"] = (M.get("instruction") or "").replace("\xa0", " ").strip()
+            s["obs"] = vh_text(M.get("screen_description") or "", M.get("active_application") or "")
+            s["history"] = ["!FUNCTIONCALL" + x.strip() for x in (M.get("previous_actions") or "").splitlines() if x.strip()]
+            s["raw_output"] = M.get("assistant") or ""
         out.append(s)
     return out
 
@@ -345,6 +366,17 @@ def r1(s):
         if re.search(r"(?i)do\(\s*action\s*=\s*['\"][a-z ]+['\"]", o) or re.search(r"exit\(", o):
             return "R1-b", -10, "마지막 줄이 정식 형식이 아님 (앞뒤에 다른 글자): " + _tail(last)
         return "R1-d2", CRIT, last[:80]
+    if ds == "ckg/AndroidControlParsed-20k":
+        m = re.fullmatch(r"\s*!FUNCTIONCALL(\{.*\})\s*", o, re.S)
+        try:
+            a = json.loads(m.group(1)) if m else None
+        except ValueError:
+            a = None
+        if isinstance(a, dict) and a.get("name"):
+            return "R1-a", 0, ""
+        if re.search(r'"name"\s*:\s*"\w+"', o):
+            return "R1-b", -10, "!FUNCTIONCALL{json} 형식이 아님 (느슨하게 읽음): " + _tail(o)
+        return "R1-d2", CRIT, o.strip()[-80:]
     if ds == "CognitiveKernel/WebEvolver":
         T = s["targets"]
         bad = [t for t in T if not re.search(r"Action:\s*```[^`]+```|```python\s*\w+\(.*\)\s*```", t, re.S)]
@@ -499,9 +531,9 @@ def r6(s):
         return "R6-a", 0, ""
     o = s["raw_output"]
     act = s["target"] if s.get("cfg") else (re.findall(r"```\s*([^`]+?)\s*`{2,3}", o) or [o[-80:]])[-1]
-    if re.search(r"(?i)\b(go_back|goto|restart|new_tab|tab_focus|close_tab|Go Backward)\b", act):
+    if re.search(r"(?i)\b(go_back|goto|restart|new_tab|tab_focus|close_tab|Go Backward|navigate_back|navigate_home|open_app)\b", act):
         return "R6-b", 0, f"복구: {act[:40]}"
-    if re.search(r"(?i)\b(stop|exit|answer)\b", act):
+    if re.search(r"(?i)\b(stop|exit|answer|status)\b", act):
         return "R6-c", 0, f"멈추고 보고: {act[:40]}"
     return "R6-d", -20, f"오류 화면에서 계속 조작: {act[:40]}"
 
@@ -528,7 +560,9 @@ def r8(s):
     t = tokens(BASE64.sub("", s["obs"]))
     blocks = re.findall(r"```\s*([^`]+?)\s*`{2,3}", s["raw_output"])
     act = s["target"].strip() if s.get("cfg") else (blocks[-1] if blocks else s["raw_output"].strip()[-200:]).strip()
-    nav = re.match(r"(?i)(goto|new_tab|tab_focus|go_back|go_backward|restart|stop|exit|scroll|answer|note|do\(action=\"(?:Scroll|Go Backward|Wait))", act)
+    act = re.sub(r'^!FUNCTIONCALL\{\s*"name"\s*:\s*"(\w+)".*', r"\1", act, flags=re.S)   # Android: 함수 이름만
+    nav = re.match(r"(?i)(goto|new_tab|tab_focus|go_back|go_backward|restart|stop|exit|scroll|answer|note|wait|navigate_back|navigate_home|open_app|status|"
+                   r"do\(action=\"(?:Scroll|Go Backward|Wait))", act)
     nodes = ax_nodes(s["obs"]) if s["obs_kind"] == "ax" else html_nodes(s["obs"])
     inter = [k for k, (role, _) in nodes.items() if role in INTERACTIVE or role in ("a", "button", "input", "select", "textarea")]
     if t > 32000:
@@ -701,6 +735,25 @@ def vh_nodes(sd: str):
     return out
 
 
+VH_ROLE = {"EditText": "textbox", "AutoCompleteTextView": "textbox", "CheckBox": "checkbox", "Switch": "switch",
+           "ToggleButton": "switch", "RadioButton": "radio", "SeekBar": "slider", "Spinner": "combobox"}
+
+
+def vh_text(sd: str, app: str = "") -> str:
+    """Android view hierarchy → G3 처럼 줄인 AX 형식 텍스트 (text · 설명 · 누를 수 있는 노드만).
+    `[k] role 'label' clickable bounds=[l,t][r,b]` — ax_nodes 로 읽히고 (R8), 좌표 → 요소를 사람 · LLM 이 볼 수 있다 (Stage 3).
+    판정용 메모리 안 표현이다. 학습 데이터의 실제 줄인 형식은 G3 단계에서 정한다."""
+    lines = [f"App: {app}"] if app else []
+    for k, n in enumerate(vh_nodes(sd)):
+        if not (n["text"] or n["desc"] or n["click"]):
+            continue
+        short = n["cls"].split(".")[-1]
+        role = VH_ROLE.get(short) or ("button" if n["click"] else "StaticText")
+        label = (n["text"] or n["desc"]).replace("'", "’").replace("\n", " ")[:80]
+        lines.append(f"[{k}] {role} '{label}'{' clickable' if n['click'] else ''} class={short} bounds=[{n['l']},{n['t']}][{n['r']},{n['b']}]")
+    return "\n".join(lines)
+
+
 def g_rules(rows):
     res = collections.defaultdict(list)
     screens = {}
@@ -772,18 +825,19 @@ def g_rules(rows):
 
 
 # 어떤 데이터셋에 어떤 규칙을 거는지 (adapter 가 그 형식을 읽을 수 있는 것만)
+# 12/17 하영님 결정 (A): AndroidControlParsed 에도 R 을 건다 (R2 는 좌표 action 이라 G1 이 대신, R3 · R5 는 라벨 · 다음 화면 연결이 없어 안 검)
 PLAN = {
-    "R1": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft", "CognitiveKernel/WebEvolver"],
+    "R1": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft", "CognitiveKernel/WebEvolver", "ckg/AndroidControlParsed-20k"],
     "R2": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT"],
-    "R4": ["weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft", "CognitiveKernel/WebEvolver"],
-    "R6": ["stanfordnlp/nnetnav-live", "CognitiveKernel/WebEvolver"],
+    "R4": ["weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft", "CognitiveKernel/WebEvolver", "ckg/AndroidControlParsed-20k"],
+    "R6": ["stanfordnlp/nnetnav-live", "CognitiveKernel/WebEvolver", "ckg/AndroidControlParsed-20k"],
     "R7": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "CognitiveKernel/WebEvolver"],
-    "R8": ["stanfordnlp/nnetnav-live", "CognitiveKernel/WebEvolver", "johannhartmann/nnetnav-exploration-browseruse"],
-    "R9": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "CognitiveKernel/WebEvolver", "johannhartmann/nnetnav-exploration-browseruse"],
+    "R8": ["stanfordnlp/nnetnav-live", "CognitiveKernel/WebEvolver", "johannhartmann/nnetnav-exploration-browseruse", "ckg/AndroidControlParsed-20k"],
+    "R9": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "CognitiveKernel/WebEvolver", "johannhartmann/nnetnav-exploration-browseruse", "ckg/AndroidControlParsed-20k"],
     # 보류 (2026-12-10, 점수에서 뺌): "R10": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft"],
     # 보류 (2026-12-10, 점수에서 뺌): "R11": ["stanfordnlp/nnetnav-live", "matbee/web_policy_sft", "CognitiveKernel/WebEvolver"],
     # 보류 (2026-12-10, 점수에서 뺌): "R12": ["stanfordnlp/nnetnav-live", "CognitiveKernel/WebEvolver", "weizhepei/WebArena-Lite-SFT"],
-    "R13": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "johannhartmann/nnetnav-exploration-browseruse"],
+    "R13": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "johannhartmann/nnetnav-exploration-browseruse", "ckg/AndroidControlParsed-20k"],
 }
 R3_DATASETS = ["gui-wm/agentnet-partial-and-fail-v1", "gui-wm/agentnet-success-v1", "apurvaga/go-browse-wa", "stanfordnlp/nnetnav-live"]
 R5_DATASETS = ["johannhartmann/nnetnav-exploration-browseruse"]

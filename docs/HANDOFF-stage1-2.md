@@ -145,7 +145,7 @@ python $REPO/scripts/stage2_row_scores.py score --stage1 latest --limit 300
 
 - Stage 1 기대값: **통과 4 · 보류 10 · 제외 4** (WebLINX NC, rmems `training_policy: blocked`, Mobile3M 이미지뿐, fake__shots 이미지뿐).
 - Stage 2 기대값 (통과 4개, A / B / C / drop): nnetnav-live 264 / 0 / 0 / 36, nnetnav-exploration 121 / 177 / 2 / 0,
-  AndroidControl 263 / 35 / 2 / 0, agentnet-partial-and-fail 68 / 0 / 0 / 232 (→ 보류). 기본값으로 (보류 포함)
+  AndroidControl 255 / 43 / 2 / 0 (12/17 R 규칙을 더한 뒤. 전에는 G 만 걸려 263 / 35 / 2 / 0), agentnet-partial-and-fail 68 / 0 / 0 / 232 (→ 보류). 기본값으로 (보류 포함)
   WebArena-Lite 293 / 5 / 0 / 2 등 보류 데이터셋도 나온다. 이전 시뮬레이션(`score-sheet-*.md`)과 같아야 한다.
 - 고친 뒤에는 `python -m py_compile scripts/*.py` 로 문법을 확인한다.
 - 시험하지 못한 경로: save_to_disk · `.arrow` (`datasets` 미설치). 사내 로그로 확인한다.

@@ -154,6 +154,9 @@
 - [ ] 큰 다운로드(gui-wm 계열 `--max-gb 120` 등)는 하영님이 진행한다.
 
 ## 하영님 결정을 기다리는 것 (그 밖)
+- [ ] **AndroidControlParsed 의 R9-d 오탐 (12/17).** "Solve the Linear equation 5x+8 in calculator app", "Repeat Yoga reminder for every year" 가 "과제가 아닌 검색어" 로 걸린다. R9-d 동사 목록에 Solve · Repeat 같은 앱 과제 동사가 없어서다. 휴리스틱 케이스라 Stage 3 에서 재고, 동사 목록을 늘릴지는 하영님이 정한다.
+- [ ] **AndroidControlParsed 의 R8-c 와 G4-b 이중 감점 (12/17).** 이름 있는 노드가 없는 화면은 G4-b(−20)와 R8-c(−10, 50 token 미만)가 같이 걸린다 (가짜 데이터 1행). 위 "R8 길이 기준 다시 정하기" 와 같이 정한다.
+- [ ] AndroidControlParsed 에 R7 · R3(전부 사람 시연 = 성공) 을 걸지.
 - [ ] **Stage 1 규칙이 너무 엄격한가?** 12/11 로그에서 보류가 93~95/120 이었다. 제안 3가지 중 하영님이 아직 고르지 않았다. **묻지 않고 바꾸지 말 것.**
   - (1) 그대로 두고 Stage 2 가 보류도 점수 (지금 상태)
   - (2) 라이선스 없음을 hold → note
