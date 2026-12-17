@@ -10,6 +10,8 @@
     #    사내 Azure gateway: ~/.bashrc 에 API_TYPE=azure 와 AZURE_GPT4o_API_KEY · AZURE_API_MODEL · AZURE_API_VERSION ·
     #    AZURE_GPT4o_API_BASE 가 있으면 인자 없이 그걸 쓴다 (주소 = <BASE>/openai/deployments/<MODEL>/chat/completions?api-version=…, 헤더 api-key)
     python scripts/stage3_judge.py ping                     # Azure 설정이면 이것만으로 확인
+    #    사내 (12/17): portforward_gpt.sh 로 9090 을 연 뒤 proxy 를 붙여 부른다
+    #      https_proxy=http://127.0.0.1:9090 http_proxy=http://127.0.0.1:9090 python scripts/stage3_judge.py ping
     #    아래는 OpenAI 식 gateway 일 때
     export OPENAI_API_KEY=...      # 키는 환경 변수로만. 인자 · 파일에 쓰지 않는다 (read -s OPENAI_API_KEY 로 넣으면 history 에도 안 남는다)
     export OPENAI_BASE_URL=https://<사내 gateway>/v1      # 또는 --url 로 전체 주소
