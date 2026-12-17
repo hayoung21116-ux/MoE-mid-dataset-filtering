@@ -46,6 +46,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `download_datasets.py` | ~520 | 하영님 다운로드 스크립트(우리가 수정). 이미 받은 것 건너뜀, browser-use · gui-agent 만 |
 | `make_test_root.py` | ~110 | 이 세션에서 시험할 가짜 사내 폴더를 만든다 (네트워크 필요) |
 | `stage3_pick.py` | ~240 | Stage 3 후보 고르기 (12/16). `stage2_rows.jsonl` → `stage3/stage3_candidates.jsonl`. LLM 은 안 부른다 |
+| `stage3_viewer.html` | ~280 | Stage 3 후보 보기 (12/17). 데이터셋 × 묶음 표, 묶음 · branch · 데이터셋 · 등급 · 케이스로 거르기, 행마다 "왜 뽑혔고 판정 뒤 어떻게 되나", 원본 행 불러오기 (`viewer_server.py` 의 `/row`) |
 
 ### 2.1 `data_loader.py`
 - `scan_root(root)` → `[{id, path, category, downloading}]`. `.cache/huggingface/download/**/*.incomplete` 가 있으면 받는 중.
@@ -115,7 +116,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ---
 
-- **파일 지도 변경 (12/16):** 추가 `count_tokens.py`(유효 토큰 수), `text_fields.py`(텍스트 열 고르기), `stage2_generic.py`(N1–N5), `viewer_server.py`(viewer 가 서버 파일을 읽음). 12/17 추가 `token_table.py`(이미 만든 token_counts · stage2_summary jsonl 로 종류별 토큰 표, 데이터셋은 안 읽음).
+- **파일 지도 변경 (12/16):** 추가 `count_tokens.py`(유효 토큰 수), `text_fields.py`(텍스트 열 고르기), `stage2_generic.py`(N1–N5), `viewer_server.py`(viewer 가 서버 파일을 읽음). 12/17 추가 `stage3_viewer.html`(후보 보기, `viewer_server.py` 에 원본 행 읽는 `/row` 추가), `token_table.py`(이미 만든 token_counts · stage2_summary jsonl 로 종류별 토큰 표, 데이터셋은 안 읽음).
 - **사내 ↔ 저장소 맞추는 법 (12/17 하영님과 정함).** 이 저장소가 기준이다. 사내는 merge 하지 않는다: `git status --short` 로 바뀐 파일을 붙여 넣어 받아 이 저장소에 커밋 → 사내는 `git fetch upstream && git reset --hard upstream/main`. enterprise GitHub 는 복사본으로만 (`git push enterprise upstream/main:main --force`). 사내 로그(`*.log`)는 `.gitignore`.
 
 ## 4. 다음에 할 일

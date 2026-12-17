@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Stage 3 candidates viewer</title>
+<style>
+  :root { --A:#1a7f37; --B:#0969da; --C:#f2b705; --drop:#d1242f; --review:#8250df; --bd:#d0d7de; --bg:#f6f8fa; --mut:#57606a;
+          --save:#1a7f37; --verify:#bc4c00; --grade:#0969da; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.45 -apple-system,"Segoe UI",sans-serif; color:#1f2328; }
+  header { padding:10px 14px; border-bottom:1px solid var(--bd); background:var(--bg); position:sticky; top:0; z-index:5; }
+  h1 { font-size:15px; margin:0 0 4px; } h3 { margin:14px 0 4px; font-size:13px; }
+  #drop { border:2px dashed #8c959f; border-radius:8px; padding:26px; text-align:center; margin:14px; color:var(--mut); }
+  #drop.over { background:#ddf4ff; border-color:#0969da; }
+  .bar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:5px; }
+  .tab { border:1px solid var(--bd); border-radius:6px 6px 0 0; padding:4px 12px; cursor:pointer; background:#fff; }
+  .tab.on { background:#0969da; color:#fff; border-color:#0969da; }
+  .chip { border:1px solid var(--bd); border-radius:14px; padding:1px 9px; cursor:pointer; background:#fff; user-select:none; white-space:nowrap; }
+  .chip.on { background:#0969da; color:#fff; border-color:#0969da; } .chip small { opacity:.7; }
+  input[type=search], select { padding:3px 6px; border:1px solid var(--bd); border-radius:6px; }
+  input[type=search] { width:220px; }
+  main { display:flex; height:calc(100vh - 170px); }
+  #split { flex:0 0 6px; cursor:col-resize; background:var(--bd); } #split:hover, #split.on { background:#0969da; }
+  #list { flex:1 1 55%; overflow:auto; } #detail { flex:1 1 45%; overflow:auto; border-left:1px solid var(--bd); padding:12px 16px; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { border-bottom:1px solid var(--bd); padding:4px 6px; text-align:left; vertical-align:top; }
+  th { position:sticky; top:0; background:var(--bg); cursor:pointer; white-space:nowrap; z-index:1; }
+  td.nw { white-space:nowrap; } td.num, th.num { text-align:right; }
+  tr.row:hover { background:#f0f6ff; cursor:pointer; } tr.sel { background:#ddf4ff; }
+  td.cnt { cursor:pointer; text-align:right; } td.cnt:hover { background:#ddf4ff; text-decoration:underline; }
+  .tag { display:inline-block; padding:0 6px; border-radius:4px; color:#fff; font-weight:600; font-size:12px; }
+  .tag.A{background:var(--A)} .tag.B{background:var(--B)} .tag.C{background:var(--C);color:#1f2328} .tag.drop{background:var(--drop)} .tag.review{background:var(--review)}
+  .tag.save{background:var(--save)} .tag.verify{background:var(--verify)} .tag.grade{background:var(--grade)}
+  .cs { display:inline-block; border:1px solid var(--bd); border-radius:4px; padding:0 5px; margin:1px 2px 1px 0; font:12px ui-monospace,Menlo,monospace; }
+  .cs.crit { border-color:var(--drop); color:var(--drop); font-weight:700; } .cs.rev { border-color:var(--review); color:var(--review); font-weight:700; }
+  .cs.heu { border-style:dashed; } .cs.fix { background:#dafbe1; }
+  .why { display:inline-block; background:#eaeef2; border-radius:4px; padding:0 5px; margin:1px 2px 1px 0; font-size:12px; }
+  .muted { color:var(--mut); } .err { color:var(--drop); }
+  pre { background:var(--bg); padding:8px; overflow:auto; max-height:420px; white-space:pre-wrap; word-break:break-word; font:12px ui-monospace,Menlo,monospace; margin:4px 0; }
+  code { font:12px ui-monospace,Menlo,monospace; }
+  .box { background:var(--bg); border-left:4px solid #8c959f; padding:6px 10px; margin:6px 0; border-radius:4px; }
+  .box.save { border-color:var(--save); } .box.verify { border-color:var(--verify); } .box.grade { border-color:var(--grade); }
+  dl.kv { display:grid; grid-template-columns:110px 1fr; gap:2px 10px; margin:4px 0; } dl.kv dt { color:var(--mut); } dl.kv dd { margin:0; word-break:break-all; }
+  details { margin:3px 0; } summary { cursor:pointer; }
+  button { padding:3px 10px; }
+  #helpbtn { position:absolute; top:10px; right:14px; }
+  #modal { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:20; display:none; align-items:flex-start; justify-content:center; padding:5vh 0; }
+  #modal.on { display:flex; } #mbox { background:#fff; border-radius:8px; width:min(900px,94vw); max-height:90vh; overflow:auto; padding:14px 18px; box-shadow:0 8px 30px rgba(0,0,0,.3); }
+  #mbox th, #mbox td { position:static; cursor:default; } #mbox .x { float:right; }
+  .pager { padding:6px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <button id="helpbtn">필드 · 묶음 설명</button>
+  <h1>Stage 3 candidates viewer <span class="muted" id="fname"></span></h1>
+  <div id="runinfo" class="muted"></div>
+  <div class="bar" id="tabs" style="display:none">
+    <span class="tab on" data-t="sum">데이터셋 × 묶음</span><span class="tab" data-t="rows">행</span>
+  </div>
+  <div class="bar" id="ctl" style="display:none"></div>
+  <div class="bar" id="ctl2" style="display:none"></div>
+</header>
+<div id="drop"><b>stage3_candidates.jsonl</b> 의 서버 경로 (예: <code>runs/1213-1444/stage3/stage3_candidates.jsonl</code>)<br>
+  <input id="path" style="width:70%;margin:6px 0;padding:4px" placeholder="/path/to/stage3_candidates.jsonl">
+  <button id="openpath">열기</button> <span id="perr" class="err"></span><br>
+  <span class="muted">scripts/viewer_server.py 로 띄운 서버가 읽습니다 (원본 행 보기도 이 서버가 데이터 폴더에서 읽어 옵니다).
+  로컬 파일은 끌어 놓거나 <input type="file" id="file"> 로 고를 수도 있습니다 (이때는 원본 행 보기가 안 됩니다).</span></div>
+<main id="mn" style="display:none"><div id="list"></div><div id="split" title="드래그해서 너비 조절 · 더블클릭하면 원래대로"></div><div id="detail"><div class="muted">왼쪽에서 고르세요.</div></div></main>
+<div id="modal"><div id="mbox"></div></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const PAGE = 500;
+let ROWS = [], SRC = null, tab = "sum", sel = null, page = 0, sortK = null, sortD = 1;
+const F = { bucket: null, branch: null, dataset: "", grade: "", q: "" };
+
+// ---------- 설명 (stage3_pick.py · docs/stage3-llm-judge.md 와 맞춘다. 고르는 방법을 바꾸면 같이 고친다)
+const BUCKET = {
+  review:   ["save",   "Stage 2 등급이 review (의심 케이스, 예: R9-f) 인 행. 판정 전까지 가중치 0", "판정해서 살릴지 정한다 (4절)"],
+  fix:      ["save",   "LLM 으로 고칠 수 있는 케이스(R3-d · R9-f)가 있고, 다른 확정 치명은 없는 행", "고치면 −10 으로 살리고, 못 고치면 drop (4절)"],
+  bc:       ["grade",  "Stage 2 등급 B · C 행 (데이터셋마다 최대 --bc-max)", "판정 점수(Q1)로 등급을 다시 매긴다 (7절)"],
+  a_sample: ["verify", "Stage 2 등급 A 표본 (episode 를 고루 섞어 데이터셋마다 --a-n)", "규칙이 놓친 나쁜 행이 있는지 본다 → 규칙 recall (5절)"],
+  drop:     ["verify", "확정 치명으로 drop 된 행, 케이스마다 --drop-n 개", "정말 나쁜 행인지 본다 → 규칙 precision (5절)"],
+  heur:     ["verify", "휴리스틱 케이스(R4-f · R6-d · R9-b/c/d · R13-b/c/d 등)로 감점된 행, 케이스마다 --heur-n 개", "감점이 맞는지 본다 (5절)"],
+  judge:    ["grade",  "--judge-cases 로 직접 넣은 케이스 (기본 꺼짐, 예: R5-c)", "판정 점수로 등급"],
+};
+const BRANCH = {
+  save:   "행 살리기 — review · 고칠 수 있는 치명 행. 판정 결과로 살리거나 drop",
+  verify: "규칙 검증 — 판정은 받지만 이 행의 등급을 바꾸려는 게 아니라, 규칙이 맞았는지 잰다. 틀렸으면 규칙을 고쳐 Stage 2 를 다시 돌린다",
+  grade:  "바로 등급 — 판정 점수로 이 행의 등급을 정한다",
+};
+const FIELDS = [
+  ["uid", "행 id = dataset:split:row_idx (Stage 2 와 같음)"],
+  ["dataset · split · row_idx", "원본 위치. row_idx 는 Stage 2 가 읽은 순서의 0부터 센 번호"],
+  ["episode_id · step", "어느 trajectory 의 몇 번째 step 인지. null 이면 그 데이터셋은 행 하나 = trajectory 전체이거나 episode 열이 없음"],
+  ["grade · score", "Stage 2 등급 · 점수 (100 + 감점). review 케이스는 판정 전까지 0점으로 쳐서 review 행은 100점일 수 있다"],
+  ["cases", "걸린 규칙 케이스 (Stage 2 rules 에서 note 를 뺀 것). critical=치명, review=의심, confidence=확정/휴리스틱/의심"],
+  ["path", "데이터셋 폴더. 판정 스크립트와 이 viewer 가 원본 행을 다시 읽을 때 쓴다"],
+  ["why", "어느 묶음(bucket)으로 뽑혔나. 한 행이 여러 묶음에 들 수 있다 (예: review + fix)"],
+  ["branch", "판정 결과를 어디에 쓰나: save(행 살리기) · verify(규칙 검증) · grade(바로 등급)"],
+  ["fixable", "LLM 으로 고칠 수 있는 케이스 (지금은 R3-d · R9-f)"],
+  ["schema · stage2_dir", "이 파일 형식 버전 · 후보를 고른 Stage 2 결과 폴더"],
+];
+const bkey = w => w.split(":")[0];
+
+function openHelp() {
+  $("#mbox").innerHTML = `<button class="x" onclick="$('#modal').classList.remove('on')">닫기</button><h2>필드 · 묶음 설명</h2>
+    <h3>필드</h3><table>${FIELDS.map(([k, v]) => `<tr><td class="nw"><code>${k}</code></td><td>${esc(v)}</td></tr>`).join("")}</table>
+    <h3>묶음 (why)</h3><table><tr><th>why</th><th>branch</th><th>무엇</th><th>판정 뒤</th></tr>${Object.entries(BUCKET).map(([k, [b, w, a]]) =>
+      `<tr><td><code>${k}${["drop","heur","judge"].includes(k) ? ":&lt;case&gt;" : ""}</code></td><td><span class="tag ${b}">${b}</span></td><td>${esc(w)}</td><td>${esc(a)}</td></tr>`).join("")}</table>
+    <h3>branch</h3><table>${Object.entries(BRANCH).map(([k, v]) => `<tr><td><span class="tag ${k}">${k}</span></td><td>${esc(v)}</td></tr>`).join("")}</table>
+    <h3>케이스 표시</h3><span class="cs crit">치명</span> <span class="cs rev">의심(review)</span> <span class="cs heu">휴리스틱</span> <span class="cs fix">fixable</span> <span class="cs">확정 감점</span>`;
+  $("#modal").classList.add("on");
+}
+$("#helpbtn").onclick = openHelp;
+$("#modal").onclick = e => { if (e.target.id === "modal") $("#modal").classList.remove("on"); };
+
+// ---------- 읽기
+async function readLines(src, onLine) {
+  const stream = typeof src === "string" ? (await fetch("/file?path=" + encodeURIComponent(src))).body : src.stream();
+  const rd = stream.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await rd.read();
+    if (done) break;
+    buf += value;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) onLine(l); }
+  }
+  if (buf.trim()) onLine(buf);
+}
+async function load(src, name) {
+  ROWS = []; SRC = src;
+  let bad = 0;
+  await readLines(src, l => { try { ROWS.push(JSON.parse(l)); } catch { bad++; } });
+  ROWS.forEach((r, i) => r._i = i);
+  $("#fname").textContent = name;
+  const s2 = [...new Set(ROWS.map(r => r.stage2_dir))].join(", ");
+  const nds = new Set(ROWS.map(r => r.dataset)).size;
+  $("#runinfo").innerHTML = `후보 ${ROWS.length.toLocaleString()}행 · 데이터셋 ${nds}개 · Stage 2: <code>${esc(s2)}</code>${bad ? ` · <span class="err">읽지 못한 줄 ${bad}</span>` : ""}`;
+  $("#drop").style.display = "none"; ["#tabs", "#ctl", "#ctl2"].forEach(s => $(s).style.display = "");
+  $("#mn").style.display = "flex";
+  controls(); render();
+}
+$("#openpath").onclick = async () => {
+  const p = $("#path").value.trim(); $("#perr").textContent = "";
+  if (!p) return;
+  try {
+    const r = await fetch("/file?path=" + encodeURIComponent(p), { method: "HEAD" });
+    if (!r.ok) throw new Error(p + " → " + r.status);
+    history.replaceState(null, "", "?path=" + encodeURIComponent(p));
+    await load(p, p);
+  } catch (e) { $("#perr").textContent = e.message + " (viewer_server.py 로 띄웠나요?)"; }
+};
+$("#path").onkeydown = e => { if (e.key === "Enter") $("#openpath").click(); };
+$("#file").onchange = e => e.target.files[0] && load(e.target.files[0], e.target.files[0].name);
+const dz = $("#drop");
+dz.ondragover = e => { e.preventDefault(); dz.classList.add("over"); };
+dz.ondragleave = () => dz.classList.remove("over");
+dz.ondrop = e => { e.preventDefault(); dz.classList.remove("over"); const f = e.dataTransfer.files[0]; f && load(f, f.name); };
+{ const p = new URLSearchParams(location.search).get("path"); if (p) { $("#path").value = p; $("#openpath").click(); } }
+
+// ---------- 거르기
+function match(r, skip) {
+  if (skip !== "bucket" && F.bucket && !r.why.some(w => w === F.bucket || bkey(w) === F.bucket)) return false;
+  if (skip !== "branch" && F.branch && !r.branch.includes(F.branch)) return false;
+  if (skip !== "dataset" && F.dataset && r.dataset !== F.dataset) return false;
+  if (F.grade && r.grade !== F.grade) return false;
+  if (F.q) {
+    const q = F.q.toLowerCase();
+    if (!(r.uid.toLowerCase().includes(q) || (r.cases || []).some(c => c.case.toLowerCase() === q || c.case.toLowerCase().startsWith(q + "-")))) return false;
+  }
+  return true;
+}
+function controls() {
+  const cnt = (skip, f) => { const c = {}; ROWS.forEach(r => { if (match(r, skip)) f(r).forEach(k => c[k] = (c[k] || 0) + 1); }); return c; };
+  const bc = cnt("bucket", r => [...new Set(r.why.flatMap(w => w.includes(":") ? [bkey(w), w] : [w]))]);
+  const order = Object.keys(BUCKET);
+  const keys = Object.keys(bc).sort((a, b) => (order.indexOf(bkey(a)) - order.indexOf(bkey(b))) || (a.length - b.length) || a.localeCompare(b));
+  const brc = cnt("branch", r => r.branch);
+  const dsc = cnt("dataset", r => [r.dataset]);
+  const grades = [...new Set(ROWS.map(r => r.grade))];
+  $("#ctl").innerHTML = `<span class="muted">묶음</span> <span class="chip ${F.bucket ? "" : "on"}" data-b="">전체</span>` +
+    keys.map(k => `<span class="chip ${F.bucket === k ? "on" : ""}" data-b="${esc(k)}" title="${esc((BUCKET[bkey(k)] || [])[1] || "")}">${esc(k)} <small>${bc[k]}</small></span>`).join("");
+  $("#ctl2").innerHTML = `<span class="muted">branch</span> <span class="chip ${F.branch ? "" : "on"}" data-r="">전체</span>` +
+    Object.keys(BRANCH).filter(k => brc[k]).map(k => `<span class="chip ${F.branch === k ? "on" : ""}" data-r="${k}" title="${esc(BRANCH[k])}">${k} <small>${brc[k]}</small></span>`).join("") +
+    ` <select id="fds"><option value="">데이터셋 전체 (${Object.keys(dsc).length})</option>${Object.keys(dsc).sort().map(d => `<option ${F.dataset === d ? "selected" : ""} value="${esc(d)}">${esc(d)} (${dsc[d]})</option>`).join("")}</select>` +
+    ` <select id="fgr"><option value="">등급 전체</option>${grades.map(g => `<option ${F.grade === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` +
+    ` <input type="search" id="fq" placeholder="uid 일부 또는 케이스 (R9-f, R4)" value="${esc(F.q)}">`;
+  document.querySelectorAll("[data-b]").forEach(e => e.onclick = () => { F.bucket = e.dataset.b || null; refresh(); });
+  document.querySelectorAll("[data-r]").forEach(e => e.onclick = () => { F.branch = e.dataset.r || null; refresh(); });
+  $("#fds").onchange = e => { F.dataset = e.target.value; refresh(); };
+  $("#fgr").onchange = e => { F.grade = e.target.value; refresh(); };
+  $("#fq").onchange = e => { F.q = e.target.value.trim(); refresh(); };
+}
+function refresh() { page = 0; controls(); render(); }
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === t)); tab = t.dataset.t; page = 0; render(); });
+
+// ---------- 그리기
+function render() { tab === "sum" ? renderSum() : renderRows(); }
+function renderSum() {
+  const rows = ROWS.filter(r => match(r));
+  const cols = Object.keys(BUCKET).filter(b => rows.some(r => r.why.some(w => bkey(w) === b)));
+  const by = {};
+  rows.forEach(r => { const d = by[r.dataset] ||= { n: 0 }; d.n++; new Set(r.why.map(bkey)).forEach(b => d[b] = (d[b] || 0) + 1); });
+  const tot = { n: rows.length }; cols.forEach(c => tot[c] = Object.values(by).reduce((s, d) => s + (d[c] || 0), 0));
+  const cell = (ds, c, v) => v ? `<td class="cnt" data-ds="${esc(ds)}" data-c="${c}">${v.toLocaleString()}</td>` : `<td class="num muted">·</td>`;
+  $("#list").innerHTML = `<table><tr><th>데이터셋</th><th class="num">후보 행</th>${cols.map(c => `<th class="num" title="${esc(BUCKET[c][1])}">${c}</th>`).join("")}</tr>` +
+    `<tr style="font-weight:600"><td>합계</td><td class="num">${tot.n.toLocaleString()}</td>${cols.map(c => `<td class="num">${(tot[c] || 0).toLocaleString()}</td>`).join("")}</tr>` +
+    Object.entries(by).sort((a, b) => b[1].n - a[1].n).map(([ds, d]) =>
+      `<tr><td>${esc(ds)}</td>${cell(ds, "", d.n)}${cols.map(c => cell(ds, c, d[c])).join("")}</tr>`).join("") + `</table>
+    <p class="muted" style="padding:0 8px">숫자를 누르면 그 데이터셋 · 묶음의 행 목록으로 갑니다. 한 행이 여러 묶음에 들 수 있어 묶음 합이 후보 행보다 클 수 있습니다.</p>`;
+  document.querySelectorAll("td.cnt").forEach(e => e.onclick = () => {
+    F.dataset = e.dataset.ds; if (e.dataset.c) F.bucket = e.dataset.c;
+    tab = "rows"; document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x.dataset.t === "rows")); refresh(); });
+  $("#detail").innerHTML = `<div class="muted">데이터셋 × 묶음 표입니다. 묶음 뜻은 오른쪽 위 "필드 · 묶음 설명" 을 보세요.</div>` +
+    Object.entries(BUCKET).filter(([k]) => cols.includes(k)).map(([k, [b, w, a]]) => `<div class="box ${b}"><b>${k}</b> <span class="tag ${b}">${b}</span><br>${esc(w)}<br><span class="muted">→ ${esc(a)}</span></div>`).join("");
+}
+function caseChip(c, fixable) {
+  const cls = c.critical ? "crit" : c.review ? "rev" : c.confidence === "휴리스틱" ? "heu" : "";
+  const pt = c.critical ? "치명" : c.review ? "의심" : c.points;
+  return `<span class="cs ${cls} ${(fixable || []).includes(c.case) ? "fix" : ""}" title="${esc(c.confidence)}${(fixable || []).includes(c.case) ? " · fixable" : ""}">${esc(c.case)} ${esc(pt)}</span>`;
+}
+const shownCases = r => (r.cases || []).filter(c => c.critical || c.review || c.points);
+function renderRows() {
+  let rows = ROWS.filter(r => match(r));
+  if (sortK) rows = rows.slice().sort((a, b) => { const x = a[sortK], y = b[sortK]; return (x > y ? 1 : x < y ? -1 : 0) * sortD; });
+  const n = rows.length, pages = Math.max(1, Math.ceil(n / PAGE)); page = Math.min(page, pages - 1);
+  const part = rows.slice(page * PAGE, (page + 1) * PAGE);
+  const th = (k, t, c = "") => `<th class="${c}" data-k="${k}">${t}${sortK === k ? (sortD > 0 ? " ▲" : " ▼") : ""}</th>`;
+  const pager = pages > 1 ? `<div class="pager"><button ${page ? "" : "disabled"} id="pv">◀</button> ${page + 1} / ${pages} (${n.toLocaleString()}행) <button ${page < pages - 1 ? "" : "disabled"} id="nx">▶</button></div>` : `<div class="pager muted">${n.toLocaleString()}행</div>`;
+  $("#list").innerHTML = pager + `<table><tr>${th("dataset", "데이터셋")}${th("row_idx", "row", "num")}${th("episode_id", "episode · step")}${th("grade", "등급")}${th("score", "점수", "num")}<th>케이스 (0점 제외)</th><th>why</th><th>branch</th></tr>` +
+    part.map(r => `<tr class="row ${sel === r._i ? "sel" : ""}" data-i="${r._i}"><td>${esc(r.dataset)}</td><td class="num">${r.row_idx}</td>` +
+      `<td class="muted">${r.episode_id == null ? "—" : esc(String(r.episode_id).slice(0, 24))}${r.step == null ? "" : " · " + esc(r.step)}</td>` +
+      `<td><span class="tag ${esc(r.grade)}">${esc(r.grade)}</span></td><td class="num">${r.score ?? ""}</td>` +
+      `<td>${shownCases(r).map(c => caseChip(c, r.fixable)).join("") || '<span class="muted">없음</span>'}</td>` +
+      `<td>${r.why.map(w => `<span class="why">${esc(w)}</span>`).join("")}</td><td class="nw">${r.branch.map(b => `<span class="tag ${b}">${b}</span>`).join(" ")}</td></tr>`).join("") + `</table>` + (pages > 1 ? pager : "");
+  document.querySelectorAll("#list th[data-k]").forEach(e => e.onclick = () => { sortD = sortK === e.dataset.k ? -sortD : 1; sortK = e.dataset.k; renderRows(); });
+  document.querySelectorAll("#pv").forEach(e => e.onclick = () => { page--; renderRows(); $("#list").scrollTop = 0; });
+  document.querySelectorAll("#nx").forEach(e => e.onclick = () => { page++; renderRows(); $("#list").scrollTop = 0; });
+  document.querySelectorAll("tr.row").forEach(e => e.onclick = () => {
+    sel = +e.dataset.i; document.querySelectorAll("tr.sel").forEach(x => x.classList.remove("sel")); e.classList.add("sel"); detail(ROWS[sel]); });
+}
+
+// ---------- 오른쪽: 한 행
+function judgeNotes(r) {
+  const out = [];
+  for (const w of r.why) {
+    const k = bkey(w), c = w.split(":")[1], b = BUCKET[k];
+    if (!b) continue;
+    let what = b[2];
+    if (k === "fix" || k === "review") {
+      if ((r.fixable || []).includes("R9-f") || (r.cases || []).some(x => x.case === "R9-f"))
+        what = "R9-f: 먼저 instruction 이 정말 깨졌는지 판정(Q3). 안 깨졌음 → R9-f 를 0 으로 보고 Stage 2 점수로 등급. 깨졌으면 action 들과 마지막 페이지로 실제 과제를 한 문장으로 다시 씀 → −10. 못 고침 → drop";
+      if ((r.fixable || []).includes("R3-d"))
+        what = (what === b[2] ? "" : what + " / ") + "R3-d: 실패 trajectory 를 hindsight relabel(실제로 한 일로 과제를 바꿈) → −10. 못 하면 drop";
+    }
+    out.push(`<div class="box ${b[0]}"><b>${esc(w)}</b> <span class="tag ${b[0]}">${b[0]}</span> — ${esc(b[1])}${c ? ` <span class="muted">(케이스 ${esc(c)})</span>` : ""}<br>→ ${esc(what)}</div>`);
+  }
+  return out.join("");
+}
+function detail(r) {
+  const kv = [["uid", `<code>${esc(r.uid)}</code>`], ["dataset", esc(r.dataset)], ["split · row_idx", `${esc(r.split)} · ${r.row_idx}`],
+    ["episode · step", `${r.episode_id == null ? "null" : esc(r.episode_id)} · ${r.step == null ? "null" : esc(r.step)}`],
+    ["등급 · 점수", `<span class="tag ${esc(r.grade)}">${esc(r.grade)}</span> ${r.score ?? ""}`],
+    ["fixable", (r.fixable || []).map(esc).join(", ") || "—"], ["path", `<code>${esc(r.path || "—")}</code>`]];
+  $("#detail").innerHTML = `<dl class="kv">${kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    <h3>왜 뽑혔고 판정 뒤 어떻게 되나</h3>${judgeNotes(r)}
+    <h3>케이스</h3><table><tr><th>case</th><th>점수</th><th>확신</th></tr>${(r.cases || []).map(c => `<tr><td>${caseChip(c, r.fixable)}</td><td>${c.critical ? "치명" : c.review ? "의심 (0)" : c.points}</td><td>${esc(c.confidence)}</td></tr>`).join("")}</table>
+    <h3>원본 행</h3><div id="rowbox">${typeof SRC === "string" && r.path ? `<button id="loadrow">불러오기</button> <span class="muted">데이터 폴더에서 이 행을 읽어 Stage 2 adapter 로 풉니다. 뒤쪽 행은 몇십 초 걸릴 수 있습니다.</span>` : `<span class="muted">파일을 서버 경로로 열어야 원본 행을 볼 수 있습니다.</span>`}</div>
+    <details><summary>후보 레코드 (JSON)</summary><pre>${esc(JSON.stringify(Object.fromEntries(Object.entries(r).filter(([k]) => k !== "_i")), null, 1))}</pre></details>`;
+  const b = $("#loadrow"); if (b) b.onclick = () => loadRow(r);
+}
+const ROWCACHE = new Map();
+async function loadRow(r) {
+  const box = $("#rowbox");
+  box.innerHTML = `<span class="muted">읽는 중… (${esc(r.dataset)} ${r.row_idx}번째)</span>`;
+  try {
+    let d = ROWCACHE.get(r.uid);
+    if (!d) {
+      const q = new URLSearchParams({ path: r.path, dataset: r.dataset, split: r.split, idx: r.row_idx });
+      const res = await fetch("/row?" + q); d = await res.json();
+      if (!res.ok) throw new Error(d.error || res.status);
+      ROWCACHE.set(r.uid, d);
+    }
+    if (sel !== r._i) return;
+    const step = (s, i, n) => {
+      const part = (k, t, open) => s[k] == null ? "" : `<details ${open ? "open" : ""}><summary><b>${t}</b>${typeof s[k] === "string" ? ` <span class="muted">${s[k].length.toLocaleString()}자</span>` : Array.isArray(s[k]) ? ` <span class="muted">${s[k].length}개</span>` : ""}</summary><pre>${esc(typeof s[k] === "string" ? s[k] : JSON.stringify(s[k], null, 1))}</pre></details>`;
+      return `<div class="box">${n > 1 ? `<b>step ${i}</b> ` : ""}${s.obs_kind ? `<span class="muted">관찰 종류 ${esc(s.obs_kind)}</span>` : ""}
+        ${part("instruction", "instruction", true)}${part("history", "이전 action (history)", false)}${part("obs", "현재 관찰", false)}${part("raw_output", "action (정답 출력)", true)}${part("target", "target", false)}${part("prev_obs", "이전 관찰", false)}</div>`;
+    };
+    box.innerHTML = (d.adapt_error ? `<div class="err">adapter 로 풀지 못함: ${esc(d.adapt_error)}</div>` : "") +
+      (d.steps.length ? d.steps.map((s, i) => step(s, i, d.steps.length)).join("") : `<div class="muted">adapter 결과 없음 (일반 텍스트 데이터셋이면 아래 원본 레코드를 보세요)</div>`) +
+      `<details ${d.steps.length ? "" : "open"}><summary><b>원본 레코드</b> <span class="muted">긴 문자열은 3,000자에서 자름</span></summary><pre>${esc(JSON.stringify(d.raw, null, 1))}</pre></details>`;
+  } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div> <button id="loadrow">다시</button>`; $("#loadrow").onclick = () => loadRow(r); }
+}
+
+// ---------- 왼쪽 · 오른쪽 너비
+{ const sp = $("#split"), L = $("#list"); let on = false;
+  sp.onmousedown = e => { on = true; sp.classList.add("on"); e.preventDefault(); };
+  document.onmousemove = e => { if (on) L.style.flex = `0 0 ${Math.max(200, Math.min(e.clientX, innerWidth - 250))}px`; };
+  document.onmouseup = () => { on = false; sp.classList.remove("on"); };
+  sp.ondblclick = () => L.style.flex = ""; }
+</script>
+</body>
+</html>

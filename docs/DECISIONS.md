@@ -137,6 +137,8 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 
 - **`latest` 가 `stage2-MMDD-HHMMSS` 폴더도 찾는다 (2026-12-17).** 같은 실행 폴더에서 Stage 2 를 다시 돌리면 `stage2` 가 이미 있어 `stage2-1216-173127` 처럼 시각이 붙는다. 예전 `latest_run_dir` 는 `*/stage2/` 만 봐서 사내 `stage3_pick.py --stage2 latest` 가 "없습니다" 로 멈췄다. `stage2-draft*` 는 계속 제외한다 (draft 는 판정 후보로 쓰지 않음).
 
+- **Stage 3 후보 viewer 는 원본 행을 서버에서 한 행씩 읽는다 (2026-12-17, 하영님 요청).** `stage3_candidates.jsonl` 에는 내용이 없다 (Stage 2 rows 처럼 id · 케이스만). 후보마다 내용을 미리 뽑아 두면 파일이 커지고 "Stage 2 는 점수만" 처럼 Stage 3 pick 도 고르기만 하게 두려고, viewer 에서 누를 때 `viewer_server.py` `/row` 가 Stage 2 와 같은 split 파일 순서로 row_idx 번째 행을 읽어 adapter 로 푼다. 앞에서부터 읽으므로 큰 데이터셋 뒤쪽 행은 느리다. go-browse · GUI 데이터셋은 adapt 가 아닌 다른 길로 규칙을 걸어 step 이 비므로 원본 레코드만 보여 준다.
+
 ## 알려진 한계 · 주의
 
 - Stage 2 의 built-in adapter 9개는 HF datasets-server 앞 300행으로 만들었다. **사내 로컬 파일과 열 이름이 다를 수 있다**
