@@ -139,6 +139,12 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 
 - **Stage 3 후보 viewer 는 원본 행을 서버에서 한 행씩 읽는다 (2026-12-17, 하영님 요청).** `stage3_candidates.jsonl` 에는 내용이 없다 (Stage 2 rows 처럼 id · 케이스만). 후보마다 내용을 미리 뽑아 두면 파일이 커지고 "Stage 2 는 점수만" 처럼 Stage 3 pick 도 고르기만 하게 두려고, viewer 에서 누를 때 `viewer_server.py` `/row` 가 Stage 2 와 같은 split 파일 순서로 row_idx 번째 행을 읽어 adapter 로 푼다. 앞에서부터 읽으므로 큰 데이터셋 뒤쪽 행은 느리다. go-browse · GUI 데이터셋은 adapt 가 아닌 다른 길로 규칙을 걸어 step 이 비므로 원본 레코드만 보여 준다.
 
+- **Stage 3 판정은 prepare · call · report 세 단계 (2026-12-17).** 사내 서버는 오프라인이고 GPT-6 는 밖에 있다. 데이터를 읽는 일(prepare, report)과 API 를 부르는 일(call)을 파일로 나눠, call 은 데이터 없이 `requests.jsonl` 만 들고 어디서든 돌 수 있게 했다. call 은 OpenAI 호환 `/chat/completions` 를 urllib 로 부른다 (SDK 설치 불필요, `--base-url` 로 gateway). 키는 환경 변수로만 받는다. 끊겨도 다시 돌리면 이어서 보낸다 (JSON 이 깨진 답도 다시 보냄).
+  - 프롬프트는 `stage3-llm-judge.md` 3-2절 그대로 (Q1–Q4 · problem · why). 원래 라벨(reward · verdict · outcome · `candidate_origin` 등)은 지운다 — 가짜 데이터에서 agentnet 의 `candidate_origin: uniform-element`(R3-g 근거)가 새는 것을 보고 더했다.
+  - adapter 로 못 푸는 데이터셋(go-browse · GUI · 일반 텍스트)은 원본 레코드를 잘라 보낸다 (`mode=raw`). report 는 raw 행 수를 따로 적는다.
+  - 펼쳐지는(expand) 데이터셋은 행 하나가 여러 step 이라 마지막 step 을 판정한다.
+  - report 의 최종 등급은 7절대로 하되, 행 살리기(review · fix) 행은 고침(4절) 뒤에 정하므로 비워 둔다. R9-f 의 "깨짐" Q3 기준은 하영님 결정 대기라 분포만 적는다. precision 80% · 놓침 10% 는 ⚠ 표시만 하고 규칙은 고치지 않는다.
+
 ## 알려진 한계 · 주의
 
 - Stage 2 의 built-in adapter 9개는 HF datasets-server 앞 300행으로 만들었다. **사내 로컬 파일과 열 이름이 다를 수 있다**

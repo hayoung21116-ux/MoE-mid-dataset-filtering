@@ -46,6 +46,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `download_datasets.py` | ~520 | 하영님 다운로드 스크립트(우리가 수정). 이미 받은 것 건너뜀, browser-use · gui-agent 만 |
 | `make_test_root.py` | ~110 | 이 세션에서 시험할 가짜 사내 폴더를 만든다 (네트워크 필요) |
 | `stage3_pick.py` | ~240 | Stage 3 후보 고르기 (12/16). `stage2_rows.jsonl` → `stage3/stage3_candidates.jsonl`. LLM 은 안 부른다 |
+| `stage3_judge.py` | ~560 | Stage 3 GPT-6 판정 (12/17). `prepare`(후보 + 원본 → `judge/requests.jsonl`) · `call`(API, 이어서 보냄) · `export-batch` · `report`(`judgments.jsonl` · `stage3_judge.md` · `human_check.csv`) |
 | `stage3_viewer.html` | ~280 | Stage 3 후보 보기 (12/17). 데이터셋 × 묶음 표, 묶음 · branch · 데이터셋 · 등급 · 케이스로 거르기, 행마다 "왜 뽑혔고 판정 뒤 어떻게 되나", 원본 행 불러오기 (`viewer_server.py` 의 `/row`) |
 
 ### 2.1 `data_loader.py`
@@ -93,7 +94,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 3. 지금 상태 (2026-12-16)
 
-- **Stage 3 설계 갱신 (12/16).** 판정 모델은 GPT-6 API, 후보 행만 판정, classifier 는 보류. `stage3-llm-judge.md` 0절에 흐름 그림을 넣고 review · 확신도에 맞췄다. Stage 3 코드는 후보 고르기(`stage3_pick.py`)만 있고 GPT-6 판정은 아직 없다.
+- **Stage 3 설계 갱신 (12/16).** 판정 모델은 GPT-6 API, 후보 행만 판정, classifier 는 보류. `stage3-llm-judge.md` 0절에 흐름 그림을 넣고 review · 확신도에 맞췄다. Stage 3 코드: 후보 고르기(`stage3_pick.py`), 후보 보기(`stage3_viewer.html`), step 판정(`stage3_judge.py`, 12/17, 실제 GPT-6 로는 아직 안 돌림). 고침(4절) · episode 판정은 아직 없다.
 - **12/15 사내 전체 실행 (1차 릴리즈 기준).** `s2-20261215-122528` 가 약 15분에 끝났고 시간 초과 · ADAPT-ERR 는 없었다.
   - **사내 코드와 맞춤 끝 (12/16).** 사내 commit `d505212` 이후 코드(N1–N5 generic, 병렬 `--workers`, `count_tokens.py`, `viewer_server.py`, 22개 더 늘어난 `adapters.json` 등)를 하영님이 붙여 넣은 파일로 반영했다. 사내는 업로드·push 가 막혀 있어 앞으로도 붙여 넣기로 맞춘다. 고치기 전에 사내 파일이 더 새로운지 먼저 묻는다.
   - 사내 diff 기준: 사내 `main` = `63cda9d` (태그 `stage2-v1`) 를 `upstream` (= 이 저장소) 과 비교했고, 사내가 본 `upstream/HEAD` 는 `ceb01e3` 였다.
@@ -116,7 +117,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ---
 
-- **파일 지도 변경 (12/16):** 추가 `count_tokens.py`(유효 토큰 수), `text_fields.py`(텍스트 열 고르기), `stage2_generic.py`(N1–N5), `viewer_server.py`(viewer 가 서버 파일을 읽음). 12/17 추가 `stage3_viewer.html`(후보 보기, `viewer_server.py` 에 원본 행 읽는 `/row` 추가), `token_table.py`(이미 만든 token_counts · stage2_summary jsonl 로 종류별 토큰 표, 데이터셋은 안 읽음).
+- **파일 지도 변경 (12/16):** 추가 `count_tokens.py`(유효 토큰 수), `text_fields.py`(텍스트 열 고르기), `stage2_generic.py`(N1–N5), `viewer_server.py`(viewer 가 서버 파일을 읽음). 12/17 추가 `stage3_judge.py`(GPT-6 판정), `stage3_viewer.html`(후보 보기, `viewer_server.py` 에 원본 행 읽는 `/row` 추가), `token_table.py`(이미 만든 token_counts · stage2_summary jsonl 로 종류별 토큰 표, 데이터셋은 안 읽음).
 - **사내 ↔ 저장소 맞추는 법 (12/17 하영님과 정함).** 이 저장소가 기준이다. 사내는 merge 하지 않는다: `git status --short` 로 바뀐 파일을 붙여 넣어 받아 이 저장소에 커밋 → 사내는 `git fetch upstream && git reset --hard upstream/main`. enterprise GitHub 는 복사본으로만 (`git push enterprise upstream/main:main --force`). 사내 로그(`*.log`)는 `.gitignore`.
 
 ## 4. 다음에 할 일

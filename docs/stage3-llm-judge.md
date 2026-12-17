@@ -193,7 +193,7 @@ Q2 가 0 (추론이 페이지와 무관)이면 Q1 과 상관없이 C. 추론을 
 
 1. Stage 2 를 무작위 표본(데이터셋마다 1,000행)으로 다시 돌린다.
 2. 2절대로 LLM 에 보낼 행을 뽑는다: `python scripts/stage3_pick.py --stage2 latest` → `runs/<실행>/stage3/stage3_candidates.jsonl` · `stage3_pick.md` (12/16).
-3. 판정 프롬프트를 사람 확인 50행으로 먼저 맞춘다 (8절).
+3. 판정 프롬프트를 사람 확인 50행으로 먼저 맞춘다 (8절). `python scripts/stage3_judge.py prepare --stage3 latest` → `call --limit 20` → `report` → `human_check.csv` (12/17).
 4. 판정 → 규칙 검증(5절) → Stage 2 규칙 고침 → 다시 돌림.
 5. 고침(4절).
 6. (보류) classifier 학습 · 검증 · 전체 적용(6절).

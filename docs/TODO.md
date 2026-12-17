@@ -112,7 +112,16 @@
   - **12/16 `scripts/stage3_pick.py` 를 만들었다** (LLM 없이 후보만 고름). 가짜 데이터에서 2,613행 중 2,045행이 후보가 됐다. 사내 실행 결과는 아직 없다. 12/17 사내에서 처음 돌림 (`--stage2 latest` 가 `stage2-1216-173127` 폴더를 못 찾던 문제를 고침). 12/17 `stage3_viewer.html` 추가 — 하영님이 후보를 눈으로 보고 묶음 · 양을 정하는 데 쓴다.
   - 고칠 수 있는 행은 케이스 이름(`FIXABLE_CASES` = R3-d · R9-f)으로 찾는다. 다른 확정 치명이 같이 있으면 fix 묶음에서 뺀다.
   - R5-c · R2-b 판정 후보는 결정 대기라 기본으로는 안 뽑는다. `--judge-cases R5-c` 로 켤 수 있다.
-  - 남은 일: GPT-6 판정 스크립트 (후보 → 원본 행 다시 읽기 → 프롬프트 → JSON).
+  - **12/17 `scripts/stage3_judge.py` (step 판정 Q1–Q4) 를 만들었다.** `prepare`(오프라인) → `call`(API 에 닿는 곳) → `report`(오프라인). 가짜 데이터 + 가짜 API 로만 확인했다. 실제 GPT-6 로는 아직 안 돌렸다.
+  - Stage 3 판정 남은 일:
+    - [ ] **하영님 결정: GPT-6 를 어디서 부르나.** 사내 서버는 오프라인. `call` 은 `requests.jsonl` 과 스크립트만 있으면 되고 `--base-url` 로 사내 gateway 도 된다. Batch API 면 `export-batch`.
+    - [ ] **하영님 결정: 모델 이름 · 파라미터** (`--model` 기본 `gpt-6`, `--max-tokens 4000`, temperature 는 안 보냄).
+    - [ ] **하영님 결정: R9-f "깨짐" 기준** (Q3 몇 점 이하). 지금 report 는 분포만 적는다.
+    - [ ] 프롬프트 맞추기 (8절): 시험 20행 → `human_check.csv` 50행 사람 확인 → 일치율.
+    - [ ] 고침 (4절): R9-f 다시 쓰기 · R3-d relabel. 두 번째 호출. review · fix 행의 최종 등급은 이 뒤에 정해진다.
+    - [ ] episode 판정 E1–E3 (3-3절), 두 번 묻기 (8절), 길이 편향 표.
+    - [ ] GUI 데이터셋(agentnet · AndroidControl)은 a11y 파일 · 스크린샷이 레코드 밖에 있어 raw 모드로 잘린 레코드만 보낸다. 판정이 약할 수 있다.
+    - [ ] Stage 3 viewer 에 판정 결과(`judgments.jsonl`) 보이기.
   - **후보 묶음** (`flow-diagram.md` PICK):
     - review 전부
     - B · C 전부 (최대 1,000)
