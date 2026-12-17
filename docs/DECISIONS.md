@@ -148,6 +148,8 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - 펼쳐지는(expand) 데이터셋은 행 하나가 여러 step 이라 마지막 step 을 판정한다.
   - report 의 최종 등급은 7절대로 하되, 행 살리기(review · fix) 행은 고침(4절) 뒤에 정하므로 비워 둔다. R9-f 의 "깨짐" Q3 기준은 하영님 결정 대기라 분포만 적는다. precision 80% · 놓침 10% 는 ⚠ 표시만 하고 규칙은 고치지 않는다.
 
+- **Stage 3 판정 프롬프트 v2 (2026-12-17, 하영님 요청).** v1(3-2절 그대로)은 역할 · 척도만 있어 판정 기준이 모델마다 · 행마다 흔들릴 수 있다. v2 는 정답 기준(과제 기준, 다른 길도 인정) · action 별 확인 · 0–5 전부의 기준 · problem 정의를 system 에 넣고 `why` 를 먼저 쓰게 했다. 하영님이 길이 · 비용을 걱정해 system 을 ≈575 token 으로 줄였고 출력 필드는 늘리지 않았다 (행당 입력 +11%). Azure 의 prompt caching 은 1,024 token 이상 같은 앞부분에만 걸려 이 길이로는 기대하지 않는다. v1 은 `--prompt v1` 로 남겨 같은 행에서 `compare` 로 비교한다. 예시(few-shot)는 8절 사람 확인 뒤에 넣는다.
+
 ## 알려진 한계 · 주의
 
 - Stage 2 의 built-in adapter 9개는 HF datasets-server 앞 300행으로 만들었다. **사내 로컬 파일과 열 이름이 다를 수 있다**
