@@ -7,12 +7,16 @@
     #    → <stage3>/judge/requests.jsonl · prepare.md (행 수 · 입력 글자 · token 어림)
 
     # 2) call: 프롬프트 → GPT-6. 사내 API gateway 로 부른다 (12/17 하영님). 데이터는 필요 없다: 이 파일과 requests.jsonl 만
+    #    사내 Azure gateway: ~/.bashrc 에 API_TYPE=azure 와 AZURE_GPT4o_API_KEY · AZURE_API_MODEL · AZURE_API_VERSION ·
+    #    AZURE_GPT4o_API_BASE 가 있으면 인자 없이 그걸 쓴다 (주소 = <BASE>/openai/deployments/<MODEL>/chat/completions?api-version=…, 헤더 api-key)
+    python scripts/stage3_judge.py ping                     # Azure 설정이면 이것만으로 확인
+    #    아래는 OpenAI 식 gateway 일 때
     export OPENAI_API_KEY=...      # 키는 환경 변수로만. 인자 · 파일에 쓰지 않는다 (read -s OPENAI_API_KEY 로 넣으면 history 에도 안 남는다)
     export OPENAI_BASE_URL=https://<사내 gateway>/v1      # 또는 --url 로 전체 주소
     python scripts/stage3_judge.py ping                     # 짧은 요청 하나: 주소 · 키 · 모델 · JSON 모드 확인
     #    gateway 가 OpenAI 와 다르면: --auth-header api-key --auth-prefix '' · --api-version · --ca-bundle · --no-proxy · --header
-    python scripts/stage3_judge.py call --requests <judge>/requests.jsonl --model gpt-6 --limit 20   # 시험 20행
-    python scripts/stage3_judge.py call --requests <judge>/requests.jsonl --model gpt-6               # 나머지 (이어서)
+    python scripts/stage3_judge.py call --requests <judge>/requests.jsonl --limit 20   # 시험 20행
+    python scripts/stage3_judge.py call --requests <judge>/requests.jsonl               # 나머지 (이어서)
     #    → <judge>/responses.jsonl  (끊겨도 다시 돌리면 받은 uid 는 건너뛴다)
     #    OpenAI 호환 /chat/completions 이면 무엇이든 된다 (--base-url 로 사내 gateway 등)
     #    Batch API 를 쓰려면: export-batch → batch_input.jsonl 을 올리고, 받은 output 파일을 report --responses 로
@@ -288,6 +292,33 @@ def done_uids(p: Path) -> set[str]:
     if not p.exists():
         return set()
     return {r["uid"] for r in read_jsonl(p) if not r.get("error") and parse_answer(r.get("content"))[0]}   # JSON 이 깨진 답도 다시 보낸다
+
+
+AZURE_ENV = dict(key="AZURE_GPT4o_API_KEY", model="AZURE_API_MODEL", version="AZURE_API_VERSION", base="AZURE_GPT4o_API_BASE")
+
+
+def apply_api_env(a):
+    """인자로 안 준 값을 환경 변수로 채운다. azure: 사내 ~/.bashrc 의 AZURE_* (값은 저장소에 쓰지 않는다)."""
+    az = a.api_type == "azure"
+    env = os.environ.get
+    if a.model is None:
+        a.model = env(AZURE_ENV["model"]) if az else "gpt-6"
+        if not a.model:
+            raise SystemExit(f"--model 도 ${AZURE_ENV['model']} 도 없습니다")
+    if not hasattr(a, "key_env"):           # export-batch 는 주소가 필요 없다
+        return
+    a.key_env = a.key_env or (AZURE_ENV["key"] if az else "OPENAI_API_KEY")
+    a.auth_header = a.auth_header or ("api-key" if az else "Authorization")
+    a.auth_prefix = ("" if az else "Bearer") if a.auth_prefix is None else a.auth_prefix
+    if az:
+        a.api_version = a.api_version or env(AZURE_ENV["version"])
+        if not a.url:
+            base = a.base_url or env(AZURE_ENV["base"])
+            if not base:
+                raise SystemExit(f"--base-url 도 ${AZURE_ENV['base']} 도 없습니다")
+            a.url = base.rstrip("/") + f"/openai/deployments/{a.model}/chat/completions"
+    else:
+        a.base_url = a.base_url or env("OPENAI_BASE_URL", "https://api.openai.com/v1")
 
 
 class Gateway:
@@ -613,7 +644,9 @@ def main(argv=None):
     p.add_argument("--nice", type=int, default=10)
 
     def api_args(p):
-        p.add_argument("--model", default="gpt-6", help="API 의 모델 이름 (기본 gpt-6)")
+        p.add_argument("--model", default=None, help="모델 이름. Azure 면 deployment 이름 (기본: Azure 는 $AZURE_API_MODEL, 아니면 gpt-6)")
+        p.add_argument("--api-type", default=os.environ.get("API_TYPE", "openai"), choices=["openai", "azure"],
+                       help="azure 면 ~/.bashrc 의 AZURE_* 환경 변수를 쓴다 (기본: 환경 변수 API_TYPE)")
         p.add_argument("--max-tokens", type=int, default=4000, help="max_completion_tokens (추론 모델은 생각 token 도 여기서 씀)")
         p.add_argument("--temperature", type=float, default=None, help="안 주면 보내지 않음 (모델 기본값)")
         p.add_argument("--reasoning-effort", default=None, help="안 주면 보내지 않음 (low · medium · high)")
@@ -621,13 +654,13 @@ def main(argv=None):
         p.add_argument("--extra-body", default=None, help="요청 body 에 더할 JSON (예: '{\"seed\": 1}')")
 
     def gw_args(p):
-        p.add_argument("--base-url", default=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
-                       help="<base-url>/chat/completions 로 보냄 (환경 변수 OPENAI_BASE_URL 로도)")
+        p.add_argument("--base-url", default=None,
+                       help="openai: <base-url>/chat/completions (기본 $OPENAI_BASE_URL). azure: <base-url>/openai/deployments/<model>/chat/completions (기본 $AZURE_GPT4o_API_BASE)")
         p.add_argument("--url", default=os.environ.get("JUDGE_URL"), help="전체 주소를 그대로 쓸 때 (--base-url 무시). 환경 변수 JUDGE_URL 로도")
-        p.add_argument("--api-version", default=None, help="Azure 식 gateway 면 ?api-version= 값")
-        p.add_argument("--key-env", default="OPENAI_API_KEY", help="API 키가 든 환경 변수 이름")
-        p.add_argument("--auth-header", default="Authorization", help="키를 넣는 헤더 (Azure 식이면 api-key)")
-        p.add_argument("--auth-prefix", default="Bearer", help="키 앞 글자 (api-key 헤더면 '' 로)")
+        p.add_argument("--api-version", default=None, help="?api-version= 값 (azure 기본 $AZURE_API_VERSION)")
+        p.add_argument("--key-env", default=None, help="API 키가 든 환경 변수 이름 (기본: azure 는 AZURE_GPT4o_API_KEY, 아니면 OPENAI_API_KEY)")
+        p.add_argument("--auth-header", default=None, help="키를 넣는 헤더 (기본: azure 는 api-key, 아니면 Authorization)")
+        p.add_argument("--auth-prefix", default=None, help="키 앞 글자 (기본: azure 는 없음, 아니면 Bearer)")
         p.add_argument("--header", action="append", help="더 보낼 헤더 'Name: value' (비밀이 아닌 것만, 여러 번)")
         p.add_argument("--ca-bundle", default=os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("SSL_CERT_FILE"), help="사내 인증서 파일")
         p.add_argument("--no-proxy", action="store_true", help="환경의 http(s)_proxy 를 쓰지 않음 (사내 주소)")
@@ -661,6 +694,8 @@ def main(argv=None):
     p.add_argument("--human-n", type=int, default=50, help="사람 확인용 데이터셋마다 행 수 (8절)")
 
     a = ap.parse_args(argv)
+    if hasattr(a, "api_type"):
+        apply_api_env(a)
     {"prepare": cmd_prepare, "ping": cmd_ping, "call": cmd_call, "export-batch": cmd_export_batch, "report": cmd_report}[a.cmd](a)
 
 

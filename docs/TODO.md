@@ -115,7 +115,8 @@
   - **12/17 `scripts/stage3_judge.py` (step 판정 Q1–Q4) 를 만들었다.** `prepare`(오프라인) → `call`(API 에 닿는 곳) → `report`(오프라인). 가짜 데이터 + 가짜 API 로만 확인했다. 실제 GPT-6 로는 아직 안 돌렸다.
   - Stage 3 판정 남은 일:
     - [x] ~~GPT-6 를 어디서 부르나~~ → **사내 API gateway (12/17 하영님)**. `ping` 으로 먼저 확인.
-    - [ ] 사내 gateway 값 확인 (하영님, 사내에서): 주소(`OPENAI_BASE_URL` 또는 `--url`), 키 헤더(Bearer / `api-key`), `api-version` 필요 여부, 인증서 · proxy, 모델 이름, 분당 요청 한도(`--rpm`). 비밀번호 · 키 값은 저장소에 쓰지 않는다.
+    - [x] ~~사내 gateway 값 확인~~ → **Azure OpenAI (12/17).** 사내 `~/.bashrc` 의 `API_TYPE=azure` · `AZURE_GPT4o_API_KEY` · `AZURE_API_MODEL`(deployment, 지금 `gpt-6.1-sol`) · `AZURE_API_VERSION`(`2025-03-01-preview`) · `AZURE_GPT4o_API_BASE` 를 그대로 읽는다. 주소 · 키 값은 저장소에 쓰지 않는다.
+    - [ ] 사내에서 `ping` → 20행 시험. 남은 확인: 인증서 · proxy 가 필요한지 (`--ca-bundle` · `--no-proxy`), 분당 요청 한도(`--rpm`).
     - [ ] **하영님 결정: 모델 이름 · 파라미터** (`--model` 기본 `gpt-6`, `--max-tokens 4000`, temperature 는 안 보냄).
     - [ ] **하영님 결정: R9-f "깨짐" 기준** (Q3 몇 점 이하). 지금 report 는 분포만 적는다.
     - [ ] 프롬프트 맞추기 (8절): 시험 20행 → `human_check.csv` 50행 사람 확인 → 일치율.
