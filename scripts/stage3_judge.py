@@ -47,6 +47,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -343,6 +344,8 @@ class Gateway:
         elif a.ca_bundle:                                  # 사내 인증서
             import ssl
             ctx = ssl.create_default_context(cafile=a.ca_bundle)
+            if hasattr(ssl, "VERIFY_X509_STRICT"):
+                ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT   # Python 3.13+ 기본값. 사내 proxy CA 는 이 엄격 검사에 걸리는 일이 많다 (확인은 그대로 함)
         handlers = [urllib.request.HTTPSHandler(context=ctx)] if ctx else []
         if a.no_proxy:                                     # 사내 주소인데 환경의 proxy 를 타면 막힌다
             handlers.append(urllib.request.ProxyHandler({}))
@@ -445,6 +448,21 @@ def cmd_ping(a):
     gw = Gateway(a, key)
     req = dict(messages=[dict(role="system", content=SYSTEM),
                          dict(role="user", content='Reply in JSON only: {"q1_action_correct": 5, "q2_reasoning_matches_page": null, "q3_task_clear": 5, "q4_learning_value": 0, "problem": "none", "why": "ping"}')])
+    import ssl
+    from urllib.request import getproxies, proxy_bypass
+    host = urllib.parse.urlparse(gw.url).hostname or ""
+    px = {} if a.no_proxy else getproxies()
+    mask = lambda u: re.sub(r"//[^/@]*@", "//***@", u)
+    print(f"Python {sys.version.split()[0]} · {ssl.OPENSSL_VERSION}")
+    print("proxy:", "안 씀 (--no-proxy)" if a.no_proxy else ("우회 (no_proxy 에 걸림)" if proxy_bypass(host) else mask(px.get("https", "없음"))))
+    if a.insecure:
+        print("CA: 확인 안 함 (--insecure)")
+    elif a.ca_bundle:
+        ok = os.path.isfile(a.ca_bundle) and os.access(a.ca_bundle, os.R_OK)
+        n = open(a.ca_bundle, encoding="utf-8", errors="replace").read().count("BEGIN CERTIFICATE") if ok else 0
+        print(f"CA: {a.ca_bundle} ({'인증서 ' + str(n) + '개' if ok else '없거나 읽을 수 없음'})")
+    else:
+        print("CA: Python 기본 (", ssl.get_default_verify_paths().cafile, ")")
     print("보냄:", gw.shown(), "model", a.model)
     t0 = time.time()
     try:
