@@ -128,7 +128,13 @@ AGENT OUTPUT (reasoning if any, then the action):
 {output}"""
 RAW_TMPL_V2 = """RECORD in the dataset's own format ({note}). Find the task, the current page or screen, the earlier actions and the agent's action yourself. If there is no page or screen text (only screenshot names or coordinates), judge what you can.
 {record}"""
-PROMPTS = {"v1": ("p1-2026-12-17", SYSTEM, STEP_TMPL, RAW_TMPL), "v2": ("p2-2026-12-17", SYSTEM_V2, STEP_TMPL_V2, RAW_TMPL_V2)}
+# ---- 프롬프트 v3 (12/18 하영님 요청): v2 + v1 의 장점 두 가지.
+#      go-browse 00062983 비교에서 v2 는 틀린 fill 에 q4=5 (단계 종류만 봄), why 는 "의도는 맞음" 을 빠뜨림.
+#      q4 를 "맞는 예시로서의 가치" 로 (q1 0–1 이면 1), why 를 "맞은 것 · 틀린 것 + 근거" 로. 나머지는 v2 그대로.
+SYSTEM_V3 = SYSTEM_V2.replace('- q4_learning_value: 5 key decision (search, form input, reading or answering) | 3 routine navigation | 1 trivial | 0 nothing (blind repeat)', '- q4_learning_value: value as a CORRECT example to learn from. 5 key decision done right (search, form input, reading or answering) | 3 routine navigation done right | 1 trivial, or the action is wrong (q1 0-1) | 0 nothing (blind repeat)').replace('{"why": "at most 25 words, citing the element, value or page text you used"', '{"why": "at most 25 words: what is right and what is wrong, citing the element id, value or page text"')
+assert SYSTEM_V3 != SYSTEM_V2
+PROMPTS = {"v1": ("p1-2026-12-17", SYSTEM, STEP_TMPL, RAW_TMPL), "v2": ("p2-2026-12-17", SYSTEM_V2, STEP_TMPL_V2, RAW_TMPL_V2),
+           "v3": ("p3-2026-12-18", SYSTEM_V3, STEP_TMPL_V2, RAW_TMPL_V2)}
 
 
 # --------------------------------------------------------------------------- 공통
@@ -230,7 +236,7 @@ def strip_labels(v, depth=0):
     return v
 
 
-def build_request(rr, c: dict, row, prompt: str = "v2") -> dict:
+def build_request(rr, c: dict, row, prompt: str = "v3") -> dict:
     version, system, step_t, raw_t = PROMPTS[prompt]
     steps, err = [], None
     try:
@@ -765,7 +771,7 @@ def main(argv=None):
     p.add_argument("--stage3", default="latest", help="stage3_candidates.jsonl 이 있는 폴더 (latest 면 가장 최근 runs/*/stage3)")
     p.add_argument("--runs-dir", type=Path, default=Path("runs"), help="기본 ./runs (다른 스크립트와 같음)")
     p.add_argument("--out", type=Path, help="기본: <stage3>/judge, 이미 있으면 <stage3>/judge-<프롬프트>-MMDD-HHMMSS")
-    p.add_argument("--prompt", default="v2", choices=sorted(PROMPTS), help="v2 (기본, 채점 기준을 system 에) · v1 (stage3-llm-judge.md 3-2절 그대로). 비교하려면 --out 을 달리")
+    p.add_argument("--prompt", default="v3", choices=sorted(PROMPTS), help="v3 (기본, v2 + q4 는 맞는 예시 기준 · why 는 맞은 것/틀린 것) · v2 (채점 기준을 system 에) · v1 (stage3-llm-judge.md 3-2절 그대로). 비교하려면 --out 을 달리")
     p.add_argument("--only", default="", help="이 데이터셋만 (쉼표)")
     p.add_argument("--limit", type=int, default=0, help="시험용: 데이터셋마다 앞 N개 후보만")
     p.add_argument("--nice", type=int, default=10)
