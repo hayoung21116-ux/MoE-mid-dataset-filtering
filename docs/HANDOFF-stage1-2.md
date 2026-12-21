@@ -47,7 +47,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `make_test_root.py` | ~110 | 이 세션에서 시험할 가짜 사내 폴더를 만든다 (네트워크 필요) |
 | `stage3_pick.py` | ~240 | Stage 3 후보 고르기 (12/16). `stage2_rows.jsonl` → `stage3/stage3_candidates.jsonl`. LLM 은 안 부른다 |
 | `stage3_judge.py` | ~560 | Stage 3 GPT-6 판정 (12/17). `prepare`(후보 + 원본 → `judge/requests.jsonl`) · `call`(API, 이어서 보냄) · `export-batch` · `report`(`judgments.jsonl` · `stage3_judge.md` · `human_check.csv`) |
-| `stage3_traj.py` | ~640 | Stage 3 trajectory 판정, 프롬프트 v4 (12/21). `pick`(데이터셋마다 trajectory 5%, 30–2,000) · `prepare`(요청 · label_scan) · `report`(규칙 × LLM 표 · 라벨 비교 · human_check_traj.csv). call 은 `stage3_judge.py` 것을 씀 |
+| `stage3_traj.py` | ~740 | Stage 3 trajectory 판정, 프롬프트 v4 (12/21). `pick`(데이터셋마다 trajectory 5%, 30–2,000) · `prepare`(요청 · label_scan) · `report`(규칙 × LLM 표 · 라벨 비교 · human_check_traj.csv). call 은 `stage3_judge.py` 것을 씀 |
 | `stage3_viewer.html` | ~280 | Stage 3 후보 보기 (12/17). 데이터셋 × 묶음 표, 묶음 · branch · 데이터셋 · 등급 · 케이스로 거르기, 행마다 "왜 뽑혔고 판정 뒤 어떻게 되나", 원본 행 불러오기 (`viewer_server.py` 의 `/row`) |
 
 ### 2.1 `data_loader.py`
