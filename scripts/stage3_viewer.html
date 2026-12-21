@@ -78,7 +78,7 @@ const F = { bucket: null, branch: null, dataset: "", grade: "", q: "" };
 // ---------- 설명 (stage3_pick.py · docs/stage3-llm-judge.md 와 맞춘다. 고르는 방법을 바꾸면 같이 고친다)
 const BUCKET = {
   review:   ["save",   "Stage 2 등급이 review (의심 케이스, 예: R9-f) 인 행. 판정 전까지 가중치 0", "판정해서 살릴지 정한다 (4절)"],
-  fix:      ["save",   "LLM 으로 고칠 수 있는 케이스(R3-d · R9-f)가 있고, 다른 확정 치명은 없는 행", "고치면 −10 으로 살리고, 못 고치면 drop (4절)"],
+  fix:      ["save",   "LLM 으로 고칠 수 있는 케이스(R3-d · R9-f)가 있고, 다른 확정 치명은 없는 행", "고치면 −10 으로 살리고, 못 고치면 drop (R9-f) · −20 그대로 (R3-d) (4절)"],
   bc:       ["grade",  "Stage 2 등급 B · C 행 (데이터셋마다 최대 --bc-max)", "판정 점수(Q1)로 등급을 다시 매긴다 (7절)"],
   a_sample: ["verify", "Stage 2 등급 A 표본 (episode 를 고루 섞어 데이터셋마다 --a-n)", "규칙이 놓친 나쁜 행이 있는지 본다 → 규칙 recall (5절)"],
   drop:     ["verify", "확정 치명으로 drop 된 행, 케이스마다 --drop-n 개", "정말 나쁜 행인지 본다 → 규칙 precision (5절)"],
@@ -260,7 +260,7 @@ function judgeNotes(r) {
       if ((r.fixable || []).includes("R9-f") || (r.cases || []).some(x => x.case === "R9-f"))
         what = "R9-f: 먼저 instruction 이 정말 깨졌는지 판정(Q3). 안 깨졌음 → R9-f 를 0 으로 보고 Stage 2 점수로 등급. 깨졌으면 action 들과 마지막 페이지로 실제 과제를 한 문장으로 다시 씀 → −10. 못 고침 → drop";
       if ((r.fixable || []).includes("R3-d"))
-        what = (what === b[2] ? "" : what + " / ") + "R3-d: 실패 trajectory 를 hindsight relabel(실제로 한 일로 과제를 바꿈) → −10. 못 하면 drop";
+        what = (what === b[2] ? "" : what + " / ") + "R3-d: 실패 trajectory 를 hindsight relabel(실제로 한 일로 과제를 바꿈) → −10. 못 하면 −20 그대로";
     }
     out.push(`<div class="box ${b[0]}"><b>${esc(w)}</b> <span class="tag ${b[0]}">${b[0]}</span> — ${esc(b[1])}${c ? ` <span class="muted">(케이스 ${esc(c)})</span>` : ""}<br>→ ${esc(what)}</div>`);
   }

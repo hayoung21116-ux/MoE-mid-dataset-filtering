@@ -47,6 +47,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `make_test_root.py` | ~110 | 이 세션에서 시험할 가짜 사내 폴더를 만든다 (네트워크 필요) |
 | `stage3_pick.py` | ~240 | Stage 3 후보 고르기 (12/16). `stage2_rows.jsonl` → `stage3/stage3_candidates.jsonl`. LLM 은 안 부른다 |
 | `stage3_judge.py` | ~560 | Stage 3 GPT-6 판정 (12/17). `prepare`(후보 + 원본 → `judge/requests.jsonl`) · `call`(API, 이어서 보냄) · `export-batch` · `report`(`judgments.jsonl` · `stage3_judge.md` · `human_check.csv`) |
+| `stage3_traj.py` | ~640 | Stage 3 trajectory 판정, 프롬프트 v4 (12/21). `pick`(데이터셋마다 trajectory 5%, 30–2,000) · `prepare`(요청 · label_scan) · `report`(규칙 × LLM 표 · 라벨 비교 · human_check_traj.csv). call 은 `stage3_judge.py` 것을 씀 |
 | `stage3_viewer.html` | ~280 | Stage 3 후보 보기 (12/17). 데이터셋 × 묶음 표, 묶음 · branch · 데이터셋 · 등급 · 케이스로 거르기, 행마다 "왜 뽑혔고 판정 뒤 어떻게 되나", 원본 행 불러오기 (`viewer_server.py` 의 `/row`) |
 
 ### 2.1 `data_loader.py`
@@ -92,7 +93,10 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ---
 
-## 3. 지금 상태 (2026-12-17)
+## 3. 지금 상태 (2026-12-21)
+
+- **Stage 3 trajectory 판정 v4 (12/21).** 파트장 피드백으로 모든 등급을 trajectory 단위 5% 표본으로 판정한다 (`stage3_traj.py`, `stage3-llm-judge.md` 11절). 가짜 데이터 + 가짜 API 로만 확인, 사내 실행 전. 12/18 사내에서 v3 step 판정을 후보 171,743행에 돌렸다 (약 17시간 예상, `--workers 16`).
+- **R3-d 치명 → −20 (12/21).** go-browse 실패 run 이 drop 대신 B. 사내에서 Stage 2 를 다시 돌려야 반영된다.
 
 - **Stage 2 viewer 규칙별 표 (12/17).** 상세 페이지가 데이터셋마다 모든 규칙(R1–R13, GUI 면 G1–G4, generic 이면 N1–N5)을 통과 · 걸림 · 0건 케이스 · 판단 안 한 행 · 안 돈 이유와 함께 보인다. 이유는 `stage2_summary.jsonl` 의 `rules_not_run` (이제 모든 데이터셋에 채워짐). 예전 결과는 "이유 기록 없음" 으로 보인다.
 

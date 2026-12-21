@@ -110,7 +110,7 @@
 | R3-a | 성공 라벨 | go-browse `traj_reward = 1` | 0 |
 | R3-b | 라벨은 없지만 만든 방식상 전부 성공 | nnetnav (행동 뒤에 instruction 을 붙임) | 0 |
 | R3-c | 라벨 없음, 성공 · 실패가 섞였을 수 있음 | reward 없는 raw rollout | −20 |
-| R3-d | 실패인데 왜 틀렸는지 이유가 없음 | go-browse `traj_reward = 0`, 이유 열 없음 | **치명** (Stage 3 에서 LLM 으로 relabel 하면 −10) |
+| R3-d | 실패인데 왜 틀렸는지 이유가 없음 | go-browse `traj_reward = 0`, 이유 열 없음 | **−20** (12/21 치명에서 바꿈: 실패 run 도 낮은 점수로 남긴다. Stage 3 에서 LLM 으로 relabel 하면 −10) |
 | R3-g | 무작위로 고른 행동이 정답으로 들어감 | agentnet `judged_behaviour = uniform-element` (무작위 클릭) | **치명** **(보류)** |
 
 ---

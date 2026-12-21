@@ -346,7 +346,17 @@ def cmd_prepare(a):
 def done_uids(p: Path) -> set[str]:
     if not p.exists():
         return set()
-    return {r["uid"] for r in read_jsonl(p) if not r.get("error") and parse_answer(r.get("content"))[0]}   # JSON 이 깨진 답도 다시 보낸다
+    return {r["uid"] for r in read_jsonl(p) if not r.get("error") and any_answer_ok(r.get("content"))}   # JSON 이 깨진 답도 다시 보낸다
+
+
+def any_answer_ok(text) -> bool:
+    """step 판정(v1–v3) 답이든 trajectory 판정(v4, stage3_traj.py) 답이든 읽히면 True."""
+    if parse_answer(text)[0]:
+        return True
+    if text and '"steps"' in text:
+        import stage3_traj
+        return stage3_traj.parse_traj_answer(text)[0] is not None
+    return False
 
 
 AZURE_ENV = dict(key="AZURE_GPT4o_API_KEY", model="AZURE_API_MODEL", version="AZURE_API_VERSION", base="AZURE_GPT4o_API_BASE")
@@ -415,7 +425,8 @@ class Gateway:
 
 
 def body_of(req: dict, a) -> dict:
-    b = dict(model=a.model, messages=req["messages"], max_completion_tokens=a.max_tokens)
+    # trajectory 판정(v4) 요청은 step 수에 맞춘 max_tokens 를 들고 온다. --max-tokens 가 더 크면 그것
+    b = dict(model=a.model, messages=req["messages"], max_completion_tokens=max(a.max_tokens, req.get("max_tokens") or 0))
     if a.json_mode:
         b["response_format"] = {"type": "json_object"}
     if a.temperature is not None:

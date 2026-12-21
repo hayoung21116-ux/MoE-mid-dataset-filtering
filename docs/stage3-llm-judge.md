@@ -212,3 +212,36 @@ Q2 가 0 (추론이 페이지와 무관)이면 Q1 과 상관없이 C. 추론을 
 5. 고침(4절).
 6. (보류) classifier 학습 · 검증 · 전체 적용(6절).
 7. 최종 등급(7절)으로 섞는 가중치를 정한다.
+
+## 11. trajectory 판정 (프롬프트 v4, 12/21) — `scripts/stage3_traj.py`
+
+**왜.** 12/21 하영님이 파트장과 논의한 피드백 다섯 가지. step 판정(`stage3_judge.py`, v1–v3)은 그대로 두고 별도 흐름으로 만든다.
+
+| # | 피드백 | 반영 |
+|---|---|---|
+| 1 | review 만이 아니라 모든 표본을 판정 → 규칙 점수 × LLM 점수 표. 규칙 A 인데 LLM 이 나쁘다고 보면 사람이 본다. 전체는 너무 오래 걸리니 고르게 5–6% | `pick`: 데이터셋마다 trajectory **5%, 최소 30 · 최대 2,000** (12/21 하영님 결정). trajectory 의 가장 나쁜 Stage 2 등급별로 비율대로, 있는 등급은 5개까지 보장. `report` 1–2절이 규칙 × LLM 표, `human_check_traj.csv` 는 어긋난 step 먼저 |
+| 1 | 이 표본으로 프롬프트 신뢰도를 재고 버전을 올린다 | `human_check_traj.csv` 의 check 칸 → q 마다 맞는 비율 → v5 |
+| 2 | 추론의 질 (페이지와 맞는지만이 아니라 이유를 분명히 설명하는 CoT 인지) | **q5_reasoning_quality** (0–5, 추론 없으면 null) |
+| 3 | step 을 trajectory 안에서 순서대로 (예: go-browse 00062983 의 틀린 `fill('ue60c')` 를 다음 step 이 `fill('840')` 로 고침) | 요청 하나 = trajectory 하나. step 마다 **recovered_at** (뒤 step 이 고쳤으면 그 번호), trajectory 의 **first_wrong_step** |
+| 4 | 성공 라벨 (trajectory 단위 · step 단위). 성공 run 선호, 실패 run 도 버리지 않고 낮은 점수. 성공 run 의 비효율 step 은 감점. 라벨이 없으면 흐름을 보고 만든다 | **e1_outcome** success / partial / fail. 데이터셋 라벨은 판정에 **숨기고** report 3절에서 맞춰 본다 (12/21 하영님 결정: 맞는 비율 = 신뢰도 지표). 라벨 없는 데이터셋은 e1 이 라벨 후보. problem 에 **wasted** 추가. R3-d 치명 → **−20** (12/21 하영님 결정). `label_scan.md` 가 라벨 열이 trajectory 단위인지 step 단위인지 적는다 |
+| 5 | q 점수마다 이유 | `q1_why` · `q2_why` · `q5_why` · `q4_why` · `e1_why` · `q3_why` (15단어 이내, 맞은 것 · 틀린 것 + 근거) |
+
+**페이지 (12/21 하영님 결정: 짧게, 요소는 빠뜨리지 않게).** 마지막 step 은 전체 페이지 (24,000자 상한). 나머지 step 은
+1순위 = 앞 3줄 · action 요소 주변 ±30줄 · 추론이 말한 id · 따옴표 글 줄 (항상), 2순위 = 누를 수 있는 · 입력할 수 있는 요소 줄 (action 에 가까운 것부터 step 상한 6,000자까지), url 의 host 는 뺀다.
+`prepare.md` 가 "action · 추론이 쓴 요소가 짧은 페이지에서 빠진 step" 비율과 "요소를 다 못 넣은 step" 수를 적는다. 가짜 데이터: 빠진 step 1/958 (0.1%), 요소를 다 못 넣은 step 168 (nnetnav-live 처럼 페이지가 큰 데이터셋).
+
+**trajectory 묶기.** `episode_id` 가 있으면 그것. 없고 step 번호만 있으면 step 이 0 이 되거나 줄어들 때 새 trajectory (go-browse). 둘 다 없으면 행 하나 = trajectory 하나 (행 안에 history 가 있는 데이터셋). 같은 step 이 여러 행이면 (nnetnav-exploration prefix 변형) 마지막 것만. step 번호가 비면 "빈 step 있음" 으로 표시하고 프롬프트에 적는다.
+go-browse 는 Stage 2 adapter 가 페이지를 안 읽어서 판정 쪽에서만 읽는다 (`JUDGE_READERS`: Goal · AX tree · history · completion, 긴 Action Space 설명은 뺌). Stage 2 점수에는 영향 없음.
+
+**등급 · 점수.** step 의 LLM 등급은 step 판정과 같다 (Q1 4–5 A · 2–3 B · 0–1 C, Q2 = 0 이면 C). trajectory 의 LLM 등급 = 고쳐지지 않은 step 중 가장 나쁜 등급 (잠정). **q5 · e1 · wasted 를 점수에 어떻게 넣을지는 하영님 결정 대기** — 지금은 표로만 보인다.
+
+**비용 (가짜 데이터, 데이터셋마다 300행).** trajectory 266개 · step 958개 → 입력 ≈1.38M token (trajectory 당 ≈5.2K), 출력 ≈146K token (step 당 ≈130). 실제 양은 사내 `prepare.md` 로 본다. 요청마다 step 수에 맞춘 `max_tokens` (1,500 + 250 × step, 최대 16,000) 를 실어 보낸다.
+
+**순서.**
+```bash
+python scripts/stage3_traj.py pick --stage2 latest
+python scripts/stage3_traj.py prepare --traj runs/<실행>/stage3/traj
+python scripts/stage3_judge.py call --requests runs/<실행>/stage3/traj/requests.jsonl --limit 20 --shuffle   # proxy · Azure 는 step 판정과 같음
+python scripts/stage3_traj.py report --traj runs/<실행>/stage3/traj
+```
+출력: `traj_sample.jsonl` · `traj_pick.md` · `requests.jsonl` · `labels.jsonl` · `prepare.md` · `label_scan.md` · `responses.jsonl` · `judgments_traj.jsonl` · `judgments_steps.jsonl` · `stage3_traj.md` · `human_check_traj.csv`.

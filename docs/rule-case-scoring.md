@@ -39,7 +39,7 @@ G1~G4 는 GUI agent 에만 쓴다. R10 · R11 · R12 는 보류(표 아래 주�
 | R3 결과 라벨 | R3-a | 성공 라벨 | `judge_success: true` | 0 |
 | | R3-b | 라벨 없음, 전부 성공인 데이터셋 | nnetnav (행동 뒤에 instruction 을 붙임) | 0 |
 | | R3-c | 라벨 없음, 섞인 데이터셋, 실패 단서 없음 | reward 없는 raw rollout (가상) | −20 |
-| | R3-d | 실패, 이유 텍스트 없음 | go-browse `traj_reward: 0` 만 있고, 어느 step 이 왜 틀렸는지는 없음 | **치명** (LLM 으로 relabel 하면 −10) |
+| | R3-d | 실패, 이유 텍스트 없음 | go-browse `traj_reward: 0` 만 있고, 어느 step 이 왜 틀렸는지는 없음 | **−20** (12/21 치명에서 바꿈 · LLM 으로 relabel 하면 −10) |
 | | R3-e | 실패, critic 형식으로 바꿈 (과제는 두고 "틀림 + 이유" 를 붙임) | 과제 "빨간 티셔츠 담기" / action: 파란 티셔츠 클릭 / **❌ 틀림: 빨강이 아니라 파랑** (가상) | −20 |
 | | R3-f | 실패, hindsight relabel (과제를 실제로 한 일에 맞게 바꿈) | 과제 "빨간 티셔츠 담기" → "**파란** 티셔츠 담기" 로 바꾸면 같은 step 이 정답 (가상) | −10 |
 | | R3-g | 무작위 · 비합리 행동을 action 정답으로 | `element drawn uniformly at random` 으로 고른 클릭을 "정답" 으로 넣음 | **치명** |
@@ -151,7 +151,7 @@ G1~G4 는 GUI agent 에만 쓴다. R10 · R11 · R12 는 보류(표 아래 주�
 | R3-a | 성공 라벨 (`verdict: success`, `judge_success: true`, `traj_reward == 1`) | 0 | |
 | R3-b | 라벨 없음 + 전부 성공인 데이터셋 (사람 시연 · 성공만 남김 · 사후 라벨링) | 0 | 데이터셋 카드로 한 번 확인 |
 | R3-c | 라벨 없음 + 섞인 데이터셋 + 실패 단서 없음 | −20 | 성공인지 모름 |
-| R3-d | 실패 라벨 또는 실패 단서 + 이유 텍스트 없음 (`traj_reward == 0`) | 치명 (LLM 으로 relabel 하면 −10) | 그대로는 실패한 run 의 step 을 정답으로 배우고, 이유가 없어 critic 형식도 안 됨. 하지만 실패한 run 도 앞쪽 step 은 맞는 경우가 많다 (go-browse-wa 28번 step 0 "Find directions between two points" 로 가는 첫 action 은 맞음). LLM 이 run 을 읽고 "실제로 해낸 과제" 를 새로 쓰면 R3-f 처럼 성공 시연이 된다 |
+| R3-d | 실패 라벨 또는 실패 단서 + 이유 텍스트 없음 (`traj_reward == 0`) | −20 (12/21 치명에서 바꿈 · LLM 으로 relabel 하면 −10) | 그대로는 실패한 run 의 step 을 정답으로 배우고, 이유가 없어 critic 형식도 안 됨. 하지만 실패한 run 도 앞쪽 step 은 맞는 경우가 많다 (go-browse-wa 28번 step 0 "Find directions between two points" 로 가는 첫 action 은 맞음). LLM 이 run 을 읽고 "실제로 해낸 과제" 를 새로 쓰면 R3-f 처럼 성공 시연이 된다 |
 | R3-e | 실패 + 이유 있음 → critic 형식 (`action → ❌ 결과 / 이유`) 으로 바꿈 | −20 | 바꾸면 쓸 수 있지만 action 데이터보다 가치가 낮음 |
 | R3-f | 실패 + `human_actual_task` 있음 + 행동이 합리적 → hindsight relabel | −10 | 바뀐 목표의 성공 시연이 됨 |
 | R3-g | `uniform-element` (무작위 클릭) 또는 `unreasonable` 를 action 정답으로 | 치명 | critic 형식으로 바꿀 때만 R3-e 로 남김 |

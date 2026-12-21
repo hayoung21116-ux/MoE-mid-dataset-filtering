@@ -108,6 +108,8 @@
   - N 케이스 줄이 해당 dataset 줄보다 먼저 출력된다.
 
 ## 코드 일 (그 밖)
+- [ ] **사내에서 trajectory 판정 시험 (12/21).** `stage3_traj.py pick` → `prepare` (prepare.md 의 token · 빠진 요소 % 확인) → `stage3_judge.py call --limit 20 --shuffle` → `report`. Stage 2 를 R3-d −20 으로 다시 돌린 뒤에 pick.
+- [ ] stage3_viewer 에 trajectory 판정 결과 (step 마다 q · why) 보이기.
 - [x] **끝남 (12/17).** 모든 데이터셋(내장 · adapter · generic)에 `rules_not_run` 이유. Stage 2 viewer 상세가 모든 규칙을 통과 · 걸림 · 안 돎 이유와 함께 보임. 사내에서 Stage 2 를 다시 돌려야 이유가 채워진다.
 - [ ] **Stage 3 후보 고르기** → `stage3_candidates.jsonl`. 단위는 episode. 그다음 LLM judge 를 만들고 review 행의 최종 판정을 반영한다.
   - **12/16 `scripts/stage3_pick.py` 를 만들었다** (LLM 없이 후보만 고름). 가짜 데이터에서 2,613행 중 2,045행이 후보가 됐다. 사내 실행 결과는 아직 없다. 12/17 사내에서 처음 돌림 (`--stage2 latest` 가 `stage2-1216-173127` 폴더를 못 찾던 문제를 고침). 12/17 `stage3_viewer.html` 추가 — 하영님이 후보를 눈으로 보고 묶음 · 양을 정하는 데 쓴다.
@@ -155,6 +157,8 @@
 - [ ] 큰 다운로드(gui-wm 계열 `--max-gb 120` 등)는 하영님이 진행한다.
 
 ## 하영님 결정을 기다리는 것 (그 밖)
+- [ ] **trajectory 판정(v4) 점수 넣는 법 (12/21).** q5 추론 질 · e1 실패 · 성공 run 의 wasted step 을 등급에 어떻게 넣을지 (몇 점 감점, 어느 기준에서). 지금은 `stage3_traj.md` 표로만 보인다. trajectory 의 LLM 등급 = 고쳐지지 않은 step 중 가장 나쁜 등급 (잠정).
+- [ ] 뒤 step 이 고친 틀린 step (recovered_at) 을 학습에 어떻게 쓸지: history 에는 두고 그 action 은 학습하지 않을지 (loss mask).
 - [ ] **AndroidControlParsed 의 R9-d 오탐 (12/17).** "Solve the Linear equation 5x+8 in calculator app", "Repeat Yoga reminder for every year" 가 "과제가 아닌 검색어" 로 걸린다. R9-d 동사 목록에 Solve · Repeat 같은 앱 과제 동사가 없어서다. 휴리스틱 케이스라 Stage 3 에서 재고, 동사 목록을 늘릴지는 하영님이 정한다.
 - [ ] **AndroidControlParsed 의 R8-c 와 G4-b 이중 감점 (12/17).** 이름 있는 노드가 없는 화면은 G4-b(−20)와 R8-c(−10, 50 token 미만)가 같이 걸린다 (가짜 데이터 1행). 위 "R8 길이 기준 다시 정하기" 와 같이 정한다.
 - [ ] AndroidControlParsed 에 R7 · R3(전부 사람 시연 = 성공) 을 걸지.

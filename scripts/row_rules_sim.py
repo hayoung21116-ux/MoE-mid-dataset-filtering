@@ -461,7 +461,7 @@ def r3_rows(ds, rows):
             if float(r["traj_reward"]) == 1.0:  # HF 로더에 따라 문자열 "1.0" 로 올 수 있다
                 res.append((i, "R3-a", 0, "traj_reward 1"))
             else:
-                res.append((i, "R3-d", CRIT, "traj_reward 0, 실패 이유 없음 (LLM relabel 하면 −10)"))
+                res.append((i, "R3-d", -20, "traj_reward 0, 실패 이유 없음 (12/21: 치명 → −20, 실패 run 도 낮은 점수로 남김. LLM relabel 하면 −10)"))
         elif ds == "stanfordnlp/nnetnav-live":
             res.append((i, "R3-b", 0, "사후 라벨링(전부 성공 취급)"))
     return res
