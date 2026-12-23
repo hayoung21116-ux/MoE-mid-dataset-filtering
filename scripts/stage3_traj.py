@@ -724,6 +724,8 @@ def cmd_report(a):
                     row = [B[ds][(rg, g)] for g in G4]
                     if ds == "(전체)" or sum(row):
                         w.writerow([ds, rg] + row + [sum(row)])
+                col = [sum(B[ds][(rg, g)] for rg in R) for g in G4]          # 블록 끝 합계 줄 (12/23 하영님 요청)
+                w.writerow([ds, "total"] + col + [sum(col)])
     # 1) 규칙 등급 × LLM 등급 (step)
     L += ["## 1. 규칙 등급 × LLM 등급 (step 단위)", "", "행 하나 = step 하나로 맞춰지는 데이터셋만 (행 하나가 trajectory 전체인 데이터셋은 2절). "
           "**굵은 칸이 사람 확인 대상**: 규칙 A·B 인데 LLM C, 규칙 C·drop 인데 LLM A.", ""]
