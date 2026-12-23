@@ -1,6 +1,6 @@
 # MoE-mid-dataset-filtering
 
-새 세션은 `docs/HANDOFF-stage1-2.md` → `docs/DECISIONS.md` (왜 · 하영님이 정한 것) → `docs/TODO.md` 순으로 읽는다.
+새 세션은 `docs/HANDOFF-stage1-2.md` → `docs/DECISIONS.md` (왜 · 하영님이 정한 것) → `docs/TODO.md` 순으로 읽는다. 점수 규칙의 지금 기준은 `docs/SCORE-RULES.md`.
 
 - 코드는 클라우드 세션에서 쓰고, 실행은 하영님이 사내 서버(CPU · 오프라인 · 공유)에서 한다. 로그가 결과 확인 수단이다.
 - 규칙 · 임계값은 하영님이 정한다. 묻지 않고 바꾸지 않는다 (R10–R12 보류, WebArena 평가 안 함 등).

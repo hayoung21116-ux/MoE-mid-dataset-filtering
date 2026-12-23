@@ -177,6 +177,7 @@ python $REPO/scripts/stage2_row_scores.py score --stage1 latest --limit 300
 
 ## 7. 관련 문서
 
+- **`SCORE-RULES.md` — 지금 코드가 매기는 점수 한곳에 (규칙 점수 · LLM 점수 · 출력, 12/23). 리팩터링 기준**
 - `row-filter-rules.md` — 규칙 정의 (Stage 1 gate, Stage 2 규칙, Stage 3 연결)
 - `rule-case-scoring.md` — 규칙 케이스별 점수와 근거
 - `rules-explained.md` — 발표용 쉬운 설명: 규칙마다 "코드가 어떻게 알아내나" (12/15)
