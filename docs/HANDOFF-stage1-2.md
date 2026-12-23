@@ -96,6 +96,8 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 3. 지금 상태 (2026-12-23)
 
+- **리팩터링 진행 중 (12/23).** 점수 동작은 안 바꾸고 안 쓰는 코드를 정리하며 단계마다 resume 을 갖춘다 (`SCORE-RULES.md` 5절로 전 · 후 비교). 끝남: Stage 2 `score --resume` (데이터셋 단위, `done/` · `parts/` · `run_state.json`). 남음은 `TODO.md` 맨 위.
+
 - **review 등급 없앰, R9-f → −20 (12/23).** Stage 2 등급은 A/B/C/drop. 사내에서 Stage 2 를 다시 돌려야 반영된다. 다시 돌리면 trajectory 표본 (pick) 도 바뀌므로, 이미 받은 v4 답은 예전 Stage 2 기준 규칙 등급과 비교된다.
 
 - **LLM step 점수 (12/23).** `report` 가 step 마다 `llm_score` (0–100) · `llm_score_grade` (A/B/C/drop, drop = q3 = 0 만 (12/23 q1 = 0 뺌)) · `llm_drop_reason` · `train_action` 을 적고, `stage3_traj.md` 0절에 규칙 등급 × LLM 점수 등급 표, `cross_rule_llm_steps.csv · cross_rule_llm_traj.csv` 에 같은 숫자. 사내 v4 실행(trajectory 118,037개, 12/22 응답 93,606개 시점 평균 입력 3,242 · 출력 453 token · 9.2초)이 끝나면 report 만 다시 돌리면 된다. 가짜 데이터로만 확인.

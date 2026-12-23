@@ -37,6 +37,7 @@ import random
 import signal
 import re
 import shutil
+import pickle
 import subprocess
 import sys
 import time
@@ -542,6 +543,60 @@ def _init_worker(args):
             log.warning("메모리 상한(RLIMIT_AS)을 못 걸음: %s", ex)
 
 
+RUN_STATE = "run_state.json"
+DONE_DIR = "done"
+RETRY_DECISIONS = ("오류", "시간 초과", "메모리 부족")   # 이 결정으로 끝난 데이터셋은 --resume 이 다시 돌린다
+
+
+def _check_resume_state(out: Path, args, run_id: str) -> dict:
+    """처음 실행이면 run_state.json 을 쓰고, --resume 이면 읽어서 run_id 를 이어 받는다. 점수에 영향 주는 옵션이 달라졌으면 멈춘다."""
+    cur = dict(run_id=run_id, limit=args.limit, sample_episodes=args.sample_episodes, seed=args.seed, draft=bool(args.draft),
+               only_passed=bool(args.only_passed), no_generic=bool(args.no_generic), no_auto=bool(args.no_auto), verify_k=args.verify_k,
+               stage1=str(args.stage1) if args.stage1 else None)
+    f = out / RUN_STATE
+    if args.resume and f.exists():
+        old = json.loads(f.read_text(encoding="utf-8"))
+        diff = {k: (old.get(k), v) for k, v in cur.items() if k != "run_id" and old.get(k) != v}
+        if diff:
+            raise SystemExit(f"--resume: 처음 실행과 옵션이 다릅니다 {diff}. 같은 옵션으로 다시 하거나 --resume 없이 새 폴더에 돌리세요")
+        log.info("이어 하기: run_id=%s (%s)", old["run_id"], f)
+        return old
+    if args.resume:
+        log.warning("--resume 인데 %s 가 없음 → 처음부터 시작", f)
+    f.write_text(json.dumps(cur, ensure_ascii=False, indent=1), encoding="utf-8")
+    return cur
+
+
+def _save_done(done_dir: Path, t, res: dict):
+    """데이터셋 하나의 결과(요약 · 확인용 표본)를 done/<번호>.pkl 에 적는다. 행 기록은 parts/<번호>.jsonl 에 이미 있다. 임시 파일 → 이름 바꾸기라 반쯤 쓰인 파일이 안 남는다."""
+    f = done_dir / f"{t[0]:05d}.pkl"
+    tmp = f.with_suffix(".tmp")
+    with tmp.open("wb") as fh:
+        pickle.dump(dict(kind=t[1], dataset=t[2]["id"], res=res), fh)
+    tmp.replace(f)
+
+
+def _load_done(done_dir: Path, t) -> dict | None:
+    """끝난 데이터셋의 결과. 없거나, 다른 데이터셋이거나, 실패로 끝났거나, 행 기록이 없으면 None (다시 돌림)."""
+    f = done_dir / f"{t[0]:05d}.pkl"
+    if not f.exists():
+        return None
+    try:
+        d = pickle.loads(f.read_bytes())
+    except Exception:
+        log.warning("[%s] done 파일을 못 읽음 → 다시 돌림", t[2]["id"])
+        return None
+    if d.get("kind") != t[1] or d.get("dataset") != t[2]["id"] or not (_CTX["parts"] / f"{t[0]:05d}.jsonl").exists():
+        return None
+    res = d["res"]
+    first = res["summary"][0] if res["summary"] else None
+    if isinstance(first, str):   # 일반 규칙 실패
+        return None
+    if isinstance(first, dict) and first.get("decision") in RETRY_DECISIONS:
+        return None
+    return res
+
+
 def _task(t) -> dict:
     """데이터셋 하나를 점수 매겨 행 기록을 parts/<번호>.jsonl 에 쓰고 (요약 · 확인용 표본 · 일반 규칙 요약)을 돌려준다.
     t = (번호, "traj" | "gen", entry, skipped 항목 또는 None). 실패 · 시간 초과는 그 데이터셋만 기록하고 넘어간다."""
@@ -610,13 +665,13 @@ def _child(t, conn, args):
         conn.close()
 
 
-def _run_pool(tasks, workers: int, args, run_id: str) -> dict[int, dict]:
+def _run_pool(tasks, workers: int, args, run_id: str, on_done) -> None:
     """데이터셋마다 프로세스를 하나씩 fork 해 최대 workers 개를 동시에 돌린다. 끝나면 프로세스가 사라지므로 큰 데이터셋의 메모리가
     바로 반환되고, 프로세스가 죽어도(OOM kill 등) 그 데이터셋만 '오류' 로 기록하고 계속한다."""
     import multiprocessing as mp
     from multiprocessing.connection import wait
     ctx = mp.get_context("fork")   # vocab · 규칙 사전을 복사 없이 물려받는다
-    queue, running, results = list(tasks), {}, {}
+    queue, running = list(tasks), {}
     last_warn = 0.0
     try:
         while queue or running:
@@ -654,13 +709,12 @@ def _run_pool(tasks, workers: int, args, run_id: str) -> dict[int, dict]:
                                                  hold_reasons=[f"프로세스가 죽음 (exitcode {pr.exitcode})"])], picks=[], gen=None)
                         if t[1] == "gen":
                             res["summary"] = [f"일반 규칙: 프로세스가 죽음 (exitcode {pr.exitcode})"]
-                    results[t[0]] = res
+                    on_done(t, res)
     except KeyboardInterrupt:
         log.error("중단됨 — 도는 프로세스를 끕니다 (끝난 데이터셋의 부분 결과는 parts/ 에 남음)")
         for pr, _, _ in running.values():
             pr.terminate()
         raise
-    return results
 
 
 def cmd_score(args):
@@ -682,6 +736,10 @@ def cmd_score(args):
         if d is None:
             raise SystemExit(f"--stage1 latest: {args.runs_dir}/*/stage1/stage1_gates.json 이 없습니다")
         args.stage1 = d / "stage1_gates.json"
+    if args.resume and args.out is None:   # 이어 하기: 가장 최근에 시작한 Stage 2 폴더 (run_state.json 이 있는 것)
+        args.out = dl.latest_run_dir("stage2", RUN_STATE, args.runs_dir)
+        if args.out is None:
+            raise SystemExit(f"--resume: {args.runs_dir}/*/stage2/{RUN_STATE} 가 없습니다. --out 을 주세요 (--draft 는 항상 --out 이 필요)")
     if args.out is None:  # Stage 1 과 같은 실행 폴더에 둔다. 이미 있으면 stage2-HHMM
         if args.stage1:
             base = args.stage1.parent.parent / ("stage2-draft" if args.draft else "stage2")
@@ -694,6 +752,8 @@ def cmd_score(args):
     log.info("결과 폴더: %s (Stage 1: %s)", out, args.stage1)
     log.info("adapters.json: %d개 등록 %s", n_ad, args.adapters or "")
     run_id = args.run_id or dt.datetime.now().strftime("s2-%Y%m%d-%H%M%S")
+    state = _check_resume_state(out, args, run_id)   # 이어 하기면 이전 run_id 를 이어 쓰고, 옵션이 달라졌으면 멈춘다
+    run_id = state["run_id"]
     entries = []
     if args.stage1:
         g = json.loads(args.stage1.read_text())
@@ -788,17 +848,34 @@ def cmd_score(args):
             tasks.append((len(tasks), "gen", e, x))
     parts = out / "parts"   # 데이터셋마다 행 기록을 따로 쓰고 끝에 순서대로 합친다 (프로세스끼리 같은 파일에 안 쓰도록)
     parts.mkdir(exist_ok=True)
+    done_dir = out / DONE_DIR   # 데이터셋 하나가 끝날 때마다 결과를 따로 적어 둔다 (죽으면 --resume 이 여기 있는 것은 건너뜀)
+    done_dir.mkdir(exist_ok=True)
     _CTX.update(args=args, vocab=vocab, run_id=run_id, parts=parts, total=len(tasks))
     workers = max(1, min(args.workers, MAX_WORKERS, len(tasks) or 1))
     log.info("점수 매기기: 데이터셋 %d개 (trajectory %d + 일반 규칙 %d), 프로세스 %d개 (nice %s, 프로세스당 메모리 상한 %s GB)",
              len(tasks), len(todo), len(tasks) - len(todo), workers, args.nice, args.max_mem_gb or "없음")
     results: dict[int, dict] = {}
+    if args.resume:
+        for t in list(tasks):
+            r = _load_done(done_dir, t)
+            if r is not None:
+                results[t[0]] = r
+                log.info("[%d/%d] [%s] 이미 끝남 → 건너뜀 (--resume)", t[0] + 1, len(tasks), t[2]["id"])
+        tasks_left = [t for t in tasks if t[0] not in results]
+        log.info("이어 하기: 끝난 %d개 건너뜀, 남은 %d개 (실패 · 시간 초과로 끝난 것은 다시 돌림)", len(results), len(tasks_left))
+    else:
+        tasks_left = tasks
+
+    def on_done(t, r):
+        results[t[0]] = r
+        _save_done(done_dir, t, r)
+    workers = max(1, min(workers, len(tasks_left) or 1))
     if workers == 1:
         _init_worker(args)
-        for t in tasks:
-            results[t[0]] = _task(t)
-    else:
-        results.update(_run_pool(tasks, workers, args, run_id))
+        for t in tasks_left:
+            on_done(t, _task(t))
+    elif tasks_left:
+        _run_pool(tasks_left, workers, args, run_id, on_done)
     picks, summary = [], [run_line]
     with (out / "stage2_rows.jsonl").open("w", encoding="utf-8") as fout:
         for t in tasks:
@@ -809,7 +886,6 @@ def cmd_score(args):
             if part.exists():
                 with part.open("r", encoding="utf-8") as fin:
                     shutil.copyfileobj(fin, fout)
-                part.unlink()
             if t[1] == "traj":
                 summary += r["summary"]
             else:
@@ -821,16 +897,14 @@ def cmd_score(args):
                 else:
                     x["hold_reasons"] = list(x.get("hold_reasons", [])) + r["summary"]
             picks += r["picks"]
-    try:
-        parts.rmdir()
-    except OSError:
-        pass
     run_line["finished"] = dt.datetime.now().isoformat(timespec="seconds")
     summary += skipped
     with (out / "stage2_summary.jsonl").open("w", encoding="utf-8") as f:
         for x in summary:
             f.write(json.dumps(x, ensure_ascii=False) + "\n")
     write_verify(out / "verify_samples.csv", picks)
+    shutil.rmtree(parts, ignore_errors=True)   # 합치기까지 끝난 뒤에만 지운다 (합치다 죽어도 --resume 이 다시 합침)
+    shutil.rmtree(done_dir, ignore_errors=True)
     log.info("Stage 2 끝: %s (확인용 표본 %d행)", out, len(picks))
 
 
@@ -900,6 +974,9 @@ def main(argv=None):
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--verify-k", type=int, default=20, help="케이스마다 확인용 표본 수 (A-sample 은 2배)")
     s.add_argument("--run-id")
+    s.add_argument("--resume", action="store_true",
+                   help="죽은 실행을 이어 감: --out 없으면 가장 최근 runs/*/stage2 (run_state.json 이 있는 것). 끝난 데이터셋은 건너뛰고 "
+                        "실패 · 시간 초과 · 메모리 부족이었던 것과 남은 것만 돌림. 옵션(--limit · --seed 등)이 처음과 같아야 함")
     u = sub.add_parser("autoconfig", help="adapter 없는 데이터셋의 항목을 자동 추정해 파일로 저장 (score 가 자동으로도 함)")
     u.add_argument("--stage1", type=Path, default=Path("latest"))
     u.add_argument("--runs-dir", type=Path, default=dl.RUNS_DIR)

@@ -47,6 +47,11 @@ python scripts/stage2_row_scores.py score --stage1 latest
 ```
 
 ```bash
+# 죽었거나 멈췄으면: 같은 명령에 --resume (가장 최근 runs/*/stage2 를 이어 감, 끝난 데이터셋은 건너뜀)
+python scripts/stage2_row_scores.py score --stage1 latest --resume
+```
+
+```bash
 # verify_samples.csv 의 check 열을 o / x 로 채운 뒤
 python scripts/stage2_row_scores.py precision runs/1211-1105/stage2/verify_samples.csv
 ```

@@ -5,6 +5,12 @@
 > **지금은 1차 릴리즈가 먼저다 (12/15 하영님 결정).** 1차 릴리즈는 사내 실행 `s2-20261215-122528` (사내 commit `d505212`) 결과를 그대로 쓴다.
 > 아래 "다음 릴리즈" 항목은 그 실행 로그에서 찾은 문제이며, 1차 릴리즈 뒤에 고친다.
 
+## 리팩터링 (12/23 하영님 요청: 최종본만 남기고 정리, 단계마다 resume)
+- [x] Stage 2 `--resume` (데이터셋 단위). 가짜 데이터로 전 · 후 동일, 중간에 죽였다 이어 해도 동일.
+- [ ] **하영님 결정 대기:** Stage 3 최종본 범위 (step 판정 v1–v3 · `stage3_pick` · `compare` · `stage3_viewer` 를 지울지), Stage 2 에서 지울 것 (HF 300행 시뮬 코드 `load_rows`/`run`/`summarize`/`row_scores`, R10–R12 코드, review 잔재, 내장 adapter 9개 → adapters.json), `count_tokens` · `token_table` 유지 여부. 답이 없어 아무것도 지우지 않았다.
+- [ ] Stage 3 `pick` · `prepare` · `report` 의 resume 점검 (call 은 이미 이어서 보냄).
+- [ ] Stage 2 행 단위 이어 하기는 하지 않음 (DECISIONS 12/23).
+
 ## 먼저 할 일: 사내 코드 받아 오기
 - [x] **사내 코드와 이 저장소 맞추기 — 끝 (12/16).** 하영님이 파일을 한 개씩 붙여 넣어 반영했다.
   - 반영: `count_tokens.py`, `text_fields.py`, `data_loader.py`, `stage2_adapters.py`, `row_rules_sim.py`, `stage2_viewer.html`, `stage2_row_scores.py`, `stage2_generic.py`, `viewer_server.py`, `adapters.json`

@@ -32,6 +32,8 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 
 ## 기술 결정 (왜 이렇게 만들었나)
 
+- **Stage 2 `score --resume` (12/23, 하영님 리팩터링 요청: "각 단계는 데이터셋이 커서 멈춰도 이어 돌릴 수 있어야 함").** Stage 1 · 다운로드 · `count_tokens` · `stage3_judge call` 에는 있었는데 Stage 2 만 없었다 (죽으면 처음부터). 데이터셋 하나가 끝나면 `done/<번호>.pkl` (요약 · 확인용 표본) 을 적고, 행 기록은 `parts/` 에 둔 채 `stage2_rows.jsonl` 로 합친 뒤에야 지운다. `--resume` 은 가장 최근 `runs/*/stage2` (`run_state.json` 이 있는 것) 를 이어 가며 run_id 를 이어 쓴다. 실패 · 시간 초과 · 메모리 부족으로 끝난 데이터셋은 다시 돌린다. 점수에 영향 주는 옵션(`--limit` · `--seed` 등)이 처음과 다르면 멈춘다. 한계: 단위가 데이터셋이라 `go-browse-wa` 같은 큰 데이터셋 하나가 도중에 죽으면 그것은 처음부터 다시 (R3 · R5 · R13 이 행 사이를 보는 규칙이라 행 단위 이어 하기는 안 만듦). R9 사전 · 자동 adapter 추정은 이어 할 때도 다시 돈다 (결정적이라 결과는 같음). 점수 · 출력은 안 바뀐다 (가짜 데이터로 이전 출력과 `stage2_rows.jsonl` 동일, 중간에 죽였다 `--resume` 한 결과도 동일).
+
 - **Stage 1 은 데이터셋마다 앞 50행 + 카드만 본다.** 행 전체를 읽으면 사내 공유 CPU · 메모리가 모자란다. 읽은 행은 바로 버리고
   결과만 `stage1_partial.jsonl` 에 적는다 (죽으면 `--resume`).
 - **parquet 은 이미지 · binary 열을 아예 읽지 않는다** (`<bytes skipped>` 로 채움). 12/11 사내 첫 실행이 스크린샷 1GB parquet
