@@ -503,7 +503,13 @@ def survey_columns(e: dict, timeout: int = DEFAULT_TIMEOUT) -> dict:
     return dict(error=None, columns=cols, guess=guess)
 
 
-def write_adapter_todo(out: Path, rows: list[dict]):
+def write_adapter_todo(out: Path, rows: list[dict], merge: bool = False):
+    """merge=True (--resume): 예전 adapter_todo.jsonl 에서 이번 데이터셋만 바꾸고 나머지는 남긴다."""
+    out.mkdir(parents=True, exist_ok=True)
+    old = out / "adapter_todo.jsonl"
+    if merge and old.exists():
+        redo = {r["dataset"] for r in rows}
+        rows = [json.loads(l) for l in old.read_text(encoding="utf-8").splitlines() if l.strip() and json.loads(l).get("dataset") not in redo] + rows
     with (out / "adapter_todo.jsonl").open("w", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
@@ -774,7 +780,7 @@ def cmd_score(args):
         for x in no_ad:
             e = next(y for y in entries if y["id"] == x["dataset"])
             todo_rows.append(dict(dataset=e["id"], category=e.get("category"), path=e.get("path"), **survey_columns(e, args.dataset_timeout)))
-        write_adapter_todo(out if not args.resume else out / f"resume-{run_id}", todo_rows)
+        write_adapter_todo(out, todo_rows, merge=bool(args.resume))
         log.warning("점수 못 매긴 %d개 = 보류(trajectory 아님 후보 — 관찰 열 없음, 제외 아님) %d + adapter 없음(자동 추정이 못 풂) %d. "
                     "열 이름 · 형식은 %s, 자동 추정 사유는 summary 의 hold_reasons · %s",
                     len(no_ad), n_hold, len(no_ad) - n_hold, out / "adapter_todo.md", out / "adapters.auto.md")
@@ -879,6 +885,9 @@ def update_current(out: Path, args):
     """깨끗이 끝난 전체 실행이면 runs/<실행>/CURRENT 를 이 폴더로. 아니면 이유와 직접 정하는 명령을 남긴다."""
     if args.draft or args.limit or args.sample_episodes or (args.only and not args.resume):
         log.info("CURRENT 는 그대로 (초안 · --limit · --sample-episodes · --only 실행)")
+        return
+    if out.resolve().parent.name != "stage2":
+        log.info("CURRENT 는 그대로 (runs/<실행>/stage2/<폴더> 구조 밖: %s). 필요하면 set-current", out)
         return
     probs = dl.stage2_problems(out)
     if probs:

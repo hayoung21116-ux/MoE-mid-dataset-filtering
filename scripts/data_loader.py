@@ -100,7 +100,7 @@ def stage2_problems(s2: Path) -> list[str]:
             d = _json.loads(line)
         except ValueError:
             continue
-        if d.get("dataset"):
+        if d.get("type") == "dataset" and d.get("dataset"):   # case 줄에도 dataset 이 있으므로 dataset 줄만
             last[d["dataset"]] = d.get("decision")
     return [f"{ds} ({dec})" for ds, dec in sorted(last.items()) if dec in STAGE2_BAD]
 
