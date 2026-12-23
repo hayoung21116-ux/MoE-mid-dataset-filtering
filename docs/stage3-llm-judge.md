@@ -215,7 +215,7 @@ Q2 가 0 (추론이 페이지와 무관)이면 Q1 과 상관없이 C. 추론을 
 
 ## 11. trajectory 판정 (프롬프트 v4, 12/21) — `scripts/stage3_traj.py`
 
-> **12/23 LLM step 점수** (`llm_step_score`, 설정 `scripts/stage3_llm_score.json`): 값이 있는 q1 · q2 · q5 가중 평균 (0.5 · 0.25 · 0.25) × 20 → trajectory 보정 (success 0 · partial 앞 −10 / 뒤 −20 · fail 앞 −10 / 뒤 −20 (12/23 앞 0 → −10), 앞 · 뒤 = first_wrong_step 기준) → 성공 run wasted −20 → 0–100, A ≥ 90 · B ≥ 70 · C. **drop** (12/23 하영님): q3 = 0 이면 그 trajectory 모든 step (12/23 ≤ 1 → = 0), q1 = 0 (뒤에서 안 고쳐짐) 이면 그 step. 예: eto 00001057 step 0 · 1 · 2 = 100 · 90 · 0, eto 00001676 step 1 ($140 오기) = 90. report 0절 = 규칙 등급 × LLM 점수 등급 (step · trajectory).
+> **12/23 LLM step 점수** (`llm_step_score`, 설정 `scripts/stage3_llm_score.json`): 값이 있는 q1 · q2 · q5 가중 평균 (0.5 · 0.25 · 0.25) × 20 → trajectory 보정 (success 0 · partial 앞 −10 / 뒤 −20 · fail 앞 −10 / 뒤 −20 이고 뒤 step 은 최대 60 (C) · 학습 안 함 (12/23), 앞 · 뒤 = first_wrong_step 기준) → 성공 run wasted −20 → 0–100, A ≥ 90 · B ≥ 70 · C. **drop** (12/23 하영님): q3 = 0 이면 그 trajectory 모든 step (12/23 ≤ 1 → = 0), q1 = 0 (뒤에서 안 고쳐짐) 이면 그 step. 예: eto 00001057 step 0 · 1 · 2 = 100 · 90 · 0, eto 00001676 step 1 ($140 오기) = 90. report 0절 = 규칙 등급 × LLM 점수 등급 (step · trajectory).
 
 **왜.** 12/21 하영님이 파트장과 논의한 피드백 다섯 가지. step 판정(`stage3_judge.py`, v1–v3)은 그대로 두고 별도 흐름으로 만든다.
 

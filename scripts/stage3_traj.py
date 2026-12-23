@@ -23,7 +23,7 @@ action 요소 주변 ±30줄과 추론이 말한 줄(id · 따옴표 글)만 글
 prepare.md 에 적는다 (≈0% 가 아니면 창을 넓힌다).
 등급 규칙(Q1 · Q2 → A/B/C)은 step 판정과 같다 (llm_grade).
 LLM 점수 (12/23, llm_step_score · stage3_llm_score.json): 값이 있는 q1 · q2 · q5 가중 평균 ×20 + trajectory 보정
-(e1 · first_wrong_step 앞/뒤) + 성공 run wasted −20 → A ≥ 90 · B ≥ 70 · C, drop = q3 = 0 또는 q1 = 0 (안 고쳐짐). report 의 0절 = 규칙 등급 × LLM 점수 등급.
+(e1 · first_wrong_step 앞/뒤) + 성공 run wasted −20 → 실패 run 의 실수 뒤 step 은 최대 60 (C) → A ≥ 90 · B ≥ 70 · C, drop = q3 = 0 또는 q1 = 0 (안 고쳐짐). report 의 0절 = 규칙 등급 × LLM 점수 등급.
 이미 받은 responses.jsonl 에 report 만 다시 돌리면 된다 (API 안 부름). 숫자는 JSON 만 고치면 된다.
 """
 from __future__ import annotations
@@ -601,7 +601,11 @@ def llm_step_score(s: dict, traj: dict, cfg: dict) -> dict:
     pos = "after" if fw is not None and s["step"] >= fw else "before"
     adj = cfg["trajectory_adjust"].get(e1, cfg["trajectory_adjust"]["unknown"])[pos]
     wasted = cfg["wasted_in_success"] if s.get("problem") == "wasted" and e1 == "success" else 0
-    sc = round(max(0.0, min(100.0, base + adj + wasted)), 1)
+    sc = base + adj + wasted
+    cap = cfg.get("cap_after", {}).get(e1) if pos == "after" else None      # 12/23: 실패 run 의 실수 뒤 step 은 C 로 묶고 학습 안 함
+    if cap is not None:
+        sc = min(sc, cap)
+    sc = round(max(0.0, min(100.0, sc)), 1)
     g = "A" if sc >= cfg["cut"]["A"] else "B" if sc >= cfg["cut"]["B"] else "C"
     D, q3, why = cfg["drop"], traj.get("q3_task_clear"), None
     if q3 is not None and q3 <= D["q3_max"]:
@@ -611,7 +615,7 @@ def llm_step_score(s: dict, traj: dict, cfg: dict) -> dict:
     if why:
         sc, g = 0.0, "drop"
     return dict(llm_score=sc, llm_score_grade=g, llm_drop_reason=why, llm_score_base=round(base, 1), llm_score_pos=pos, llm_score_adj=adj + wasted,
-                train_action=not (s["recovered_at"] is not None or s["q1_action_correct"] <= 1))
+                train_action=not (s["recovered_at"] is not None or s["q1_action_correct"] <= 1 or cap is not None))
 
 
 def step_grade(s: dict) -> str:

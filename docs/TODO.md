@@ -191,4 +191,4 @@
 - 2026-12-11 Stage 2: 보류 포함이 기본, `--draft`, 설정 기반 adapter(`adapters.json`) + `check`, 자동 추정(`autoconfig`), Stage 2 viewer
 - 2026-12-11 코드를 이 저장소로 분리
 - [ ] **사내 Stage 2 재실행 (12/23).** R9-f −20 · review 없앰 반영. 그 뒤 v4 를 새 Stage 2 로 다시 pick → prepare → call → report (12/23 하영님 결정: 예전 답 재사용 안 함, 약 20시간).
-- [ ] **결정 대기 (12/23): 실패 run 의 첫 실수 뒤 step** 을 C 로 묶을지 (cap) 또는 −40. 그리고 e1 = fail 인데 first_wrong_step 이 null 이면 지금은 모든 step 이 '앞' (−10) 으로만 감점됨 → 마지막 step 을 '뒤' 로 볼지.
+- [x] **끝남 (12/23): 실패 run 의 첫 실수 뒤 step → 최대 60 (C) · 학습 안 함.** 남은 결정: partial 에도 같은 cap? 그리고 e1 = fail 인데 first_wrong_step 이 null 이면 지금은 모든 step 이 '앞' (−10) 으로만 감점됨 → 마지막 step 을 '뒤' 로 볼지.
