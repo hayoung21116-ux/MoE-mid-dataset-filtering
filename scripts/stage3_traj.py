@@ -720,12 +720,15 @@ def cmd_report(a):
             w = csv.writer(f)
             w.writerow(["dataset", "rule \\ llm_score"] + G4 + ["total"])
             for ds in sorted(B, key=lambda d: (d != "(전체)", d)):
+                # 칸 = 개수(%) (12/23 하영님 요청). 등급 칸 % = 그 규칙 등급 행 안의 비율, total 열 · total 줄 % = 블록 전체 대비.
+                col = [sum(B[ds][(rg, g)] for rg in R) for g in G4]
+                N = sum(col)
+                f_ = lambda v, d: f"{v}({100 * v / d:.1f}%)" if d else f"{v}(-)"
                 for rg in R:
                     row = [B[ds][(rg, g)] for g in G4]
                     if ds == "(전체)" or sum(row):
-                        w.writerow([ds, rg] + row + [sum(row)])
-                col = [sum(B[ds][(rg, g)] for rg in R) for g in G4]          # 블록 끝 합계 줄 (12/23 하영님 요청)
-                w.writerow([ds, "total"] + col + [sum(col)])
+                        w.writerow([ds, rg] + [f_(v, sum(row)) for v in row] + [f_(sum(row), N)])
+                w.writerow([ds, "total"] + [f_(v, N) for v in col] + [f_(N, N)])          # 블록 끝 합계 줄
     # 1) 규칙 등급 × LLM 등급 (step)
     L += ["## 1. 규칙 등급 × LLM 등급 (step 단위)", "", "행 하나 = step 하나로 맞춰지는 데이터셋만 (행 하나가 trajectory 전체인 데이터셋은 2절). "
           "**굵은 칸이 사람 확인 대상**: 규칙 A·B 인데 LLM C, 규칙 C·drop 인데 LLM A.", ""]
