@@ -23,7 +23,7 @@ action 요소 주변 ±30줄과 추론이 말한 줄(id · 따옴표 글)만 글
 prepare.md 에 적는다 (≈0% 가 아니면 창을 넓힌다).
 등급 규칙(Q1 · Q2 → A/B/C)은 step 판정과 같다 (llm_grade).
 LLM 점수 (12/23, llm_step_score · stage3_llm_score.json): 값이 있는 q1 · q2 · q5 가중 평균 ×20 + trajectory 보정
-(e1 · first_wrong_step 앞/뒤) + 성공 run wasted −20 → 실패 run 의 실수 뒤 step 은 최대 60 (C) → A ≥ 90 · B ≥ 70 · C, drop = q3 = 0 또는 q1 = 0 (안 고쳐짐). report 의 0절 = 규칙 등급 × LLM 점수 등급.
+(e1 · first_wrong_step 앞/뒤) + 성공 run wasted −20 → 실패 · partial run 의 실수 뒤 step 은 최대 60 (C) → A ≥ 90 · B ≥ 70 · C, drop = q3 = 0 또는 q1 = 0 (안 고쳐짐). report 의 0절 = 규칙 등급 × LLM 점수 등급.
 이미 받은 responses.jsonl 에 report 만 다시 돌리면 된다 (API 안 부름). 숫자는 JSON 만 고치면 된다.
 """
 from __future__ import annotations
