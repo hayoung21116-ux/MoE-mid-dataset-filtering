@@ -672,7 +672,7 @@ def cmd_report(a):
          f"- LLM 점수 (step, 0절 · 0b절) = 값이 있는 q1 · q2 · q5 가중 평균 ×20 + trajectory 보정 (e1 · first_wrong_step 앞/뒤) + 성공 run wasted, "
          f"A ≥ {cfg['cut']['A']} · B ≥ {cfg['cut']['B']} · C, drop = q3 ≤ {cfg['drop']['q3_max']} 또는 q1 = 0. 설정 `{(a.score_config or SCORE_CONFIG).name}` ({cfg['version']}).", ""]
     # 0) 규칙 등급 × LLM 점수 등급 (12/23: 하영님이 그릴 cross table)
-    R = ["A", "B", "C", "review", "drop"]
+    R = ["A", "B", "C", "review", "drop"] if any(s["rule_grade"] == "review" for s in SJ) else ["A", "B", "C", "drop"]   # review 는 12/23 없앰, 예전 결과에만
     G3 = ["A", "B", "C"]
     G4 = ["A", "B", "C", "drop"]
     def cross(title, pairs_by_ds, note):

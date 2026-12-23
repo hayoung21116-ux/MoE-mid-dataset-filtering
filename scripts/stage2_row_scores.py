@@ -51,8 +51,8 @@ import text_fields as tf  # noqa: E402
 log = logging.getLogger("stage2")
 SCHEMA_VERSION = "stage2.v2"  # v2 (12/15): 케이스에 confidence, 등급에 review(의심)
 GRADE_A, GRADE_B = 90, 70
-WEIGHT = {"A": 1.0, "B": 0.5, "C": 0.0, "review": 0.0, "drop": 0.0}
-GRADES = ("A", "B", "C", "review", "drop")
+WEIGHT = {"A": 1.0, "B": 0.5, "C": 0.0, "review": 0.0, "drop": 0.0}   # review: REVIEW_CASES 가 비어 있으면 안 나옴 (12/23)
+GRADES = ("A", "B", "C", "drop")   # 12/23 review 없앰 (R9-f → −20)
 PAUSED_RULES = ["R10", "R11", "R12"]
 VOCAB_ROWS = 3000
 
@@ -92,7 +92,7 @@ def is_crit(points) -> bool:
 
 
 def grade_of(cases: list[dict]) -> tuple[int, str, list[str]]:
-    """치명(확정) → drop. 그다음 의심 케이스가 있으면 review (Stage 3 확인 전까지 가중치 0). 나머지는 점수로 A/B/C."""
+    """치명(확정) → drop. 나머지는 점수로 A/B/C. (의심 케이스 → review 는 REVIEW_CASES 가 빈 12/23 부터 안 나옴)"""
     crit = [c["case"] for c in cases if c["critical"]]
     score = max(0, 100 + sum(c["points"] or 0 for c in cases))
     if crit:
@@ -242,7 +242,7 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
              adapter_source=rr.adapter_source(ds),
              rows_scored=n, rules_applied=planned, rules_not_run=rr.rules_not_run(ds, planned, set(applied_c), domain=domain), grades={k: grades.get(k, 0) for k in GRADES},
              drop_rate=round(grades["drop"] / n, 4) if n else None,
-             review_rate=round(grades["review"] / n, 4) if n else None, review_cases=dict(review_c),
+             review_rate=round(grades.get("review", 0) / n, 4) if n else None, review_cases=dict(review_c),
              mean_score_kept=round(sum(scores_kept) / len(scores_kept), 2) if scores_kept else None,
              kept_rows_AB=grades["A"] + grades["B"], top_critical=dict(crit_c.most_common(5)), errors=dict(err_c),
              g1_unnamed_rate=round(sum(c in ("G1-d", "G1-e", "G1-f") for c in g1) / len(g1), 4) if g1 else None,
@@ -255,7 +255,7 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
                               confidence=conf, review=conf == "의심",
                               n=v, rate_in_rule=round(v / applied_c[rule], 4), rate_all=round(v / n, 4) if n else None,
                               example_uids=[u for u, _, _ in ex], example_notes=[t for _, _, t in ex[:3]]))
-    log.info("[%s] A %d · B %d · C %d · 의심 %d · drop %d (치명 %.1f%%, 남은 평균 %s) → %s %s", ds, *d["grades"].values(),
+    log.info("[%s] A %d · B %d · C %d · drop %d (치명 %.1f%%, 남은 평균 %s) → %s %s", ds, *d["grades"].values(),
              100 * (d["drop_rate"] or 0), d["mean_score_kept"], d["decision"], "; ".join(d["hold_reasons"]))
     for c in cases_out:
         if not c["case"].endswith("-a"):
@@ -334,13 +334,13 @@ def score_generic(entry: dict, x: dict, args, run_id: str, fout, rng: random.Ran
              sample_mode=f"first {args.limit}" if args.limit else "all", adapter_source="generic", rows_scored=n,
              rules_applied=sg.RULES, rules_not_run=rr.rules_not_run(ds, domain=domain, generic=True), grades={k: grades.get(k, 0) for k in GRADES},
              drop_rate=round(grades["drop"] / n, 4) if n else None,
-             review_rate=round(grades["review"] / n, 4) if n else None, review_cases={},
+             review_rate=round(grades.get("review", 0) / n, 4) if n else None, review_cases={},
              mean_score_kept=round(sum(scores_kept) / len(scores_kept), 2) if scores_kept else None,
              kept_rows_AB=grades["A"] + grades["B"], top_critical=dict(crit_c.most_common(5)), errors={}, g1_unnamed_rate=None,
              seconds=round(time.time() - t0, 1), auto_status=x.get("auto_status"), text_fields=tf.plan_desc(plan), text_plan=plan,
              decision=HOLD_NOT_TRAJ,
              hold_reasons=["trajectory 아님 후보 — 일반 텍스트 규칙 N1–N5 만 적용 (의미 판정은 Stage 3)"] + list(x.get("hold_reasons", [])[1:]))
-    log.info("[%s] 일반 규칙: A %d · B %d · C %d · 의심 %d · drop %d (센 열 %s)", ds, *d["grades"].values(), d["text_fields"] or "없음!")
+    log.info("[%s] 일반 규칙: A %d · B %d · C %d · drop %d (센 열 %s)", ds, *d["grades"].values(), d["text_fields"] or "없음!")
     for c in cases_out:
         log.info("    %-6s %-4s n=%-6d %5.1f%%  예: %s", c["case"], "치명" if c["critical"] else c["points"], c["n"], 100 * c["rate_all"],
                  (c["example_notes"] or [""])[0][:80])

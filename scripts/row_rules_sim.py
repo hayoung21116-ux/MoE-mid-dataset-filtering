@@ -315,9 +315,10 @@ def adapt(ds: str, rows: list[dict]) -> list[dict]:
 # 확신도 (2026-12-15, 하영님 결정). 규칙 함수는 그대로 두고 Stage 2 가 이 표로 행 등급을 정한다.
 # - 확정: 구조 · 결정적 판정 (파싱 실패, 완전 중복, 트리 없음 등). 치명이면 자동 drop.
 # - 휴리스틱: 의미를 대신 재는 판정 (깨진 문장, 오류 화면 문구, 왕복, 유사 묶음). 오탐이 있을 수 있다.
-# - 의심: 휴리스틱인데 치명인 케이스. drop 하지 않고 등급 "review" 로 두어 Stage 3 (LLM · 사람) 확인을 받는다.
+# - 의심: 휴리스틱인데 치명인 케이스 → 등급 "review". 12/23 하영님 결정으로 없앰: Stage 3 LLM 이 모든 데이터셋을 판정하므로
+#   review 의 역할이 사라졌고, 사내 cross table 에서 review 행(R9-f)의 LLM drop 은 2.1% 뿐이라 R9-f 는 −20 감점으로 내렸다.
 #   R1-d1 · R1-d3 은 이름표일 뿐 판정 근거는 "action 을 못 뽑음" 이라 확정으로 둔다.
-REVIEW_CASES = {"R9-f": "깨진 instruction 판정은 사전 · 임계값 휴리스틱 (12/13 webagent_policy_rationale_formatted 300/300 오탐 의심)"}
+REVIEW_CASES: dict[str, str] = {}   # 12/23 비움 (R9-f → −20). 다시 쓰려면 케이스를 넣으면 review 등급이 살아난다
 HEURISTIC_CASES = {"R4-f", "R6-d", "R9-b", "R9-c", "R9-d", "R9-f", "R13-b", "R13-c", "R13-d"}
 
 
@@ -608,7 +609,7 @@ def r9(s, vocab: Vocab):
     weird = len(re.findall(r"[*{};]|\w\(\w|\b\w+\.\w+\)", x))
     if (len(w) >= 12 and unk > 0.4) or weird >= 2 or len(plain.split()) > 120:
         why = f"단어 {len(plain.split())}개 > 120 (instruction 이 과제 문장이 아닐 수 있음)" if len(plain.split()) > 120 else ""
-        return "R9-f", CRIT, f"깨진 문장 (모르는 단어 {unk:.0%}, 이상한 기호 {weird}) {why}".strip() + f" · 앞 80자: {x[:80]!r}"
+        return "R9-f", -20, f"깨진 문장 (12/23: 의심 → −20) (모르는 단어 {unk:.0%}, 이상한 기호 {weird}) {why}".strip() + f" · 앞 80자: {x[:80]!r}"
     if not VERB.match(x) and "?" not in x and func <= 2:
         return "R9-d", -10, "과제가 아닌 검색어 형태"
     if len(w) < 5:

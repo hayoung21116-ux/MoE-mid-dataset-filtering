@@ -190,3 +190,4 @@
 - 2026-12-11 text_obs 가 다른 형식 파일도 확인 (enigmalabs 오제외 수정)
 - 2026-12-11 Stage 2: 보류 포함이 기본, `--draft`, 설정 기반 adapter(`adapters.json`) + `check`, 자동 추정(`autoconfig`), Stage 2 viewer
 - 2026-12-11 코드를 이 저장소로 분리
+- [ ] **사내 Stage 2 재실행 (12/23).** R9-f −20 · review 없앰 반영. 이미 받은 v4 답의 cross table 을 새 규칙 등급으로 보려면 pick 을 다시 하지 않고 rule_grade 만 새 Stage 2 에서 다시 읽는 기능이 필요할 수 있음 (하영님과 확인).
