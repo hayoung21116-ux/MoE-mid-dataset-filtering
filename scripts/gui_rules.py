@@ -40,25 +40,28 @@ G_RULES = tuple(f"G{i}" for i in range(1, 14))
 SHEET = [
     ("G1", "action 형식 (R1)", [
         ("G1-a", "action 을 읽음 (function + args)", "`click` args `{x, y}`", "0"),
-        ("G1-b", "function 은 있는데 args 가 없거나 좌표가 빠짐", "`click` args 없음", "−10"),
+        ("G1-b", "args 가 dict 가 아님", "`click` args 가 문자열", "−10"),
+        ("G1-c", "click 인데 좌표도 대상도 없음 (실행할 수 없음)", "`click` x · y = null, label 없음", "치명"),
         ("G1-d", "action 이 없음 (마지막 step 아님)", "status CONTINUE 인데 function 없음", "치명"),
         ("G1-e", "마지막 step 이라 action 없음", "status FINISH", "0")]),
     ("G2", "대상 컨트롤이 화면에 있음 (R2-d)", [
         ("G2-a", "대상이 화면 목록에 있음", "control_label 18 → 목록에 있음", "0"),
         ("G2-b", "대상이 화면 목록에 없음 · 좌표가 어느 노드에도 안 걸림", "label 99 가 목록에 없음", "치명")]),
     ("G3", "대상이 맞음 (R2-b)", [
-        ("G3-a", "대상에 이름 있음 · action 의 이름과 같음", "`File Tab` = `File Tab`", "0"),
+        ("G3-a", "대상에 이름 있음 · action 의 이름과 같음 (scroll 대상은 이름 없어도)", "`File Tab` = `File Tab`", "0"),
         ("G3-b", "자식 노드 text 로 이름 (Android)", "자식 text `'Blinds'`", "0"),
         ("G3-c", "resource id 만 있음 (Android)", "`btn_share` 만", "−10"),
         ("G3-d", "이름 없는 대상", "이름 없는 `ImageView` · 이름 없는 `Pane`", "−20"),
-        ("G3-e", "action 이 말한 이름과 대상 이름이 다름", "`Bold` 라고 했는데 대상은 `Italic`", "−20"),
+        ("G3-e", "이름이 다르고 누른 곳도 label 의 컨트롤 (또는 확인 못 함)", "`B17` 이라 했는데 누른 곳은 `E16`", "−20"),
+        ("G3-g", "이름이 다르지만 누른 곳은 action 이 말한 컨트롤 (label 번호만 틀림)", "label 은 `Transform`, 누른 곳은 `Close & Load`", "0"),
         ("G3-f", "입력할 수 없는 대상에 글 입력", "`set_edit_text` → `Button`", "−20")]),
     ("G4", "클릭 좌표가 맞음", [
         ("G4-a", "좌표가 대상 상자 안 · 화면 안", "(39, 71) in [12,56,66,86]", "0"),
         ("G4-b", "대상 상자가 8px 미만", "폭 3px `View` (구분선)", "−20"),
         ("G4-c", "창 좌표와 데스크톱 좌표의 차이가 상자 차이와 다름", "좌표 차 (8,8) · 상자 차 (0,0)", "−10"),
         ("G4-d", "좌표가 대상 상자 밖", "(300, 71) 인데 상자는 [12,56,66,86]", "−20"),
-        ("G4-e", "좌표가 화면 밖", "(-5, 900) · 창 1040×736", "치명")]),
+        ("G4-e", "좌표가 화면 밖", "(-5, 900) · 창 1040×736", "치명"),
+        ("G4-f", "대상 상자가 0×0 (클릭이 아무 데도 안 감)", "`Desktop` 0×0 상자, 좌표 (8, 8)", "치명")]),
     ("G5", "화면 정보 있음", [
         ("G5-a", "이름 있는 노드 · 컨트롤 있음", "컨트롤 460개", "0"),
         ("G5-b", "노드는 있는데 이름 있는 것 0개", "이름 없는 Pane 뿐", "−20"),
@@ -79,13 +82,14 @@ SHEET = [
     ("G9", "반복 · 제자리걸음 (R4)", [
         ("G9-a", "반복 없음", "—", "0"),
         ("G9-b", "scroll 3번 이상 연속", "wheel_mouse_input ×3", "−10"),
-        ("G9-d", "같은 action 3번 이상 연속 (앞 step)", "같은 버튼 click ×3", "−20"),
+        ("G9-d", "앞 step 에 반복이 있음 (이 step 은 정상, 기록만)", "`Maps` ×3 뒤의 `Text` click", "0"),
         ("G9-e", "이 step 의 정답 action 이 3번째 이상 반복", "같은 click 의 3번째", "치명"),
-        ("G9-f", "A → B → A → B 왕복", "탭 두 개를 오감", "−20")]),
+        ("G9-f", "이 step 이 A → B → A → B 왕복의 끝", "scroll ⇄ `More Options`", "−20")]),
     ("G10", "action 뒤 화면이 바뀜 (R5)", [
         ("G10-a", "다음 step 화면이 다름", "—", "0"),
         ("G10-b", "마지막 step (다음 화면 없음)", "status FINISH", "0"),
-        ("G10-c", "다음 step 컨트롤 목록이 같음 (헛클릭 추정)", "컨트롤 글 · 위치가 모두 같음", "−10")]),
+        ("G10-c", "버튼 · 메뉴 · 탭을 눌렀는데 다음 step 컨트롤 목록이 같음 (헛클릭 추정)", "`Bold` click 뒤 그대로", "−10"),
+        ("G10-d", "목록은 같지만 입력칸 · 셀 · 콤보 등이라 정상", "`Name Box` click · 입력", "0")]),
     ("G11", "오류 창 · 팝업 (R6)", [
         ("G11-a", "오류 창 없음", "—", "0"),
         ("G11-b", "오류 창을 닫음 (복구)", "`OK` · `Close` · Esc", "0"),
@@ -103,7 +107,7 @@ SHEET = [
         ("G13-c", "비슷한 과제 묶음의 4번째 이후", "같은 템플릿 과제가 많음", "−10"),
         ("G13-e", "다른 행과 완전히 같음 (과제 · action · 화면)", "같은 step 이 두 번 들어감", "치명")]),
 ]
-HEURISTIC_CASES = {"G3-e", "G9-f", "G10-c", "G11-d", "G12-b", "G12-c", "G12-d", "G12-f", "G13-b", "G13-c"}
+HEURISTIC_CASES = {"G3-e", "G3-g", "G9-f", "G10-c", "G11-d", "G12-b", "G12-c", "G12-d", "G12-f", "G13-b", "G13-c"}
 
 
 # --------------------------------------------------------------------------- GUI-360 행 읽기
@@ -118,6 +122,7 @@ ERROR_TEXT = re.compile(
     r"unlicensed product|product activation|activation wizard|sign in to (?:set up|activate)|"
     r"(?:can't|cannot|couldn't|could not) (?:open|find|save|access|be opened|be found)|is locked for editing|"
     r"file in use|access (?:is )?denied|program error")
+BUTTON_LIKE = {"Button", "MenuItem", "TabItem", "SplitButton", "Hyperlink", "CheckBox", "RadioButton", "ListItem", "TreeItem"}
 CLOSE_TEXT = re.compile(r"(?i)^(ok|close|cancel|no|don't save|not now|dismiss|got it|yes|end now|close the program)$")
 SLIM_OBS = 3000   # Stage 2 가 메모리에 남기는 화면 글 (확인용 표본 · 사람 확인). Stage 3 는 원본 행을 다시 읽어 전부 쓴다
 
@@ -196,6 +201,8 @@ def slim_gui360(r: dict) -> dict:
         ctls = _controls(st)
         lab = str(a.get("control_label") or "").strip()
         tgt = next((c for c in ctls if str(c.get("label")) == lab), None) if lab else None
+        aname = _norm(a.get("control_test") if a.get("control_test") is not None else a.get("control_text"))
+        named = [c.get("control_rect") for c in ctls if aname and _norm(c.get("control_text")) == aname][:5]   # G3-e 좌표 확인용
         tree = _obj(st.get("ui_tree"))
         win = _rect(tree.get("adjusted_rectangle")) if isinstance(tree, dict) else None
         texts = [str(c.get("control_text") or "") for c in ctls]
@@ -214,7 +221,7 @@ def slim_gui360(r: dict) -> dict:
             action=a, tags=st.get("tags"),
             target=dict(label=lab, type=tgt.get("control_type"), text=tgt.get("control_text"), rect=tgt.get("control_rect"))
             if tgt else None,
-            n_ctl=len(ctls), n_named=sum(bool(t.strip()) for t in texts), has_tree=bool(tree),
+            named_rects=named, n_ctl=len(ctls), n_named=sum(bool(t.strip()) for t in texts), has_tree=bool(tree),
             ctl_hash=hashlib.sha1(sig.encode("utf-8", "replace")).hexdigest()[:16] if ctls else None,
             screen_chars=len(full), win=win, err=err[:120], shot_dir=shot.split("/", 1)[0] if "/" in shot else "",
             obs_head=full[:SLIM_OBS])
@@ -270,7 +277,7 @@ def g1(s):
     if not isinstance(args, dict):
         return "G1-b", -10, f"{fn}: args 가 dict 가 아님"
     if CLICK_FN.search(fn) and not _xy(a) and not s.get("target"):
-        return "G1-b", -10, f"{fn}: 좌표도 대상도 없음"
+        return "G1-c", CRIT, f"{fn}: 좌표도 대상도 없음 (실행할 수 없는 action, 12/23 하영님: 치명)"
     return "G1-a", 0, fn
 
 
@@ -304,14 +311,44 @@ def g3(s):
     fn = a.get("function") or ""
     if EDIT_FN.match(fn) and t.get("type") in NOT_EDITABLE:
         return "G3-f", -20, f"{fn} → {t.get('type')} '{have[:40]}'"
+    if not have.strip() and SCROLL_FN.search(fn):
+        return "G3-a", 0, f"scroll 대상 {t.get('type')} (이름 필요 없음, 12/23 하영님)"
     if not have.strip():
         return ("G3-d", -20, f"이름 없는 {t.get('type')}" + (f" (action 은 '{name}' 라고 함)" if name else ""))
     if name and _norm(name) and _norm(have):
         n1, n2 = _norm(name), _norm(have)
         w1, w2 = set(n1.split()), set(n2.split())
         if not (n1 in n2 or n2 in n1 or len(w1 & w2) / len(w1 | w2) >= 0.5):
-            return "G3-e", -20, f"action '{name[:40]}' ≠ 대상 {t.get('type')} '{have[:40]}'"
+            hit = clicked(s)   # 12/23 하영님: 좌표로 실제 누른 컨트롤을 본다
+            if hit == "named":
+                return "G3-g", 0, f"label 번호만 다름: 누른 곳은 '{name[:40]}' (label 은 {t.get('type')} '{have[:30]}')"
+            why = "누른 곳이 label 의 컨트롤" if hit == "target" else "좌표로 확인 못 함"
+            return "G3-e", -20, f"action '{name[:40]}' ≠ 대상 {t.get('type')} '{have[:40]}' ({why})"
     return "G3-a", 0, f"{t.get('type')} '{have[:40]}'"
+
+
+def _same(r1, r2, tol=2) -> bool:
+    return bool(r1 and r2) and all(abs(x - y) <= tol for x, y in zip(r1, r2))
+
+
+def _inside(p, r) -> bool:
+    return bool(p and r) and r[0] - 1 <= p[0] <= r[2] + 1 and r[1] - 1 <= p[1] <= r[3] + 1
+
+
+def clicked(s) -> str | None:
+    """action 이 실제로 누른 컨트롤: 'named' (action 이 말한 이름의 컨트롤) · 'target' (label 의 컨트롤) · None (모름).
+    먼저 action 의 desktop_rectangle 이 어느 컨트롤 상자와 같은지, 안 되면 데스크톱 좌표가 어느 상자 안인지 본다."""
+    a = s["action"] or {}
+    box, p = _rect(a.get("desktop_rectangle")), _xy(a, desktop=True)
+    named = [_rect(r) for r in s.get("named_rects") or []]
+    trect = _rect((s.get("target") or {}).get("rect"))
+    for test in ((lambda r: _same(box, r)), (lambda r: _inside(p, r))):
+        n_hit, t_hit = any(test(r) for r in named), test(trect)
+        if n_hit and not t_hit:
+            return "named"
+        if t_hit and not n_hit:
+            return "target"
+    return None
 
 
 def g4(s):
@@ -327,6 +364,8 @@ def g4(s):
     box = _rect(a.get("rectangle"))
     if box:
         w, h = box[2] - box[0], box[3] - box[1]
+        if w <= 0 or h <= 0:
+            return "G4-f", CRIT, f"대상 상자 {w:.0f}×{h:.0f}px — 클릭이 아무 데도 안 감 (12/23 하영님: 치명)"
         if w < 8 or h < 8:
             return "G4-b", -20, f"대상 상자 {w:.0f}×{h:.0f}px"
         if not (box[0] - 1 <= p[0] <= box[2] + 1 and box[1] - 1 <= p[1] <= box[3] + 1):
@@ -368,6 +407,31 @@ def g8(s):
     if k:
         return "G8-b", -10, f"complete = no, 하위 항목 {len(sub)}개 중 {k}개 yes"
     return "G8-c", -20, f"complete = {ev.get('complete')}: {ev.get('reason', '')[:60]}"
+
+
+def g9(hist: list[str], cur: str):
+    """R4 와 같은 기준 (3연속 · A⇄B 왕복 · scroll 3연속) 이지만 이 step 의 action 이 그 반복에 들어갈 때만 감점."""
+    a = [x for x in hist if x] + ([cur] if cur else [])
+    if not cur or len(a) < 3:
+        return "G9-a", 0, ""
+    run = 1
+    while run < len(a) and a[-1 - run] == cur:
+        run += 1
+    if run >= 3:
+        if cur.startswith("scroll"):
+            return "G9-b", -10, f"scroll ×{run} (변화 확인 못 함)"
+        return "G9-e", CRIT, f"정답 action 이 {run}번째 반복: {cur[:80]}"
+    if len(a) >= 4 and a[-1] == a[-3] and a[-2] == a[-4] and a[-1] != a[-2]:
+        return "G9-f", -20, f"{a[-2][:40]} ⇄ {a[-1][:40]}"
+    k = 0
+    while k < len(a) - 1:
+        j = k
+        while j + 1 < len(a) - 1 and a[j + 1] == a[k]:
+            j += 1
+        if j - k + 1 >= 3:
+            return "G9-d", 0, f"앞 step 에 반복 {a[k][:60]} ×{j - k + 1} (이 step 은 정상)"
+        k = j + 1
+    return "G9-a", 0, ""
 
 
 def _act_key(a: dict) -> str:
@@ -426,12 +490,9 @@ def desktop_rules(rows: list[dict], vocab, rr) -> dict:
                     res["G7"].append((i, "G7-c", -10, f"좌표 action {len(coords)}개 중 {len(bad)}개 이름 없음 → 기록 지움"))
                 else:
                     res["G7"].append((i, "G7-b", 0, f"좌표 action {len(coords)}개 모두 이름 있음"))
-            # G9: 반복 (R4 코드)
+            # G9: 반복. 12/23 하영님: 반복된 step 만 감점 (반복이 앞에 있었다고 뒤의 정상 step 을 깎지 않음 → G9-d 0점)
             if None not in prev:
-                hist = [_act_key(rows[j]["action"]) for j in prev]
-                v = rr.r4(dict(cfg=True, history=hist, target=_act_key(s["action"]), ds="", raw_output=""))
-                if v:
-                    res["G9"].append((i, v[0].replace("R4", "G9"), v[1], v[2]))
+                res["G9"].append((i,) + g9([_act_key(rows[j]["action"]) for j in prev], _act_key(s["action"])))
             # G10: 다음 화면
             nxt = steps.get(sid + 1)
             fn = (s["action"] or {}).get("function")
@@ -439,7 +500,11 @@ def desktop_rules(rows: list[dict], vocab, rr) -> dict:
                 res["G10"].append((i, "G10-b", 0, f"마지막 step ({s.get('status')})"))
             elif nxt is not None and s.get("ctl_hash") and rows[nxt].get("ctl_hash"):
                 if rows[nxt]["ctl_hash"] == s["ctl_hash"]:
-                    res["G10"].append((i, "G10-c", -10, f"{fn} 뒤 컨트롤 목록이 같음: {act_text(s['action'])[:60]}"))
+                    ty = (s.get("target") or {}).get("type")
+                    if ty in BUTTON_LIKE:   # 12/23 하영님: 버튼 · 메뉴 · 탭만 감점. 입력칸 · 셀 · 콤보 클릭 · 입력은 목록이 안 바뀌어도 정상
+                        res["G10"].append((i, "G10-c", -10, f"{fn} 뒤 컨트롤 목록이 같음: {act_text(s['action'])[:60]}"))
+                    else:
+                        res["G10"].append((i, "G10-d", 0, f"목록은 같지만 {ty or '대상 없음'} 이라 정상: {act_text(s['action'])[:50]}"))
                 else:
                     res["G10"].append((i, "G10-a", 0, ""))
             # G11: 오류 창

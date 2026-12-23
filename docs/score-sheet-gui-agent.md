@@ -94,22 +94,25 @@ R1-d1 · R1-d3 은 이름표일 뿐 판정 근거는 "action 을 못 뽑음" 이
 | # | 규칙 | 케이스 | 점수 | 예 |
 |---|---|---|---|---|
 | G1 | action 형식 (R1) | G1-a action 을 읽음 (function + args) | 0 | `click` args `{x, y}` |
-| G1 | action 형식 (R1) | G1-b function 은 있는데 args 가 없거나 좌표가 빠짐 | −10 | `click` args 없음 |
+| G1 | action 형식 (R1) | G1-b args 가 dict 가 아님 | −10 | `click` args 가 문자열 |
+| G1 | action 형식 (R1) | G1-c click 인데 좌표도 대상도 없음 (실행할 수 없음) | 치명 | `click` x · y = null, label 없음 |
 | G1 | action 형식 (R1) | G1-d action 이 없음 (마지막 step 아님) | 치명 | status CONTINUE 인데 function 없음 |
 | G1 | action 형식 (R1) | G1-e 마지막 step 이라 action 없음 | 0 | status FINISH |
 | G2 | 대상 컨트롤이 화면에 있음 (R2-d) | G2-a 대상이 화면 목록에 있음 | 0 | control_label 18 → 목록에 있음 |
 | G2 | 대상 컨트롤이 화면에 있음 (R2-d) | G2-b 대상이 화면 목록에 없음 · 좌표가 어느 노드에도 안 걸림 | 치명 | label 99 가 목록에 없음 |
-| G3 | 대상이 맞음 (R2-b) | G3-a 대상에 이름 있음 · action 의 이름과 같음 | 0 | `File Tab` = `File Tab` |
+| G3 | 대상이 맞음 (R2-b) | G3-a 대상에 이름 있음 · action 의 이름과 같음 (scroll 대상은 이름 없어도) | 0 | `File Tab` = `File Tab` |
 | G3 | 대상이 맞음 (R2-b) | G3-b 자식 노드 text 로 이름 (Android) | 0 | 자식 text `'Blinds'` |
 | G3 | 대상이 맞음 (R2-b) | G3-c resource id 만 있음 (Android) | −10 | `btn_share` 만 |
 | G3 | 대상이 맞음 (R2-b) | G3-d 이름 없는 대상 | −20 | 이름 없는 `ImageView` · 이름 없는 `Pane` |
-| G3 | 대상이 맞음 (R2-b) | G3-e action 이 말한 이름과 대상 이름이 다름 | −20 | `Bold` 라고 했는데 대상은 `Italic` |
+| G3 | 대상이 맞음 (R2-b) | G3-e 이름이 다르고 누른 곳도 label 의 컨트롤 (또는 확인 못 함) | −20 | `B17` 이라 했는데 누른 곳은 `E16` |
+| G3 | 대상이 맞음 (R2-b) | G3-g 이름이 다르지만 누른 곳은 action 이 말한 컨트롤 (label 번호만 틀림) | 0 | label 은 `Transform`, 누른 곳은 `Close & Load` |
 | G3 | 대상이 맞음 (R2-b) | G3-f 입력할 수 없는 대상에 글 입력 | −20 | `set_edit_text` → `Button` |
 | G4 | 클릭 좌표가 맞음 | G4-a 좌표가 대상 상자 안 · 화면 안 | 0 | (39, 71) in [12,56,66,86] |
 | G4 | 클릭 좌표가 맞음 | G4-b 대상 상자가 8px 미만 | −20 | 폭 3px `View` (구분선) |
 | G4 | 클릭 좌표가 맞음 | G4-c 창 좌표와 데스크톱 좌표의 차이가 상자 차이와 다름 | −10 | 좌표 차 (8,8) · 상자 차 (0,0) |
 | G4 | 클릭 좌표가 맞음 | G4-d 좌표가 대상 상자 밖 | −20 | (300, 71) 인데 상자는 [12,56,66,86] |
 | G4 | 클릭 좌표가 맞음 | G4-e 좌표가 화면 밖 | 치명 | (-5, 900) · 창 1040×736 |
+| G4 | 클릭 좌표가 맞음 | G4-f 대상 상자가 0×0 (클릭이 아무 데도 안 감) | 치명 | `Desktop` 0×0 상자, 좌표 (8, 8) |
 | G5 | 화면 정보 있음 | G5-a 이름 있는 노드 · 컨트롤 있음 | 0 | 컨트롤 460개 |
 | G5 | 화면 정보 있음 | G5-b 노드는 있는데 이름 있는 것 0개 | −20 | 이름 없는 Pane 뿐 |
 | G5 | 화면 정보 있음 | G5-c 트리 · 컨트롤 목록 없음 | 치명 | 빈 목록 |
@@ -125,12 +128,13 @@ R1-d1 · R1-d3 은 이름표일 뿐 판정 근거는 "action 을 못 뽑음" 이
 | G8 | 성공 라벨 (R3) | G8-d 라벨 없음 | −20 | evaluation 없음 |
 | G9 | 반복 · 제자리걸음 (R4) | G9-a 반복 없음 | 0 | — |
 | G9 | 반복 · 제자리걸음 (R4) | G9-b scroll 3번 이상 연속 | −10 | wheel_mouse_input ×3 |
-| G9 | 반복 · 제자리걸음 (R4) | G9-d 같은 action 3번 이상 연속 (앞 step) | −20 | 같은 버튼 click ×3 |
+| G9 | 반복 · 제자리걸음 (R4) | G9-d 앞 step 에 반복이 있음 (이 step 은 정상, 기록만) | 0 | `Maps` ×3 뒤의 `Text` click |
 | G9 | 반복 · 제자리걸음 (R4) | G9-e 이 step 의 정답 action 이 3번째 이상 반복 | 치명 | 같은 click 의 3번째 |
-| G9 | 반복 · 제자리걸음 (R4) | G9-f A → B → A → B 왕복 | −20 | 탭 두 개를 오감 |
+| G9 | 반복 · 제자리걸음 (R4) | G9-f 이 step 이 A → B → A → B 왕복의 끝 | −20 | scroll ⇄ `More Options` |
 | G10 | action 뒤 화면이 바뀜 (R5) | G10-a 다음 step 화면이 다름 | 0 | — |
 | G10 | action 뒤 화면이 바뀜 (R5) | G10-b 마지막 step (다음 화면 없음) | 0 | status FINISH |
-| G10 | action 뒤 화면이 바뀜 (R5) | G10-c 다음 step 컨트롤 목록이 같음 (헛클릭 추정) | −10 | 컨트롤 글 · 위치가 모두 같음 |
+| G10 | action 뒤 화면이 바뀜 (R5) | G10-c 버튼 · 메뉴 · 탭을 눌렀는데 다음 step 컨트롤 목록이 같음 (헛클릭 추정) | −10 | `Bold` click 뒤 그대로 |
+| G10 | action 뒤 화면이 바뀜 (R5) | G10-d 목록은 같지만 입력칸 · 셀 · 콤보 등이라 정상 | 0 | `Name Box` click · 입력 |
 | G11 | 오류 창 · 팝업 (R6) | G11-a 오류 창 없음 | 0 | — |
 | G11 | 오류 창 · 팝업 (R6) | G11-b 오류 창을 닫음 (복구) | 0 | `OK` · `Close` · Esc |
 | G11 | 오류 창 · 팝업 (R6) | G11-c 멈추고 끝냄 | 0 | status FINISH |
