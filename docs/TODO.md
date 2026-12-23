@@ -157,7 +157,8 @@
 - [ ] 큰 다운로드(gui-wm 계열 `--max-gb 120` 등)는 하영님이 진행한다.
 
 ## 하영님 결정을 기다리는 것 (그 밖)
-- [ ] **trajectory 판정(v4) 점수 넣는 법 (12/21).** q5 추론 질 · e1 실패 · 성공 run 의 wasted step 을 등급에 어떻게 넣을지 (몇 점 감점, 어느 기준에서). 지금은 `stage3_traj.md` 표로만 보인다. trajectory 의 LLM 등급 = 고쳐지지 않은 step 중 가장 나쁜 등급 (잠정).
+- [x] **끝남 (12/23): LLM step 점수 · 규칙 × LLM 점수 표** (`stage3_llm_score.json`, DECISIONS 12/23). 남은 것: 사내 118K 결과로 report 다시 돌려 점수 분포 확인 → 숫자 조정, q4 쓸지, human_check 로 q 마다 일치율.
+- [ ] ~~**trajectory 판정(v4) 점수 넣는 법 (12/21).**~~ q5 추론 질 · e1 실패 · 성공 run 의 wasted step 을 등급에 어떻게 넣을지 (몇 점 감점, 어느 기준에서). 지금은 `stage3_traj.md` 표로만 보인다. trajectory 의 LLM 등급 = 고쳐지지 않은 step 중 가장 나쁜 등급 (잠정).
 - [ ] 뒤 step 이 고친 틀린 step (recovered_at) 을 학습에 어떻게 쓸지: history 에는 두고 그 action 은 학습하지 않을지 (loss mask).
 - [ ] **AndroidControlParsed 의 R9-d 오탐 (12/17).** "Solve the Linear equation 5x+8 in calculator app", "Repeat Yoga reminder for every year" 가 "과제가 아닌 검색어" 로 걸린다. R9-d 동사 목록에 Solve · Repeat 같은 앱 과제 동사가 없어서다. 휴리스틱 케이스라 Stage 3 에서 재고, 동사 목록을 늘릴지는 하영님이 정한다.
 - [ ] **AndroidControlParsed 의 R8-c 와 G4-b 이중 감점 (12/17).** 이름 있는 노드가 없는 화면은 G4-b(−20)와 R8-c(−10, 50 token 미만)가 같이 걸린다 (가짜 데이터 1행). 위 "R8 길이 기준 다시 정하기" 와 같이 정한다.

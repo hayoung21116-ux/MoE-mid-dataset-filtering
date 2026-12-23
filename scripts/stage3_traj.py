@@ -21,7 +21,10 @@
 페이지 (12/21 하영님 결정): 마지막 step 은 전체 페이지. 나머지 step 은 누를 수 있는 · 입력할 수 있는 요소 줄은 모두 남기고,
 action 요소 주변 ±30줄과 추론이 말한 줄(id · 따옴표 글)만 글을 남긴다. 그래도 action · 추론이 쓴 요소가 빠진 step 비율을
 prepare.md 에 적는다 (≈0% 가 아니면 창을 넓힌다).
-등급 규칙(Q1 · Q2 → A/B/C)은 step 판정과 같다. q5 · e1 · wasted 를 점수에 어떻게 넣을지는 하영님 결정 대기라 표로만 보인다.
+등급 규칙(Q1 · Q2 → A/B/C)은 step 판정과 같다 (llm_grade).
+LLM 점수 (12/23, llm_step_score · stage3_llm_score.json): 값이 있는 q1 · q2 · q5 가중 평균 ×20 + trajectory 보정
+(e1 · first_wrong_step 앞/뒤) + 성공 run wasted −20, q3 ≤ 1 이면 ×0 → A ≥ 90 · B ≥ 70 · C. report 의 0절 = 규칙 등급 × LLM 점수 등급.
+이미 받은 responses.jsonl 에 report 만 다시 돌리면 된다 (API 안 부름). 숫자는 JSON 만 고치면 된다.
 """
 from __future__ import annotations
 
@@ -577,6 +580,37 @@ def parse_traj_answer(text: str | None) -> tuple[dict | None, str | None]:
     return out, None
 
 
+SCORE_CONFIG = HERE / "stage3_llm_score.json"
+
+
+def load_score_config(path: Path | None = None) -> dict:
+    return json.loads(Path(path or SCORE_CONFIG).read_text(encoding="utf-8"))
+
+
+def llm_step_score(s: dict, traj: dict, cfg: dict) -> dict:
+    """LLM step 점수 (0–100, 12/23). 규칙 점수와 따로, LLM 판정만으로 만든다 → 규칙 등급 × LLM 점수 등급 표의 한 축.
+    1) 값이 있는 q (q1 · q2 · q5) 의 가중 평균 × 20. 추론이 없으면 q1 만 → 추론 없는 데이터셋이 q5 감점을 피해 가지 않는다.
+    2) trajectory 보정: e1_outcome 과 step 위치 (first_wrong_step 앞 / 그 뒤).
+    3) 성공 run 의 wasted step −20. 4) q3 가 과제가 아니면 (≤1) 모든 step × 0.
+    고쳐진 step (recovered_at) 과 q1 0–1 step 은 점수와 별개로 train_action=False (문맥엔 두고 action 은 학습 안 함 후보)."""
+    W = cfg["weights"]
+    have = {k: w for k, w in W.items() if s.get(k) is not None}
+    base = sum(s[k] * w for k, w in have.items()) / sum(have.values()) * cfg["q_to_100"] if have else 0.0
+    e1 = traj.get("e1_outcome") or "unknown"
+    fw = traj.get("first_wrong_step")
+    pos = "after" if fw is not None and s["step"] >= fw else "before"
+    adj = cfg["trajectory_adjust"].get(e1, cfg["trajectory_adjust"]["unknown"])[pos]
+    wasted = cfg["wasted_in_success"] if s.get("problem") == "wasted" and e1 == "success" else 0
+    sc = base + adj + wasted
+    q3 = traj.get("q3_task_clear")
+    if q3 is not None and q3 <= cfg["q3_not_task_max"]:
+        sc *= cfg["q3_not_task_factor"]
+    sc = round(max(0.0, min(100.0, sc)), 1)
+    g = "A" if sc >= cfg["cut"]["A"] else "B" if sc >= cfg["cut"]["B"] else "C"
+    return dict(llm_score=sc, llm_score_grade=g, llm_score_base=round(base, 1), llm_score_pos=pos, llm_score_adj=adj + wasted,
+                train_action=not (s["recovered_at"] is not None or s["q1_action_correct"] <= 1))
+
+
 def step_grade(s: dict) -> str:
     return sj.stage3_grade(dict(q1_action_correct=s["q1_action_correct"], q2_reasoning_matches_page=s["q2_reasoning_matches_page"]))
 
@@ -588,6 +622,8 @@ def cmd_report(a):
     reqs = {r["uid"]: r for r in sj.read_jsonl(td / "requests.jsonl")} if (td / "requests.jsonl").exists() else {}
     labs = {r["uid"]: r for r in sj.read_jsonl(td / "labels.jsonl")} if (td / "labels.jsonl").exists() else {}
     resp = sj.load_responses(a.responses or [td / "responses.jsonl"])
+    cfg = load_score_config(a.score_config)
+    log.info("LLM step 점수 설정: %s (%s)", a.score_config or SCORE_CONFIG, cfg["version"])
     log.info("report (v4): trajectory %d · 요청 %d · 답 %d", len(T), len(reqs), len(resp))
     TJ, SJ, bad = [], [], collections.Counter()
     for uid, t in T.items():
@@ -606,13 +642,18 @@ def cmd_report(a):
             per_row = len(rows) > 1 and len(rows) == len(q["steps"])      # 행 하나 = step 하나로 맞춰지면 행마다 규칙 등급과 비교
             for i, s in enumerate(q["steps"]):
                 g = step_grade(s)
+                sc = llm_step_score(s, q, cfg)
                 rr_ = rows[i] if per_row else (rows[0] if len(rows) == 1 else None)
                 SJ.append(dict(traj_uid=uid, dataset=t["dataset"], step=i, uid=rr_ and rr_["uid"], rule_grade=rr_ and rr_["grade"],
                                rule_score=rr_ and rr_["score"], rule_cases=rr_ and [c["case"] for c in rr_["cases"]], llm_grade=g,
                                recovered=s["recovered_at"] is not None, e1_outcome=q["e1_outcome"], dataset_outcome=dl_out,
-                               **{k: v for k, v in s.items() if k != "step"}))
+                               **sc, score_version=cfg["version"], **{k: v for k, v in s.items() if k != "step"}))
             gs = [step_grade(s) for s in q["steps"] if s["recovered_at"] is None]
             rec["llm_worst_grade"] = min(gs, key=lambda g: GRADE_RANK[g]) if gs else "A"
+            S = [x for x in SJ[-len(q["steps"]):] if not x["recovered"]] or SJ[-len(q["steps"]):]
+            rec["llm_score_min"] = min(x["llm_score"] for x in S)
+            rec["llm_score_mean"] = round(sum(x["llm_score"] for x in S) / len(S), 1)
+            rec["llm_score_worst_grade"] = min((x["llm_score_grade"] for x in S), key=lambda g: GRADE_RANK[g])
         TJ.append(rec)
     with (td / "judgments_traj.jsonl").open("w", encoding="utf-8") as f:
         for x in TJ:
@@ -621,11 +662,60 @@ def cmd_report(a):
         for x in SJ:
             f.write(json.dumps(x, ensure_ascii=False) + "\n")
     ok = [x for x in TJ if x["judged"]]
-    G3 = ["A", "B", "C"]
     L = ["# Stage 3 trajectory 판정 결과 (프롬프트 v4)", "",
          f"- 표본 trajectory {len(TJ):,}개 중 판정 {len(ok):,}개 · step {len(SJ):,}개. 못 받음: " + (", ".join(f"{k} {v}" for k, v in bad.items()) or "없음"),
          f"- 모델: {', '.join(sorted({str(x['model']) for x in ok})) or '—'}, 만든 시각 {dt.datetime.now().isoformat(timespec='seconds')}",
-         "- LLM 등급 (step) = Q1 4–5 A · 2–3 B · 0–1 C, Q2 = 0 이면 C (step 판정과 같음). q5 · e1 · wasted 를 점수에 넣는 방법은 하영님 결정 대기.", ""]
+         "- LLM 등급 (step) = Q1 4–5 A · 2–3 B · 0–1 C, Q2 = 0 이면 C (step 판정과 같음, 1절).",
+         f"- LLM 점수 (step, 0절 · 0b절) = 값이 있는 q1 · q2 · q5 가중 평균 ×20 + trajectory 보정 (e1 · first_wrong_step 앞/뒤) + 성공 run wasted, "
+         f"A ≥ {cfg['cut']['A']} · B ≥ {cfg['cut']['B']} · C. 설정 `{(a.score_config or SCORE_CONFIG).name}` ({cfg['version']}).", ""]
+    # 0) 규칙 등급 × LLM 점수 등급 (12/23: 하영님이 그릴 cross table)
+    R = ["A", "B", "C", "review", "drop"]
+    G3 = ["A", "B", "C"]
+    def cross(title, pairs_by_ds, note):
+        out = [title, ""] + ([note, ""] if note else []) + ["| 데이터셋 | 규칙 \\ LLM 점수 | A | B | C | 같은 등급 |", "|---|---|---:|---:|---:|---:|"]
+        for ds in sorted(pairs_by_ds, key=lambda d: (d != "(전체)", d)):
+            c = pairs_by_ds[ds]
+            for rg in R:
+                n = sum(c[(rg, g)] for g in G3)
+                if not n:
+                    continue
+                cells = []
+                for g in G3:
+                    v = c[(rg, g)]
+                    hot = (rg in ("A", "B") and g == "C") or (rg in ("C", "drop") and g == "A")
+                    cells.append(f"**{v}**" if hot and v else str(v))
+                out.append(f"| {'**(전체)**' if ds == '(전체)' else f'`{ds}`'} | {rg} | " + " | ".join(cells) + f" | {sj.pct(c[(rg, rg)], n) if rg in G3 else '—'} |")
+        return out + [""]
+    bs = collections.defaultdict(collections.Counter)
+    for s in SJ:
+        if s["rule_grade"]:
+            for k in (s["dataset"], "(전체)"):
+                bs[k][(s["rule_grade"], s["llm_score_grade"])] += 1
+    L += cross("## 0. 규칙 등급 × LLM 점수 등급 (step 단위)", bs, "행 하나 = step 하나 데이터셋은 행마다, 행 하나가 trajectory 전체인 데이터셋은 그 행 등급과 각 step 을 비교. "
+               "**굵은 칸 = 사람 확인 대상** (규칙 A·B ↔ LLM C, 규칙 C·drop ↔ LLM A). 같은 숫자는 cross_rule_llm.csv 에도.")
+    bt = collections.defaultdict(collections.Counter)
+    for x in TJ:
+        if x.get("llm_score_worst_grade"):
+            for k in (x["dataset"], "(전체)"):
+                bt[k][(x["worst_rule_grade"], x["llm_score_worst_grade"])] += 1
+    L += cross("## 0b. trajectory 단위: 규칙의 가장 나쁜 등급 × LLM 점수의 가장 나쁜 등급 (고쳐진 step 은 뺌)", bt, "")
+    sc_by = collections.defaultdict(list)
+    for s in SJ:
+        sc_by[s["dataset"]].append(s)
+    L += ["## 0c. LLM 점수 분포", "", "| 데이터셋 | step | 평균 | A | B | C | 추론 없는 step | 보정 받은 step | train_action=False |", "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for ds, ss in sorted(sc_by.items()):
+        cg = collections.Counter(s["llm_score_grade"] for s in ss)
+        L.append(f"| `{ds}` | {len(ss)} | {sum(s['llm_score'] for s in ss) / len(ss):.1f} | {cg['A']} | {cg['B']} | {cg['C']} | "
+                 f"{sum(s['q5_reasoning_quality'] is None and s['q2_reasoning_matches_page'] is None for s in ss)} | {sum(s['llm_score_adj'] != 0 for s in ss)} | "
+                 f"{sum(not s['train_action'] for s in ss)} |")
+    L.append("")
+    with (td / "cross_rule_llm.csv").open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["unit", "dataset", "rule_grade", "llm_score_grade", "n"])
+        for unit, B in (("step", bs), ("trajectory", bt)):
+            for ds in sorted(B):
+                for (rg, g), n in sorted(B[ds].items()):
+                    w.writerow([unit, ds, rg, g, n])
     # 1) 규칙 등급 × LLM 등급 (step)
     L += ["## 1. 규칙 등급 × LLM 등급 (step 단위)", "", "행 하나 = step 하나로 맞춰지는 데이터셋만 (행 하나가 trajectory 전체인 데이터셋은 2절). "
           "**굵은 칸이 사람 확인 대상**: 규칙 A·B 인데 LLM C, 규칙 C·drop 인데 LLM A.", ""]
@@ -634,7 +724,6 @@ def cmd_report(a):
         if s["rule_grade"]:
             by[s["dataset"]][(s["rule_grade"], s["llm_grade"])] += 1
             by["(전체)"][(s["rule_grade"], s["llm_grade"])] += 1
-    R = ["A", "B", "C", "review", "drop"]
     L += ["| 데이터셋 | 규칙 \\ LLM | " + " | ".join(G3) + " | 일치 |", "|---|---|" + "---:|" * (len(G3) + 1)]
     for ds in sorted(by, key=lambda d: (d != "(전체)", d)):
         c = by[ds]
@@ -685,7 +774,7 @@ def cmd_report(a):
         or (s["dataset_outcome"] and s["e1_outcome"] and s["dataset_outcome"] != s["e1_outcome"])
     with (td / "human_check_traj.csv").open("w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["traj_uid", "step", "uid", "dataset", "어긋남", "rule_grade", "rule_cases", "llm_grade", "q1", "q1_why", "q2", "q2_why", "q5", "q5_why",
+        w.writerow(["traj_uid", "step", "uid", "dataset", "어긋남", "rule_grade", "rule_cases", "llm_grade", "llm_score", "llm_score_grade", "train_action", "q1", "q1_why", "q2", "q2_why", "q5", "q5_why",
                     "q4", "q4_why", "problem", "recovered_at", "e1_outcome", "dataset_outcome", "check", "memo"])
         byd = collections.defaultdict(list)
         for s in SJ:
@@ -697,9 +786,10 @@ def cmd_report(a):
             rng.shuffle(rest)
             for s in (H + rest)[:a.human_n]:
                 w.writerow([s["traj_uid"], s["step"], s["uid"] or "", ds, "예" if hot(s) else "", s["rule_grade"] or "", " ".join(s["rule_cases"] or []),
-                            s["llm_grade"], s["q1_action_correct"], s["q1_why"], s["q2_reasoning_matches_page"], s["q2_why"], s["q5_reasoning_quality"],
+                            s["llm_grade"], s["llm_score"], s["llm_score_grade"], "" if s["train_action"] else "아니오", s["q1_action_correct"], s["q1_why"], s["q2_reasoning_matches_page"], s["q2_why"], s["q5_reasoning_quality"],
                             s["q5_why"], s["q4_learning_value"], s["q4_why"], s["problem"], s["recovered_at"], s["e1_outcome"], s["dataset_outcome"] or "", "", ""])
-    log.info("끝: %s · %s · %s · %s", td / "judgments_traj.jsonl", td / "judgments_steps.jsonl", td / "stage3_traj.md", td / "human_check_traj.csv")
+    log.info("끝: %s · %s · %s · %s · %s", td / "judgments_traj.jsonl", td / "judgments_steps.jsonl", td / "stage3_traj.md", td / "human_check_traj.csv",
+             td / "cross_rule_llm.csv")
 
 
 # --------------------------------------------------------------------------- main
@@ -726,6 +816,7 @@ def main(argv=None):
     p.add_argument("--traj", type=Path, required=True)
     p.add_argument("--responses", type=Path, nargs="+")
     p.add_argument("--human-n", type=int, default=50, help="사람 확인용 데이터셋마다 step 수 (어긋난 것 먼저)")
+    p.add_argument("--score-config", type=Path, help=f"LLM step 점수 설정 JSON (기본 {SCORE_CONFIG.name})")
     a = ap.parse_args(argv)
     if not a.cmd:
         ap.print_help()

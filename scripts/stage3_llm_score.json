@@ -1,0 +1,19 @@
+{
+  "_설명": "Stage 3 v4 LLM step 점수 (12/23 하영님과 정함). 숫자는 하영님이 바꾼다. 코드는 stage3_traj.llm_step_score. 키 이름은 바꾸지 말 것.",
+  "version": "s1-2026-12-23",
+  "q_to_100": 20,
+  "weights": {"q1_action_correct": 0.5, "q2_reasoning_matches_page": 0.25, "q5_reasoning_quality": 0.25},
+  "_weights": "값이 있는 q 만으로 가중 평균 (null 은 빼고 나머지 가중치를 다시 1 로). 추론이 없으면 q2 · q5 가 null → q1 만.",
+  "trajectory_adjust": {
+    "success": {"before": 0, "after": 0},
+    "partial": {"before": -10, "after": -20},
+    "fail": {"before": 0, "after": -20},
+    "unknown": {"before": 0, "after": 0}
+  },
+  "_trajectory_adjust": "before = first_wrong_step 보다 앞 step, after = first_wrong_step 과 그 뒤. first_wrong_step 이 null 이면 모두 before. unknown = e1_outcome 없음.",
+  "wasted_in_success": -20,
+  "q3_not_task_max": 1,
+  "q3_not_task_factor": 0.0,
+  "_q3": "q3_task_clear 가 q3_not_task_max 이하이면 (과제가 아님) 모든 step 점수에 q3_not_task_factor 를 곱한다.",
+  "cut": {"A": 90, "B": 70}
+}
