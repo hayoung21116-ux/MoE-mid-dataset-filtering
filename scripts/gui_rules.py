@@ -274,10 +274,22 @@ def g1(s):
     return "G1-a", 0, fn
 
 
+NON_GUI_FN = re.compile(r"(?i)summary|answer|finish|report")
+# GUI 과제에 흔한 동사 (R9 의 VERB 는 웹 과제로 만들어 turn · insert · enable 등이 없다. 12/23 사내: "Turn off Flash Fill…" 이 G12-d)
+GUI_VERBS = {"turn", "insert", "enable", "disable", "format", "freeze", "unfreeze", "merge", "unmerge", "wrap", "adjust", "resize",
+             "align", "center", "highlight", "protect", "unprotect", "replace", "transpose", "alphabetize", "demonstrate", "hide",
+             "unhide", "show", "apply", "bold", "italicize", "underline", "indent", "group", "ungroup", "split", "duplicate",
+             "copy", "paste", "cut", "undo", "redo", "zoom", "pin", "unpin", "lock", "unlock", "collapse", "expand", "toggle",
+             "switch", "reset", "restore", "clear", "fill", "calculate", "sum", "average", "round", "number", "label", "name",
+             "rotate", "crop", "flip", "resize", "draw", "add", "attach", "embed", "link", "unlink", "accept", "reject",
+             "track", "spell", "proofread", "check", "configure", "customize", "personalize", "set", "change", "modify"}
+
+
 def g2(s):
-    lab = str((s["action"] or {}).get("control_label") or "").strip()
-    if not lab or not s.get("n_ctl"):
-        return None   # 대상 없는 action (단축키 · 좌표만) 또는 목록 없음 (G5)
+    a = s["action"] or {}
+    lab = str(a.get("control_label") or "").strip()
+    if not lab or not s.get("n_ctl") or NON_GUI_FN.search(a.get("function") or "") or not lab.isdigit():
+        return None   # 대상 없는 action (단축키 · 좌표만), 목록 없음 (G5), 끝 보고 (`summary [H5]` 의 H5 는 셀 이름)
     if s.get("target"):
         return "G2-a", 0, ""
     return "G2-b", CRIT, f"label {lab} 가 컨트롤 목록({s['n_ctl']}개)에 없음"
@@ -385,6 +397,10 @@ def desktop_rules(rows: list[dict], vocab, rr) -> dict:
             if v:
                 res[g].append((i,) + tuple(v))
         x = rr.r9(dict(instruction=s.get("request") or ""), vocab)
+        w = (s.get("request") or "").split()
+        if x and x[0] == "R9-d" and w and w[0].lower().strip(",.") in GUI_VERBS:   # GUI 동사로 시작 → 검색어 꼴 아님. 나머지 (b · c) 는 R9 그대로
+            specific = re.search(r"\d|\"|'|[A-Z][a-z]+", " ".join(w[1:]))
+            x = ("R9-b", -10, "5단어 미만") if len(w) < 5 else ("R9-c", -10, "구체적인 대상 없음") if len(w) < 8 and not specific else ("R9-a", 0, "")
         if x:
             res["G12"].append((i, x[0].replace("R9", "G12"), x[1], x[2]))
     # trajectory 규칙: execution_id 로 묶고 step_id 순서
