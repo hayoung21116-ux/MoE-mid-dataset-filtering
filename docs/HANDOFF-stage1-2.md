@@ -98,7 +98,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 - **review 등급 없앰, R9-f → −20 (12/23).** Stage 2 등급은 A/B/C/drop. 사내에서 Stage 2 를 다시 돌려야 반영된다. 다시 돌리면 trajectory 표본 (pick) 도 바뀌므로, 이미 받은 v4 답은 예전 Stage 2 기준 규칙 등급과 비교된다.
 
-- **LLM step 점수 (12/23).** `report` 가 step 마다 `llm_score` (0–100) · `llm_score_grade` (A/B/C/drop, drop = q3 = 0 또는 q1 = 0) · `llm_drop_reason` · `train_action` 을 적고, `stage3_traj.md` 0절에 규칙 등급 × LLM 점수 등급 표, `cross_rule_llm_steps.csv · cross_rule_llm_traj.csv` 에 같은 숫자. 사내 v4 실행(trajectory 118,037개, 12/22 응답 93,606개 시점 평균 입력 3,242 · 출력 453 token · 9.2초)이 끝나면 report 만 다시 돌리면 된다. 가짜 데이터로만 확인.
+- **LLM step 점수 (12/23).** `report` 가 step 마다 `llm_score` (0–100) · `llm_score_grade` (A/B/C/drop, drop = q3 = 0 만 (12/23 q1 = 0 뺌)) · `llm_drop_reason` · `train_action` 을 적고, `stage3_traj.md` 0절에 규칙 등급 × LLM 점수 등급 표, `cross_rule_llm_steps.csv · cross_rule_llm_traj.csv` 에 같은 숫자. 사내 v4 실행(trajectory 118,037개, 12/22 응답 93,606개 시점 평균 입력 3,242 · 출력 453 token · 9.2초)이 끝나면 report 만 다시 돌리면 된다. 가짜 데이터로만 확인.
 
 - **Stage 3 trajectory 판정 v4 (12/21).** 파트장 피드백으로 모든 등급을 trajectory 단위 5% 표본으로 판정한다 (`stage3_traj.py`, `stage3-llm-judge.md` 11절). 가짜 데이터 + 가짜 API 로만 확인, 사내 실행 전. 12/18 사내에서 v3 step 판정을 후보 171,743행에 돌렸다 (약 17시간 예상, `--workers 16`).
 - **R3-d 치명 → −20 (12/21).** go-browse 실패 run 이 drop 대신 B. 사내에서 Stage 2 를 다시 돌려야 반영된다.

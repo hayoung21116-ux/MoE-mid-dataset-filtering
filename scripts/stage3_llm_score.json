@@ -1,6 +1,6 @@
 {
   "_설명": "Stage 3 v4 LLM step 점수 (12/23 하영님과 정함). 숫자는 하영님이 바꾼다. 코드는 stage3_traj.llm_step_score. 키 이름은 바꾸지 말 것.",
-  "version": "s7-2026-12-23",
+  "version": "s8-2026-12-23",
   "q_to_100": 20,
   "weights": {
     "q1_action_correct": 0.5,
@@ -34,10 +34,10 @@
   },
   "drop": {
     "q3_max": 0,
-    "q1_zero": true,
+    "q1_zero": false,
     "q1_zero_only_unrecovered": true
   },
-  "_drop": "LLM drop (12/23 하영님 결정): q3_task_clear ≤ q3_max (과제가 아님) 이면 그 trajectory 의 모든 step, q1 = 0 이면 그 step. q1_zero_only_unrecovered=true 면 뒤 step 이 고친 q1 = 0 step 은 drop 하지 않는다 (train_action=False 로만).",
+  "_drop": "LLM drop (12/23 하영님 결정): q3_task_clear ≤ q3_max (과제가 아님) 이면 그 trajectory 의 모든 step, q1 = 0 이면 그 step. q1_zero_only_unrecovered=true 면 뒤 step 이 고친 q1 = 0 step 은 drop 하지 않는다 (train_action=False 로만). 12/23 q1_zero=false (하영님 결정): step 하나를 빼면 trajectory 의 history 가 어긋나고, q1 = 0 은 이미 점수 ≤ 50 (C) · train_action=False 라 drop 이 학습에 더하는 게 없다. LLM drop = q3 = 0 만.",
   "cap_after": {
     "fail": 60
   },
