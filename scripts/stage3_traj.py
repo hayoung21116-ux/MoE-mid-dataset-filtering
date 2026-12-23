@@ -672,27 +672,28 @@ def cmd_report(a):
     R = ["A", "B", "C", "review", "drop"]
     G3 = ["A", "B", "C"]
     def cross(title, pairs_by_ds, note):
-        out = [title, ""] + ([note, ""] if note else []) + ["| 데이터셋 | 규칙 \\ LLM 점수 | A | B | C | 같은 등급 |", "|---|---|---:|---:|---:|---:|"]
+        """행 = 규칙 등급, 열 = LLM 점수 등급, 칸 = 개수. (전체) 먼저, 그다음 데이터셋마다 한 표."""
+        out = [title, ""] + ([note, ""] if note else [])
         for ds in sorted(pairs_by_ds, key=lambda d: (d != "(전체)", d)):
             c = pairs_by_ds[ds]
+            out += [f"**{ds}**" if ds == "(전체)" else f"`{ds}`", "", "| 규칙 \\ LLM | A | B | C | 합계 |", "|---|---:|---:|---:|---:|"]
             for rg in R:
-                n = sum(c[(rg, g)] for g in G3)
-                if not n:
-                    continue
                 cells = []
                 for g in G3:
                     v = c[(rg, g)]
                     hot = (rg in ("A", "B") and g == "C") or (rg in ("C", "drop") and g == "A")
-                    cells.append(f"**{v}**" if hot and v else str(v))
-                out.append(f"| {'**(전체)**' if ds == '(전체)' else f'`{ds}`'} | {rg} | " + " | ".join(cells) + f" | {sj.pct(c[(rg, rg)], n) if rg in G3 else '—'} |")
-        return out + [""]
+                    cells.append(f"**{v:,}**" if hot and v else f"{v:,}")
+                out.append(f"| {rg} | " + " | ".join(cells) + f" | {sum(c[(rg, g)] for g in G3):,} |")
+            out.append("| 합계 | " + " | ".join(f"{sum(c[(rg, g)] for rg in R):,}" for g in G3) + f" | {sum(c.values()):,} |")
+            out.append("")
+        return out
     bs = collections.defaultdict(collections.Counter)
     for s in SJ:
         if s["rule_grade"]:
             for k in (s["dataset"], "(전체)"):
                 bs[k][(s["rule_grade"], s["llm_score_grade"])] += 1
-    L += cross("## 0. 규칙 등급 × LLM 점수 등급 (step 단위)", bs, "행 하나 = step 하나 데이터셋은 행마다, 행 하나가 trajectory 전체인 데이터셋은 그 행 등급과 각 step 을 비교. "
-               "**굵은 칸 = 사람 확인 대상** (규칙 A·B ↔ LLM C, 규칙 C·drop ↔ LLM A). 같은 숫자는 cross_rule_llm.csv 에도.")
+    L += cross("## 0. 규칙 등급 × LLM 점수 등급 (step 개수)", bs, "행 = Stage 2 규칙 등급, 열 = LLM 점수 등급, 칸 = step 개수. 행 하나가 trajectory 전체인 데이터셋은 "
+               "그 행 등급을 모든 step 에 씀. **굵은 칸 = 사람 확인 대상** (규칙 A·B ↔ LLM C, 규칙 C·drop ↔ LLM A). 같은 표가 cross_rule_llm_steps.csv (trajectory 는 cross_rule_llm_traj.csv) 에도.")
     bt = collections.defaultdict(collections.Counter)
     for x in TJ:
         if x.get("llm_score_worst_grade"):
@@ -709,13 +710,16 @@ def cmd_report(a):
                  f"{sum(s['q5_reasoning_quality'] is None and s['q2_reasoning_matches_page'] is None for s in ss)} | {sum(s['llm_score_adj'] != 0 for s in ss)} | "
                  f"{sum(not s['train_action'] for s in ss)} |")
     L.append("")
-    with (td / "cross_rule_llm.csv").open("w", encoding="utf-8", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["unit", "dataset", "rule_grade", "llm_score_grade", "n"])
-        for unit, B in (("step", bs), ("trajectory", bt)):
-            for ds in sorted(B):
-                for (rg, g), n in sorted(B[ds].items()):
-                    w.writerow([unit, ds, rg, g, n])
+    # 표 모양 그대로 (행 = 규칙 등급, 열 = LLM 점수 등급, 칸 = 개수). (전체) 먼저, 그다음 데이터셋마다. LLM 점수에는 drop 이 없다.
+    for name, B in (("cross_rule_llm_steps.csv", bs), ("cross_rule_llm_traj.csv", bt)):
+        with (td / name).open("w", encoding="utf-8", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["dataset", "rule \\ llm_score"] + G3 + ["total"])
+            for ds in sorted(B, key=lambda d: (d != "(전체)", d)):
+                for rg in R:
+                    row = [B[ds][(rg, g)] for g in G3]
+                    if ds == "(전체)" or sum(row):
+                        w.writerow([ds, rg] + row + [sum(row)])
     # 1) 규칙 등급 × LLM 등급 (step)
     L += ["## 1. 규칙 등급 × LLM 등급 (step 단위)", "", "행 하나 = step 하나로 맞춰지는 데이터셋만 (행 하나가 trajectory 전체인 데이터셋은 2절). "
           "**굵은 칸이 사람 확인 대상**: 규칙 A·B 인데 LLM C, 규칙 C·drop 인데 LLM A.", ""]
@@ -789,7 +793,7 @@ def cmd_report(a):
                             s["llm_grade"], s["llm_score"], s["llm_score_grade"], "" if s["train_action"] else "아니오", s["q1_action_correct"], s["q1_why"], s["q2_reasoning_matches_page"], s["q2_why"], s["q5_reasoning_quality"],
                             s["q5_why"], s["q4_learning_value"], s["q4_why"], s["problem"], s["recovered_at"], s["e1_outcome"], s["dataset_outcome"] or "", "", ""])
     log.info("끝: %s · %s · %s · %s · %s", td / "judgments_traj.jsonl", td / "judgments_steps.jsonl", td / "stage3_traj.md", td / "human_check_traj.csv",
-             td / "cross_rule_llm.csv")
+             td / "cross_rule_llm_steps.csv")
 
 
 # --------------------------------------------------------------------------- main
