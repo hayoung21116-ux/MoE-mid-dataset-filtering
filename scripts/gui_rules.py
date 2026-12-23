@@ -254,10 +254,16 @@ def _xy(a: dict, desktop=False):
         return None
 
 
+def is_end(status) -> bool:
+    """끝 step 인가. GUI-360 은 FINISH 외에 OVERALL_FINISH 를 쓴다 (12/23 사내 로그)."""
+    st = str(status or "").upper()
+    return any(w in st for w in ("FINISH", "DONE", "FAIL", "COMPLETE"))
+
+
 def g1(s):
     a, fn = s["action"], (s["action"] or {}).get("function")
     if not fn:
-        if str(s.get("status") or "").upper() in ("FINISH", "FINISHED", "DONE", "FAIL", "FAILED"):
+        if is_end(s.get("status")):
             return "G1-e", 0, f"마지막 step ({s.get('status')})"
         return "G1-d", CRIT, f"action 없음 (status {s.get('status')})"
     args = _obj(a.get("args"))
@@ -413,7 +419,7 @@ def desktop_rules(rows: list[dict], vocab, rr) -> dict:
             # G10: 다음 화면
             nxt = steps.get(sid + 1)
             fn = (s["action"] or {}).get("function")
-            if not fn or str(s.get("status") or "").upper().startswith(("FINISH", "DONE", "FAIL")):
+            if not fn or is_end(s.get("status")):
                 res["G10"].append((i, "G10-b", 0, f"마지막 step ({s.get('status')})"))
             elif nxt is not None and s.get("ctl_hash") and rows[nxt].get("ctl_hash"):
                 if rows[nxt]["ctl_hash"] == s["ctl_hash"]:
@@ -429,7 +435,7 @@ def desktop_rules(rows: list[dict], vocab, rr) -> dict:
                 keys = json.dumps(_obj(a.get("args")), default=str)
                 if CLOSE_TEXT.match(name.strip()) or re.search(r"(?i)\{?esc(ape)?\}?", keys):
                     res["G11"].append((i, "G11-b", 0, f"오류 창 닫음: {name or keys[:30]} ('{s['err'][:40]}')"))
-                elif not a.get("function") or str(s.get("status") or "").upper().startswith(("FINISH", "FAIL")):
+                elif not a.get("function") or is_end(s.get("status")):
                     res["G11"].append((i, "G11-c", 0, f"멈춤 ('{s['err'][:40]}')"))
                 else:
                     res["G11"].append((i, "G11-d", -20, f"오류 창 '{s['err'][:50]}' 위에서 {act_text(a)[:50]}"))
