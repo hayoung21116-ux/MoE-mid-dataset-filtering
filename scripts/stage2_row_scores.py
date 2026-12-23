@@ -59,12 +59,13 @@ VOCAB_ROWS = 3000
 # 데이터셋마다 원본 id · episode · step 이 들어 있는 열 (없으면 None)
 SOURCE_ID = {"stanfordnlp/nnetnav-live": "id", "johannhartmann/nnetnav-exploration-browseruse": "id",
              "ckg/AndroidControlParsed-20k": "uid", "gui-wm/agentnet-partial-and-fail-v1": "task_id",
-             "gui-wm/agentnet-success-v1": "task_id"}
+             "gui-wm/agentnet-success-v1": "task_id", "vyokky/GUI-360": "execution_id"}
 EPISODE = {"stanfordnlp/nnetnav-live": "id", "johannhartmann/nnetnav-exploration-browseruse": "episode",
            "ckg/AndroidControlParsed-20k": "episode_id", "gui-wm/agentnet-partial-and-fail-v1": "task_id",
-           "gui-wm/agentnet-success-v1": "task_id"}
+           "gui-wm/agentnet-success-v1": "task_id", "vyokky/GUI-360": "execution_id"}
 STEP = {"johannhartmann/nnetnav-exploration-browseruse": "step", "ckg/AndroidControlParsed-20k": "step_id",
-        "gui-wm/agentnet-partial-and-fail-v1": "step", "apurvaga/go-browse-wa": "step_number"}
+        "gui-wm/agentnet-partial-and-fail-v1": "step", "apurvaga/go-browse-wa": "step_number",
+        "vyokky/GUI-360": "step_id"}
 
 
 # --------------------------------------------------------------------------- 도구
@@ -135,9 +136,9 @@ def decision(d: dict) -> tuple[str, list[str]]:
     if kept / n < 0.30:
         holds.append(f"치명으로 버린 뒤 A+B 가 {kept / n:.0%} (< 30%)"
                      + (f", 의심 {rv / n:.0%} 는 Stage 3 확인 뒤 다시 판정" if rv else ""))
-    g1 = d.get("g1_unnamed_rate")
+    g1 = d.get("unnamed_click_rate")
     if g1 is not None and g1 >= 0.5:
-        holds.append(f"G1 이름 없는 click {g1:.0%} (≥ 50%)")
+        holds.append(f"이름 없는 대상 click {g1:.0%} (≥ 50%, G2-b · G3-d · G4-b)")
     if holds:
         return "보류", holds
     dr, mean = d["drop_rate"], d["mean_score_kept"] or 0
@@ -170,7 +171,7 @@ def load_dataset_rows(entry: dict, limit: int | None, sample_eps: int | None, se
     split = dl.choose_split(entry, sp)
     if not split:
         raise RuntimeError(f"읽을 데이터 파일이 없음: {path}")
-    rows = list(dl.iter_rows(sp[split], limit=limit))
+    rows = [rr.slim_row(entry["id"], r) for r in dl.iter_rows(sp[split], limit=limit)]   # 큰 행은 읽는 즉시 줄임 (GUI-360)
     idx = list(range(len(rows)))
     mode = f"first {limit}" if limit else "all"
     if sample_eps:
@@ -206,7 +207,7 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
     applied_c, review_c = collections.Counter(), collections.Counter()
     scores_kept = []
     cat = entry.get("category")  # Stage 1 의 폴더 (browser-use / gui-agent). 없으면 adapter 목록으로
-    domain = ("gui" if cat == "gui-agent" else "browser") if cat else ("gui" if ds in rr.GUI_DATASETS else "browser")
+    domain = ("gui" if cat == "gui-agent" else "browser") if cat else ("gui" if ds in rr.GUI_DATASETS + rr.DESKTOP_DATASETS else "browser")
     for i, r in enumerate(rows):
         cases = sorted(per_row.get(i, []), key=lambda c: planned.index(c["rule"]))
         score, grade, crit = grade_of(cases)
@@ -237,7 +238,8 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
         if grade == "A" and all(c["case"].endswith("-a") or c["points"] == 0 for c in cases):
             case_rows[(ds, "A-sample")].append((uid, i, "규칙에 안 걸린 A 행 (놓친 문제가 있는지)"))
     n = len(rows)
-    g1 = [c for (rule, case, _, _, _), v in cases_c.items() for c in [case] * v if rule == "G1"]
+    n_tgt = sum(v for (rule, *_), v in cases_c.items() if rule == "G2")   # 대상이 있는 click 수 (G2 는 대상마다 한 번)
+    n_unnamed = sum(v for (_, case, *_), v in cases_c.items() if case in ("G2-b", "G3-d", "G4-b"))
     d = dict(type="dataset", run_id=run_id, dataset=ds, split=split, domain=domain, path=entry["path"], sample_mode=mode,
              adapter_source=rr.adapter_source(ds),
              rows_scored=n, rules_applied=planned, rules_not_run=rr.rules_not_run(ds, planned, set(applied_c), domain=domain), grades={k: grades.get(k, 0) for k in GRADES},
@@ -245,7 +247,7 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
              review_rate=round(grades.get("review", 0) / n, 4) if n else None, review_cases=dict(review_c),
              mean_score_kept=round(sum(scores_kept) / len(scores_kept), 2) if scores_kept else None,
              kept_rows_AB=grades["A"] + grades["B"], top_critical=dict(crit_c.most_common(5)), errors=dict(err_c),
-             g1_unnamed_rate=round(sum(c in ("G1-d", "G1-e", "G1-f") for c in g1) / len(g1), 4) if g1 else None,
+             unnamed_click_rate=round(n_unnamed / n_tgt, 4) if n_tgt else None,
              seconds=round(time.time() - t0, 1))
     d["decision"], d["hold_reasons"] = decision(d)
     cases_out = []
@@ -336,7 +338,7 @@ def score_generic(entry: dict, x: dict, args, run_id: str, fout, rng: random.Ran
              drop_rate=round(grades["drop"] / n, 4) if n else None,
              review_rate=round(grades.get("review", 0) / n, 4) if n else None, review_cases={},
              mean_score_kept=round(sum(scores_kept) / len(scores_kept), 2) if scores_kept else None,
-             kept_rows_AB=grades["A"] + grades["B"], top_critical=dict(crit_c.most_common(5)), errors={}, g1_unnamed_rate=None,
+             kept_rows_AB=grades["A"] + grades["B"], top_critical=dict(crit_c.most_common(5)), errors={}, unnamed_click_rate=None,
              seconds=round(time.time() - t0, 1), auto_status=x.get("auto_status"), text_fields=tf.plan_desc(plan), text_plan=plan,
              decision=HOLD_NOT_TRAJ,
              hold_reasons=["trajectory 아님 후보 — 일반 텍스트 규칙 N1–N5 만 적용 (의미 판정은 Stage 3)"] + list(x.get("hold_reasons", [])[1:]))

@@ -15,6 +15,7 @@ import argparse
 import collections
 import json
 import re
+import sys
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -30,6 +31,7 @@ DATASETS = [
     "gui-wm/agentnet-success-v1",
     "apurvaga/go-browse-wa",
     "ckg/AndroidControlParsed-20k",
+    "vyokky/GUI-360",   # 12/23: Windows Office. G1–G13 (gui_rules.py)
 ]
 # 우리가 평가에 쓰는 벤치마크. 여기에 없는 벤치와 겹치면 기록만 하고 감점하지 않는다 (R10).
 # 2026-12-10: WebArena 로는 평가하지 않음. 나중에 쓰게 되면 "webarena" 를 넣으면 R10-b −20, R10-c 치명으로 돌아간다.
@@ -140,6 +142,7 @@ def jaccard(a: set, b: set) -> float:
 
 # --------------------------------------------------------------------------- 설정 기반 adapter (adapters.json)
 import stage2_adapters as sa  # noqa: E402
+import gui_rules as gr  # noqa: E402
 
 ADAPTERS: dict[str, dict] = {}
 
@@ -179,8 +182,11 @@ DATASET_ONLY = "데이터셋 전용 코드라 설정 · 자동 adapter 에는 �
 
 
 R_RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13")
-G_RULES = ("G1", "G2", "G3", "G4")
-G_NO_CODE = "G 규칙 코드는 Android view hierarchy 형식(AndroidControlParsed)만 읽음"
+G_RULES = gr.G_RULES   # 12/23: G1–G13 (예전 G1–G4 는 G2–G7 로 옮김)
+G_NO_CODE = "G 규칙 코드는 GUI-360 (G1–G13) · AndroidControlParsed (G2–G7) 형식만 읽음"
+DESKTOP_DATASETS = gr.DESKTOP_DATASETS
+GUI_ONLY_G = "GUI-360 은 R 대신 G1–G13 으로 본다 (12/23)"
+ANDROID_R = "Android 는 아직 R 규칙이 본다 (R1 · R4 · R6 · R8 · R9 · R13). G 로 옮기기 전"
 GENERIC_REASON = "일반 텍스트 데이터셋 (Stage 1: trajectory 아님 후보) → N1–N5 만 건다"
 
 
@@ -191,6 +197,13 @@ def rules_not_run(ds: str, planned=(), judged=(), domain: str | None = None, gen
     if generic:
         return {r: (GENERIC_REASON if r[0] == "R" else G_NO_CODE) for r in R_RULES + G}
     out = {}
+    if ds in DESKTOP_DATASETS:
+        for r in R_RULES + G:
+            if r[0] == "R":
+                out[r] = GUI_ONLY_G
+            elif r not in judged:
+                out[r] = "이 데이터셋에서 판단할 행이 없음 (대상 · 좌표 · 다음 step 이 없는 action 등)"
+        return out
     if ds in DATASETS:
         for r in R_RULES + G:
             if r in planned:
@@ -204,7 +217,7 @@ def rules_not_run(ds: str, planned=(), judged=(), domain: str | None = None, gen
             elif r in ("R3", "R5"):
                 out[r] = "이 데이터셋용 코드 없음 (결과 라벨 · 다음 관찰 연결)"
             elif r.startswith("G"):
-                out[r] = G_NO_CODE
+                out[r] = ANDROID_R if ds in GUI_DATASETS else G_NO_CODE
             else:
                 out[r] = "이 데이터셋에 거는 코드 없음 (row_rules_sim.PLAN)"
         return out
@@ -300,6 +313,9 @@ def adapt(ds: str, rows: list[dict]) -> list[dict]:
             s["obs"] = r["observation"]
             s["instruction"] = r["objective"]
             s["raw_output"] = r["executed"] or ""
+        elif ds in DESKTOP_DATASETS:
+            s.update(gr.adapt_gui360(r))
+            s["extra"] = {}
         elif ds == "ckg/AndroidControlParsed-20k":   # 12/17: R 규칙도 걸려고 (그 전에는 G1–G4 만)
             M = {m["role"]: m["content"] for m in r["messages"]}
             s["id"] = str(r.get("episode_id"))
@@ -319,7 +335,7 @@ def adapt(ds: str, rows: list[dict]) -> list[dict]:
 #   review 의 역할이 사라졌고, 사내 cross table 에서 review 행(R9-f)의 LLM drop 은 2.1% 뿐이라 R9-f 는 −20 감점으로 내렸다.
 #   R1-d1 · R1-d3 은 이름표일 뿐 판정 근거는 "action 을 못 뽑음" 이라 확정으로 둔다.
 REVIEW_CASES: dict[str, str] = {}   # 12/23 비움 (R9-f → −20). 다시 쓰려면 케이스를 넣으면 review 등급이 살아난다
-HEURISTIC_CASES = {"R4-f", "R6-d", "R9-b", "R9-c", "R9-d", "R9-f", "R13-b", "R13-c", "R13-d"}
+HEURISTIC_CASES = {"R4-f", "R6-d", "R9-b", "R9-c", "R9-d", "R9-f", "R13-b", "R13-c", "R13-d"} | gr.HEURISTIC_CASES
 
 
 def confidence(case: str) -> str:
@@ -862,6 +878,11 @@ VOCAB_DATASETS = ["stanfordnlp/nnetnav-live", "johannhartmann/nnetnav-exploratio
                   "weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft"]
 
 
+def slim_row(ds: str, r):
+    """Stage 2 가 행을 읽는 즉시 판정에 필요한 값만 남긴다 (행이 큰 데이터셋만. 나머지는 그대로)."""
+    return gr.slim_gui360(r) if ds in DESKTOP_DATASETS and isinstance(r, dict) else r
+
+
 def supported(ds: str) -> bool:
     """이 스크립트에 그 데이터셋을 읽는 adapter · 규칙이 있나."""
     return ds in DATASETS or ds in ADAPTERS
@@ -877,6 +898,9 @@ def _safe(rule, f, *a):
 
 def score_dataset(ds: str, rows: list[dict], vocab: Vocab, r10=None) -> dict:
     """데이터셋 하나에 걸리는 규칙을 모두 돌린다. rule -> list[(idx, id, case, score, note)]"""
+    if ds in DESKTOP_DATASETS:   # 12/23: GUI 는 G 규칙만
+        rows = [slim_row(ds, r) for r in rows]
+        return {g: [(i, str(i)) + tuple(t) for i, *t in L] for g, L in gr.desktop_rules(rows, vocab, sys.modules[__name__]).items()}
     steps = []
     for i, r in enumerate(rows):  # adapter 가 못 읽는 행은 빈 step 으로 두고 ADAPT-ERR 로 남긴다
         try:
@@ -926,10 +950,10 @@ def score_dataset(ds: str, rows: list[dict], vocab: Vocab, r10=None) -> dict:
         result["R5"] = _guard("R5", lambda: [(i, rows[i]["id"]) + tuple(t) for i, *t in r5_rows(rows)])
     if ds in GUI_DATASETS:
         try:
-            for g, L in g_rules(rows).items():
+            for g, L in gr.android_rename(g_rules(rows)).items():   # 12/23: 예전 G1–G4 → 새 G2–G7
                 result[g] = [(i, str(i)) + tuple(t) for i, *t in L]
         except Exception as e:
-            result["G1"] = _guard("G", lambda: (_ for _ in ()).throw(e))
+            result["G2"] = _guard("G", lambda: (_ for _ in ()).throw(e))
     return result
 
 

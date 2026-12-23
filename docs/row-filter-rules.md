@@ -94,6 +94,8 @@ best(✅)와 worst(❌)를 열로 나눠 나란히 비교할 수 있게 했다. 
 
 ### GUI 만의 추가 처리
 
+> **12/23: 이름이 바뀜.** GUI 규칙은 이제 G1–G13 (`SCORE-RULES.md` 1-3절, `scripts/gui_rules.py`). 아래 예전 G1 = 지금 G2 · G3 · G4, G2 = G7, G3 = G6, G4 = G5.
+
 데스크톱·모바일 GUI 데이터는 action 이 **좌표**인 경우가 많아, R1~R13 전에 좌표를 텍스트 관찰과 이어 주는 처리가 필요하다.
 예시는 `ckg/AndroidControlParsed-20k` 앞 300행을 스크립트로 훑은 결과(2026-12-10)와 `samples.json` 에서 찾았다.
 

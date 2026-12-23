@@ -345,6 +345,8 @@ step 행 데이터셋은 같은 episode 의 step 끼리 instruction 이 같으�
 
 ## GUI 추가 처리 (`ckg/AndroidControlParsed-20k` 앞 300행)
 
+> **12/23: 이름이 바뀜.** GUI 규칙은 이제 G1–G13 (`SCORE-RULES.md` 1-3절, `scripts/gui_rules.py`). 아래 예전 G1 = 지금 G2 · G3 · G4, G2 = G7, G3 = G6, G4 = G5.
+
 ### G1. 좌표 → 요소
 
 | 케이스 | 판별 | 점수 | 이유 |
