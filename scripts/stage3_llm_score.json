@@ -1,6 +1,6 @@
 {
   "_설명": "Stage 3 v4 LLM step 점수 (12/23 하영님과 정함). 숫자는 하영님이 바꾼다. 코드는 stage3_traj.llm_step_score. 키 이름은 바꾸지 말 것.",
-  "version": "s6-2026-12-23",
+  "version": "s7-2026-12-23",
   "q_to_100": 20,
   "weights": {
     "q1_action_correct": 0.5,
@@ -39,8 +39,7 @@
   },
   "_drop": "LLM drop (12/23 하영님 결정): q3_task_clear ≤ q3_max (과제가 아님) 이면 그 trajectory 의 모든 step, q1 = 0 이면 그 step. q1_zero_only_unrecovered=true 면 뒤 step 이 고친 q1 = 0 step 은 drop 하지 않는다 (train_action=False 로만).",
   "cap_after": {
-    "fail": 60,
-    "partial": 60
+    "fail": 60
   },
-  "_cap_after": "12/23 하영님 결정: 이 결과(e1)의 trajectory 에서 첫 실수와 그 뒤 step 은 점수를 이 값 이하로 묶고(C) train_action=False. 예: 빨간 셔츠 과제에서 파란 셔츠를 장바구니에 담는 step. partial 도 같음 (12/23)."
+  "_cap_after": "12/23 하영님 결정: 이 결과(e1)의 trajectory 에서 첫 실수와 그 뒤 step 은 점수를 이 값 이하로 묶고(C) train_action=False. 예: 빨간 셔츠 과제에서 파란 셔츠를 장바구니에 담는 step. partial 은 cap 없음 (12/23: 실수 뒤 step 이 과제의 다른 부분을 맞게 한 것일 수 있음)."
 }
