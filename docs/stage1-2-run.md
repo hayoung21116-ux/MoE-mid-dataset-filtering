@@ -43,7 +43,16 @@ python scripts/stage2_row_scores.py score --stage1 latest --limit 2000
 
 ```bash
 # 본 실행: 전체 행. Stage 1 통과 + 보류 데이터셋을 점수 매김 (제외는 뺌). 통과만 하려면 --only-passed
-python scripts/stage2_row_scores.py score --stage1 latest
+# 큰 데이터셋(agentnet-success-v1 · GUI-360 등)은 기본 300초에 못 끝나므로 --dataset-timeout 10800
+python scripts/stage2_row_scores.py score --stage1 latest --workers 4 --dataset-timeout 10800
+```
+
+```bash
+# 일부 데이터셋만 다시 돌려 이미 있는 Stage 2 폴더에 합치기 (12/23: 시간 초과로 빠진 데이터셋)
+python scripts/stage2_row_scores.py score --stage1 latest --dataset-timeout 10800 \
+    --resume runs/<실행>/stage2-<MMDD-HHMMSS> --only "gui-wm/agentnet-success-v1,vyokky/GUI-360"
+# → 그 폴더의 stage2_rows.jsonl · stage2_summary.jsonl · verify_samples.csv 에서 두 데이터셋만 바뀐다.
+#   R9 사전은 전체 실행과 같은 데이터셋으로 만들어 점수가 같다. summary 에 type=resume 줄이 더해지고 로그는 이어 쓴다.
 ```
 
 ```bash

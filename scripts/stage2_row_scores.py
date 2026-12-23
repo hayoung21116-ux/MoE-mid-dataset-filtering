@@ -682,6 +682,12 @@ def cmd_score(args):
         if d is None:
             raise SystemExit(f"--stage1 latest: {args.runs_dir}/*/stage1/stage1_gates.json 이 없습니다")
         args.stage1 = d / "stage1_gates.json"
+    if args.resume:   # 12/23: 이미 있는 Stage 2 폴더에 일부 데이터셋만 다시 돌려 합친다 (시간 초과로 빠진 데이터셋 등)
+        if not args.only:
+            raise SystemExit("--resume 에는 --only 로 다시 돌릴 데이터셋을 적어야 합니다")
+        if not (args.resume / "stage2_summary.jsonl").exists():
+            raise SystemExit(f"--resume: {args.resume}/stage2_summary.jsonl 이 없습니다")
+        args.out = args.resume
     if args.out is None:  # Stage 1 과 같은 실행 폴더에 둔다. 이미 있으면 stage2-HHMM
         if args.stage1:
             base = args.stage1.parent.parent / ("stage2-draft" if args.draft else "stage2")
@@ -709,10 +715,18 @@ def cmd_score(args):
             if e["id"] not in have and not args.stage1:
                 p = dl.resolve(e, args.data_root)
                 entries.append(dict(id=e["id"], path=str(p) if p else None))
-    run_line = dict(type="run", run_id=run_id, schema=SCHEMA_VERSION, started=dt.datetime.now().isoformat(timespec="seconds"),
+    all_entries = list(entries)
+    only = [x.strip() for x in (args.only or "").split(",") if x.strip()]
+    if only:
+        unknown = sorted(set(only) - {e["id"] for e in entries})
+        if unknown:
+            raise SystemExit(f"--only: Stage 1 에서 점수 대상이 아닌 데이터셋: {unknown}")
+        entries = [e for e in entries if e["id"] in only]
+        log.info("--only: %d개만 돌림 %s%s", len(entries), only, f" → {out} 에 합침" if args.resume else "")
+    run_line = dict(type="resume" if args.resume else "run", run_id=run_id, schema=SCHEMA_VERSION, started=dt.datetime.now().isoformat(timespec="seconds"),
                     git_commit=git_commit(), argv=sys.argv, eval_benchmarks=sorted(rr.EVAL_BENCHMARKS),
                     draft=bool(args.draft), paused_rules=PAUSED_RULES, grade_thresholds=dict(A=GRADE_A, B=GRADE_B), weights=WEIGHT,
-                    datasets=[e["id"] for e in entries])
+                    datasets=[e["id"] for e in entries], dataset_timeout=args.dataset_timeout)
     log.info("Stage 2 시작 run_id=%s commit=%s 데이터셋 %d개 limit=%s sample_episodes=%s",
              run_id, run_line["git_commit"], len(entries), args.limit, args.sample_episodes)
     auto_res = {}
@@ -725,9 +739,14 @@ def cmd_score(args):
             for ds, r in auto_res.items():
                 if r["status"] == "ok":
                     rr.register_adapter(ds, r["entry"], "auto")
-            (out / "adapters.auto.json").write_text(json.dumps({ds: r["entry"] for ds, r in auto_res.items() if r["entry"]},
-                                                               ensure_ascii=False, indent=1), encoding="utf-8")
-            (out / "adapters.auto.md").write_text(ac.report_md(auto_res), encoding="utf-8")
+            aj = {ds: r["entry"] for ds, r in auto_res.items() if r["entry"]}
+            md_name = "adapters.auto.md"
+            if args.resume:   # 합치기: 예전 추정은 남기고 이번 데이터셋만 덮어쓴다
+                old = out / "adapters.auto.json"
+                aj = {**(json.loads(old.read_text(encoding="utf-8")) if old.exists() else {}), **aj}
+                md_name = f"adapters.auto-{run_id}.md"
+            (out / "adapters.auto.json").write_text(json.dumps(aj, ensure_ascii=False, indent=1), encoding="utf-8")
+            (out / md_name).write_text(ac.report_md(auto_res), encoding="utf-8")
             c = collections.Counter(r["status"] for r in auto_res.values())
             log.warning("자동 adapter: 사용 %d · 확인 필요 %d · 제외 후보 %d → %s (사용된 것은 summary 의 adapter_source=auto)",
                         c["ok"], c["review"], c["skip"], out / "adapters.auto.md")
@@ -757,14 +776,15 @@ def cmd_score(args):
         for x in no_ad:
             e = next(y for y in entries if y["id"] == x["dataset"])
             todo_rows.append(dict(dataset=e["id"], category=e.get("category"), path=e.get("path"), **survey_columns(e, args.dataset_timeout)))
-        write_adapter_todo(out, todo_rows)
+        write_adapter_todo(out if not args.resume else out / f"resume-{run_id}", todo_rows)
         log.warning("점수 못 매긴 %d개 = 보류(trajectory 아님 후보 — 관찰 열 없음, 제외 아님) %d + adapter 없음(자동 추정이 못 풂) %d. "
                     "열 이름 · 형식은 %s, 자동 추정 사유는 summary 의 hold_reasons · %s",
                     len(no_ad), n_hold, len(no_ad) - n_hold, out / "adapter_todo.md", out / "adapters.auto.md")
     # R9 가 쓰는 '아는 단어' 사전: 이번에 돌리는 데이터셋들의 관찰 앞부분으로 만든다
     vocab_rows = {}
     vocab_n = min(args.limit, VOCAB_ROWS) if args.limit else VOCAB_ROWS   # --draft · --limit 이면 사전도 그만큼만
-    vocab_todo = [e for e in todo if e["id"] in rr.VOCAB_DATASETS]
+    # --only 로 일부만 돌려도 사전은 전체 실행과 같은 데이터셋으로 만든다 (R9 점수가 달라지지 않게)
+    vocab_todo = [e for e in (all_entries if only else todo) if e["id"] in rr.VOCAB_DATASETS and e.get("path") and rr.supported(e["id"])]
     log.info("R9 사전용으로 %d개 데이터셋의 앞 %d행씩 읽습니다", len(vocab_todo), vocab_n)
     for k, e in enumerate(vocab_todo, 1):
         t0 = time.time()
@@ -800,7 +820,27 @@ def cmd_score(args):
     else:
         results.update(_run_pool(tasks, workers, args, run_id))
     picks, summary = [], [run_line]
+    redo = {e["id"] for e in entries}
+    if args.resume:   # 예전 결과에서 다시 돈 데이터셋을 빼고 남긴다 (rows 는 다시 쓰기 전에 옮겨 둠)
+        old_rows = out / f"stage2_rows.jsonl.before-{run_id}"
+        if (out / "stage2_rows.jsonl").exists():
+            os.replace(out / "stage2_rows.jsonl", old_rows)
+        old_sum = [json.loads(l) for l in (out / "stage2_summary.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+        summary = [x for x in old_sum if x.get("dataset") not in redo] + [run_line]
+        if (out / "verify_samples.csv").exists():
+            with (out / "verify_samples.csv").open(encoding="utf-8-sig") as f:
+                picks = [r for r in csv.DictReader(f) if r.get("dataset") not in redo]
     with (out / "stage2_rows.jsonl").open("w", encoding="utf-8") as fout:
+        if args.resume and old_rows.exists():
+            keys = [f'"{d}' for d in redo]
+            kept = 0
+            with old_rows.open(encoding="utf-8") as fin:
+                for line in fin:
+                    if any(k in line for k in keys) and json.loads(line).get("dataset") in redo:
+                        continue
+                    fout.write(line)
+                    kept += 1
+            log.info("예전 행 %d개를 남기고 다시 돈 %d개 데이터셋의 행을 바꿉니다", kept, len(redo))
         for t in tasks:
             r = results.get(t[0])
             if r is None:
@@ -831,7 +871,9 @@ def cmd_score(args):
         for x in summary:
             f.write(json.dumps(x, ensure_ascii=False) + "\n")
     write_verify(out / "verify_samples.csv", picks)
-    log.info("Stage 2 끝: %s (확인용 표본 %d행)", out, len(picks))
+    if args.resume and old_rows.exists():
+        old_rows.unlink()   # 합치기가 끝났으면 옮겨 둔 예전 rows 는 지운다 (디스크)
+    log.info("Stage 2 끝: %s (확인용 표본 %d행)%s", out, len(picks), f" · 다시 돈 데이터셋 {sorted(redo)} 를 합침" if args.resume else "")
 
 
 def cmd_precision(args):
@@ -896,6 +938,8 @@ def main(argv=None):
     s.add_argument("--out", type=Path, help="결과 폴더. 없으면 Stage 1 과 같은 runs/<MMDD-HHMM>/stage2")
     s.add_argument("--runs-dir", type=Path, default=dl.RUNS_DIR)
     s.add_argument("--limit", type=int, help="데이터셋마다 앞 N행만 (시험용)")
+    s.add_argument("--only", help="이 데이터셋만 돌림 (쉼표로). --resume 과 같이 쓰면 그 폴더 결과에 합침")
+    s.add_argument("--resume", type=Path, help="이미 있는 Stage 2 폴더. --only 의 데이터셋만 다시 돌려 그 폴더의 rows · summary · verify 에 합친다")
     s.add_argument("--sample-episodes", type=int, help="데이터셋마다 무작위 episode K개만")
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--verify-k", type=int, default=20, help="케이스마다 확인용 표본 수 (A-sample 은 2배)")
