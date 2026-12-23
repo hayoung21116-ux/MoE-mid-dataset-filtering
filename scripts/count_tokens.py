@@ -665,7 +665,7 @@ def run(args, mode: str):
     if mode == "all":
         out = args.out or dl.new_run_dir("tokens-all")
     else:
-        s2 = dl.latest_run_dir("stage2", "stage2_rows.jsonl", args.runs_dir) if str(args.stage2) == "latest" else args.stage2
+        s2 = dl.current_stage2(args.runs_dir) if str(args.stage2) == "latest" else args.stage2
         if s2 is None:
             raise SystemExit("--stage2 latest: runs/*/stage2/stage2_rows.jsonl 이 없습니다")
         args.stage2 = Path(s2)

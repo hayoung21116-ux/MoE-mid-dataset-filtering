@@ -10,9 +10,9 @@
   5. q 마다 이유 (q1_why …).
 
     # 1) pick: Stage 2 결과 → trajectory 표본 (LLM 안 부름, 빠름)
-    python scripts/stage3_traj.py pick --stage2 latest                    # → <실행>/stage3/traj/traj_sample.jsonl · traj_pick.md
+    python scripts/stage3_traj.py pick --stage2 latest                    # → <stage2>/stage3/traj-v4-MMDD-HHMMSS/traj_sample.jsonl · traj_pick.md (latest = runs/<실행>/CURRENT)
     # 2) prepare: 표본 + 원본 데이터 → 요청 (데이터가 있는 서버에서)
-    python scripts/stage3_traj.py prepare --traj <실행>/stage3/traj       # → requests.jsonl · prepare.md · label_scan.md
+    python scripts/stage3_traj.py prepare --traj <stage2>/stage3/traj-v4-…  # → requests.jsonl · prepare.md · label_scan.md
     # 3) call: stage3_judge.py 의 call 을 그대로 쓴다 (proxy · Azure 설정 같음)
     python scripts/stage3_judge.py call --requests <traj>/requests.jsonl --limit 20 --shuffle
     # 4) report: 답 → 규칙 × LLM 표 · 라벨 비교 · 사람 확인용 CSV (어긋난 행 먼저)
@@ -184,9 +184,7 @@ def cmd_pick(a):
     rows_file = s2 / "stage2_rows.jsonl"
     if not rows_file.exists():
         raise SystemExit(f"{rows_file} 이 없습니다")
-    out = a.out or (s2.parent / "stage3" / "traj")
-    if out.exists() and (out / "traj_sample.jsonl").exists() and not a.out:
-        out = out.with_name(dt.datetime.now().strftime("traj-%m%d-%H%M%S"))
+    out = a.out or (s2 / "stage3" / dt.datetime.now().strftime("traj-v4-%m%d-%H%M%S"))   # 12/23: 표본을 뽑은 Stage 2 아래
     out.mkdir(parents=True, exist_ok=True)
     setup_logging(out / "traj_pick.log")
     log.info("trajectory 표본: %s → %s (%.0f%%, 최소 %d · 최대 %d, seed %d)", rows_file, out, a.frac * 100, a.min_traj, a.max_traj, a.seed)
@@ -817,7 +815,7 @@ def main(argv=None):
     p = sub.add_parser("pick", help="Stage 2 결과 → trajectory 표본")
     p.add_argument("--stage2", default="latest")
     p.add_argument("--runs-dir", type=Path, default=dl.RUNS_DIR)
-    p.add_argument("--out", type=Path, help="기본: <실행>/stage3/traj (있으면 traj-MMDD-HHMMSS)")
+    p.add_argument("--out", type=Path, help="기본: <stage2>/stage3/traj-v4-MMDD-HHMMSS")
     p.add_argument("--frac", type=float, default=DEFAULTS["frac"], help="데이터셋마다 trajectory 비율 (기본 0.05)")
     p.add_argument("--min-traj", type=int, default=DEFAULTS["min_traj"])
     p.add_argument("--max-traj", type=int, default=DEFAULTS["max_traj"])

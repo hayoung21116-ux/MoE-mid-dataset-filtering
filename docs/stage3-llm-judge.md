@@ -242,8 +242,8 @@ go-browse 는 Stage 2 adapter 가 페이지를 안 읽어서 판정 쪽에서만
 **순서.**
 ```bash
 python scripts/stage3_traj.py pick --stage2 latest
-python scripts/stage3_traj.py prepare --traj runs/<실행>/stage3/traj
-python scripts/stage3_judge.py call --requests runs/<실행>/stage3/traj/requests.jsonl --limit 20 --shuffle   # proxy · Azure 는 step 판정과 같음
-python scripts/stage3_traj.py report --traj runs/<실행>/stage3/traj
+python scripts/stage3_traj.py prepare --traj <stage2>/stage3/traj-v4-…
+python scripts/stage3_judge.py call --requests <stage2>/stage3/traj-v4-…/requests.jsonl --limit 20 --shuffle   # proxy · Azure 는 step 판정과 같음
+python scripts/stage3_traj.py report --traj <stage2>/stage3/traj-v4-…
 ```
 출력: `traj_sample.jsonl` · `traj_pick.md` · `requests.jsonl` · `labels.jsonl` · `prepare.md` · `label_scan.md` · `responses.jsonl` · `judgments_traj.jsonl` · `judgments_steps.jsonl` · `stage3_traj.md` · `human_check_traj.csv`.

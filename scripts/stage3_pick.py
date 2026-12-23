@@ -3,7 +3,7 @@
 LLM 을 부르지 않는다. stage2_rows.jsonl 을 읽고 고른 행의 목록만 쓴다 (CPU 서버에서 돌려도 된다).
 무엇을 왜 뽑는지는 docs/stage3-llm-judge.md 0 · 2절.
 
-    python scripts/stage3_pick.py --stage2 latest          # 가장 최근 runs/*/stage2 → 같은 실행 폴더의 stage3/
+    python scripts/stage3_pick.py --stage2 latest          # runs/<실행>/CURRENT (없으면 가장 최근 Stage 2) → <stage2>/stage3/pick-v3-MMDD-HHMMSS/
     python scripts/stage3_pick.py --stage2 runs/1215-1225/stage2 --seed 1
 
 데이터셋마다 묶음 (한 행이 여러 묶음에 들 수 있고, 후보 파일에는 한 번만 쓴다):
@@ -144,10 +144,10 @@ def iter_datasets(rows_file: Path):
 
 
 def resolve_stage2(arg: str, runs: Path) -> Path:
-    if arg == "latest":
-        d = dl.latest_run_dir("stage2", "stage2_rows.jsonl", runs)
+    if arg in ("latest", "current"):   # 12/23: runs/<실행>/CURRENT 가 있으면 그것 (data_loader.current_stage2)
+        d = dl.current_stage2(runs)
         if d is None:
-            raise SystemExit(f"--stage2 latest: {runs}/*/stage2(-MMDD-HHMMSS)/stage2_rows.jsonl 이 없습니다")
+            raise SystemExit(f"--stage2 latest: {runs}/*/CURRENT 도, stage2_rows.jsonl 이 있는 Stage 2 폴더도 없습니다")
         return d
     p = Path(arg)
     return p.parent if p.is_file() else p
@@ -167,7 +167,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stage2", default="latest", help="Stage 2 결과 폴더 (stage2_rows.jsonl 이 있는 곳). latest 면 가장 최근 runs/*/stage2")
     ap.add_argument("--runs-dir", type=Path, default=dl.RUNS_DIR)
-    ap.add_argument("--out", type=Path, help="기본: Stage 2 와 같은 실행 폴더의 stage3/ (있으면 stage3-HHMMSS)")
+    ap.add_argument("--out", type=Path, help="기본: <stage2>/stage3/pick-v3-MMDD-HHMMSS")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--review-max", type=int, default=DEFAULTS["review_max"])
     ap.add_argument("--bc-max", type=int, default=DEFAULTS["bc_max"])
@@ -190,8 +190,7 @@ def main(argv=None):
     if not rows_file.exists():
         raise SystemExit(f"{rows_file} 이 없습니다")
     if args.out is None:
-        base = s2.parent / "stage3"
-        args.out = base if not base.exists() else base.with_name(dt.datetime.now().strftime("stage3-%H%M%S"))
+        args.out = s2 / "stage3" / dt.datetime.now().strftime("pick-v3-%m%d-%H%M%S")   # 12/23: 표본을 뽑은 Stage 2 아래
     out: Path = args.out
     out.mkdir(parents=True, exist_ok=True)
     setup_logging(out / "stage3_pick.log")

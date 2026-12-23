@@ -688,12 +688,10 @@ def cmd_score(args):
         if not (args.resume / "stage2_summary.jsonl").exists():
             raise SystemExit(f"--resume: {args.resume}/stage2_summary.jsonl 이 없습니다")
         args.out = args.resume
-    if args.out is None:  # Stage 1 과 같은 실행 폴더에 둔다. 이미 있으면 stage2-HHMM
-        if args.stage1:
-            base = args.stage1.parent.parent / ("stage2-draft" if args.draft else "stage2")
-            args.out = base if not base.exists() else base.with_name(dt.datetime.now().strftime("stage2-draft-%m%d-%H%M%S" if args.draft else "stage2-%m%d-%H%M%S"))
-        else:
-            args.out = dl.new_run_dir("stage2", args.runs_dir)
+    if args.out is None:  # 12/23 구조: runs/<Stage 1 실행>/stage2/<MMDD-HHMM>[-label]/ (data_loader 의 runs 폴더 구조 설명)
+        label = "-".join(x for x in (args.label, "draft" if args.draft else None) if x) or None
+        run_dir = args.stage1.parent.parent if args.stage1 else dl.new_run_dir("stage2", args.runs_dir).parent
+        args.out = dl.new_stage2_dir(run_dir, label)
     out: Path = args.out
     out.mkdir(parents=True, exist_ok=True)
     setup_logging(out / "stage2.log")
@@ -874,6 +872,30 @@ def cmd_score(args):
     if args.resume and old_rows.exists():
         old_rows.unlink()   # 합치기가 끝났으면 옮겨 둔 예전 rows 는 지운다 (디스크)
     log.info("Stage 2 끝: %s (확인용 표본 %d행)%s", out, len(picks), f" · 다시 돈 데이터셋 {sorted(redo)} 를 합침" if args.resume else "")
+    update_current(out, args)
+
+
+def update_current(out: Path, args):
+    """깨끗이 끝난 전체 실행이면 runs/<실행>/CURRENT 를 이 폴더로. 아니면 이유와 직접 정하는 명령을 남긴다."""
+    if args.draft or args.limit or args.sample_episodes or (args.only and not args.resume):
+        log.info("CURRENT 는 그대로 (초안 · --limit · --sample-episodes · --only 실행)")
+        return
+    probs = dl.stage2_problems(out)
+    if probs:
+        log.warning("CURRENT 는 그대로: 점수 없는 데이터셋 %d개 %s → 다시 돌려 합치기: --resume %s --only \"…\" "
+                    "(그래도 이 결과를 쓰려면: python scripts/stage2_row_scores.py set-current %s)", len(probs), probs, out, out)
+        return
+    log.info("CURRENT → %s (%s)", out, dl.set_current(out))
+
+
+def cmd_set_current(args):
+    s2 = args.folder if args.folder.is_dir() else args.folder.parent
+    if not (s2 / "stage2_rows.jsonl").exists():
+        raise SystemExit(f"{s2}/stage2_rows.jsonl 이 없습니다")
+    probs = dl.stage2_problems(s2)
+    if probs:
+        print(f"주의: 점수 없는 데이터셋 {len(probs)}개 {probs}")
+    print(f"CURRENT → {s2} ({dl.set_current(s2)})")
 
 
 def cmd_precision(args):
@@ -938,6 +960,7 @@ def main(argv=None):
     s.add_argument("--out", type=Path, help="결과 폴더. 없으면 Stage 1 과 같은 runs/<MMDD-HHMM>/stage2")
     s.add_argument("--runs-dir", type=Path, default=dl.RUNS_DIR)
     s.add_argument("--limit", type=int, help="데이터셋마다 앞 N행만 (시험용)")
+    s.add_argument("--label", help="Stage 2 폴더 이름 끝에 붙일 짧은 이름 (예: r9f → stage2/1223-1443-r9f)")
     s.add_argument("--only", help="이 데이터셋만 돌림 (쉼표로). --resume 과 같이 쓰면 그 폴더 결과에 합침")
     s.add_argument("--resume", type=Path, help="이미 있는 Stage 2 폴더. --only 의 데이터셋만 다시 돌려 그 폴더의 rows · summary · verify 에 합친다")
     s.add_argument("--sample-episodes", type=int, help="데이터셋마다 무작위 episode K개만")
@@ -956,10 +979,12 @@ def main(argv=None):
     c.add_argument("--data-root", type=Path)
     c.add_argument("--adapters", type=Path)
     c.add_argument("--rows", type=int, default=3)
+    sc = sub.add_parser("set-current", help="runs/<실행>/CURRENT 를 이 Stage 2 폴더로 (--stage2 latest 가 고르는 것)")
+    sc.add_argument("folder", type=Path)
     p = sub.add_parser("precision", help="사람이 채운 verify_samples.csv 로 precision 계산")
     p.add_argument("csv", type=Path)
     a = ap.parse_args(argv)
-    {"score": cmd_score, "check": cmd_check, "autoconfig": cmd_autoconfig}.get(a.cmd, cmd_precision)(a)
+    {"score": cmd_score, "check": cmd_check, "autoconfig": cmd_autoconfig, "set-current": cmd_set_current}.get(a.cmd, cmd_precision)(a)
 
 
 if __name__ == "__main__":

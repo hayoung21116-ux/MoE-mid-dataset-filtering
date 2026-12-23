@@ -48,6 +48,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `stage3_pick.py` | ~240 | Stage 3 후보 고르기 (12/16). `stage2_rows.jsonl` → `stage3/stage3_candidates.jsonl`. LLM 은 안 부른다 |
 | `stage3_judge.py` | ~560 | Stage 3 GPT-6 판정 (12/17). `prepare`(후보 + 원본 → `judge/requests.jsonl`) · `call`(API, 이어서 보냄) · `export-batch` · `report`(`judgments.jsonl` · `stage3_judge.md` · `human_check.csv`) |
 | `stage3_traj.py` | ~830 | Stage 3 trajectory 판정, 프롬프트 v4 (12/21). `pick`(데이터셋마다 trajectory 5%, 30–2,000) · `prepare`(요청 · label_scan) · `report`(규칙 등급 × LLM 점수 등급 표 · 라벨 비교 · human_check_traj.csv · cross_rule_llm_steps.csv · cross_rule_llm_traj.csv). call 은 `stage3_judge.py` 것을 씀 |
+| `runs_layout.py` | ~160 | 예전 runs 폴더를 새 구조로 옮김 (`plan` / `apply`, rename 만) (12/23) |
 | `stage3_llm_score.json` | — | LLM step 점수 설정 (12/23): q 가중치 · trajectory 보정 · wasted · q3 · 등급 선. `report --score-config` 로 바꿀 수 있음 |
 | `stage3_viewer.html` | ~280 | Stage 3 후보 보기 (12/17). 데이터셋 × 묶음 표, 묶음 · branch · 데이터셋 · 등급 · 케이스로 거르기, 행마다 "왜 뽑혔고 판정 뒤 어떻게 되나", 원본 행 불러오기 (`viewer_server.py` 의 `/row`) |
 
@@ -95,6 +96,8 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 ---
 
 ## 3. 지금 상태 (2026-12-23)
+
+- **runs 폴더 구조 (12/23).** `runs/<실행>/stage2/<MMDD-HHMM>[-label]/stage3/…` + `runs/<실행>/CURRENT` (`--stage2 latest`). 예전 구조는 `runs_layout.py` 로 옮김. `stage1-2-run.md` 참고.
 
 - **Stage 2 `--only` · `--resume` (12/23).** 사내 12/23 Stage 2 재실행에서 큰 두 데이터셋이 300초 시간 초과로 빠짐 → 같은 폴더에 두 데이터셋만 다시 돌려 합치는 옵션 (`stage1-2-run.md`).
 

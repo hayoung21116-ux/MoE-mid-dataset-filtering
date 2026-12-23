@@ -47,10 +47,25 @@ python scripts/stage2_row_scores.py score --stage1 latest --limit 2000
 python scripts/stage2_row_scores.py score --stage1 latest --workers 4 --dataset-timeout 10800
 ```
 
+### runs 폴더 구조 (12/23)
+
+```
+runs/<Stage 1 실행>/
+  stage1/
+  stage2/<MMDD-HHMM>[-label]/        Stage 2 실행마다 하나 (--label r9f → 1223-1443-r9f, --draft → …-draft)
+    stage3/traj-v4-<MMDD-HHMMSS>/    trajectory 판정 — 표본을 뽑은 Stage 2 아래
+    stage3/pick-v3-<MMDD-HHMMSS>/    step 판정 후보 + judge-*/
+  CURRENT -> stage2/<…>              --stage2 latest 가 고르는 Stage 2
+```
+
+- Stage 2 가 **깨끗이 끝나면** (초안 · `--limit` 아님, 시간 초과 · 메모리 부족 · 오류인 데이터셋 없음) `CURRENT` 가 자동으로 그 폴더를 가리킨다. 아니면 그대로 두고 로그에 이유와 resume 명령을 적는다. resume 으로 빠진 데이터셋을 채우면 그때 바뀐다.
+- 직접 정하기: `python scripts/stage2_row_scores.py set-current runs/<실행>/stage2/<폴더>`
+- 예전 구조 옮기기: `python scripts/runs_layout.py plan --run runs/<실행>` 으로 보고 `apply` 로 옮김 (폴더만 rename, Stage 3 가 어느 Stage 2 에서 뽑혔는지는 그 로그에서 읽음).
+
 ```bash
 # 일부 데이터셋만 다시 돌려 이미 있는 Stage 2 폴더에 합치기 (12/23: 시간 초과로 빠진 데이터셋)
 python scripts/stage2_row_scores.py score --stage1 latest --dataset-timeout 10800 \
-    --resume runs/<실행>/stage2-<MMDD-HHMMSS> --only "gui-wm/agentnet-success-v1,vyokky/GUI-360"
+    --resume runs/<실행>/stage2/<MMDD-HHMM[-label]> --only "gui-wm/agentnet-success-v1,vyokky/GUI-360"
 # → 그 폴더의 stage2_rows.jsonl · stage2_summary.jsonl · verify_samples.csv 에서 두 데이터셋만 바뀐다.
 #   R9 사전은 전체 실행과 같은 데이터셋으로 만들어 점수가 같다. summary 에 type=resume 줄이 더해지고 로그는 이어 쓴다.
 ```

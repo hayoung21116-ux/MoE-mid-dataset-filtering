@@ -170,10 +170,10 @@ def cut(s: str, n: int) -> str:
 def resolve_stage3(arg: str, runs: Path) -> Path:
     import data_loader as dl
     if arg == "latest":
-        d = dl.latest_run_dir("stage3", "stage3_candidates.jsonl", runs)
-        if d is None:
-            raise SystemExit(f"--stage3 latest: {runs}/*/stage3(-HHMMSS)/stage3_candidates.jsonl 이 없습니다")
-        return d
+        c = list(runs.glob("**/stage3_candidates.jsonl"))   # 새 구조 (<stage2>/stage3/pick-v3-…) 와 예전 구조 둘 다
+        if not c:
+            raise SystemExit(f"--stage3 latest: {runs} 아래에 stage3_candidates.jsonl 이 없습니다")
+        return max(c, key=lambda p: p.stat().st_mtime).parent
     p = Path(arg)
     return p.parent if p.is_file() else p
 

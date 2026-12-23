@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 from pathlib import Path
 
@@ -46,6 +47,74 @@ def latest_run_dir(stage: str, need: str, runs: Path = RUNS_DIR) -> Path | None:
     같은 실행 폴더에 다시 돌려 생긴 <stage>-MMDD-HHMMSS 도 찾는다 (<stage>-draft* 는 제외)."""
     c = [p.parent for pat in (f"*/{stage}/{need}", f"*/{stage}-[0-9]*/{need}") for p in runs.glob(pat)]
     return max(c, key=lambda p: (p / need).stat().st_mtime) if c else None
+
+# --------------------------------------------------------------------------- runs 폴더 구조 (12/23, 하영님 결정)
+# runs/<Stage 1 실행>/
+#   stage1/
+#   stage2/<MMDD-HHMM>[-<label>]/      Stage 2 실행마다 하나 (stage2_rows.jsonl · stage2_summary.jsonl …)
+#     stage3/traj-v4-<MMDD-HHMM>/      Stage 3 는 그 표본을 뽑은 Stage 2 아래
+#     stage3/pick-v3-<MMDD-HHMM>/judge-…/
+#   CURRENT -> stage2/<…>              "--stage2 latest" 가 고르는 Stage 2. 깨끗이 끝난 실행만 자동으로 가리킨다
+# 예전 구조(runs/<실행>/stage2/ 에 바로 파일, stage2-MMDD-HHMMSS/, stage3/)도 읽는다. 옮기기: scripts/runs_layout.py
+CURRENT = "CURRENT"
+STAGE2_BAD = ("시간 초과", "메모리 부족", "오류")   # 이 decision 이 있는 Stage 2 는 자동으로 CURRENT 가 되지 않는다
+
+
+def new_stage2_dir(run_dir: Path, label: str | None = None) -> Path:
+    """runs/<실행>/stage2/<MMDD-HHMM>[-label]. 이미 있으면 -2, -3 …"""
+    import datetime as _dt
+    name = _dt.datetime.now().strftime("%m%d-%H%M") + (f"-{label}" if label else "")
+    p, i = run_dir / "stage2" / name, 2
+    while p.exists():
+        p, i = run_dir / "stage2" / f"{name}-{i}", i + 1
+    return p
+
+
+def run_dir_of_stage2(s2: Path) -> Path:
+    """Stage 2 폴더 → 그 Stage 1 실행 폴더. 새 구조 runs/X/stage2/<이름>, 예전 runs/X/stage2(-…)"""
+    s2 = Path(s2).resolve()
+    return s2.parent.parent if s2.parent.name == "stage2" else s2.parent
+
+
+def set_current(s2: Path) -> Path:
+    """runs/<실행>/CURRENT 를 이 Stage 2 폴더로 (상대 symlink, 바꿔치기)."""
+    s2 = Path(s2).resolve()
+    run = run_dir_of_stage2(s2)
+    link, tmp = run / CURRENT, run / f".{CURRENT}.tmp"
+    if tmp.is_symlink() or tmp.exists():
+        tmp.unlink()
+    os.symlink(os.path.relpath(s2, run), tmp)
+    os.replace(tmp, link)
+    return link
+
+
+def stage2_problems(s2: Path) -> list[str]:
+    """summary 에서 시간 초과 · 메모리 부족 · 오류로 점수가 없는 데이터셋."""
+    import json as _json
+    f = Path(s2) / "stage2_summary.jsonl"
+    if not f.exists():
+        return ["stage2_summary.jsonl 없음"]
+    last = {}
+    for line in f.read_text(encoding="utf-8").splitlines():
+        try:
+            d = _json.loads(line)
+        except ValueError:
+            continue
+        if d.get("dataset"):
+            last[d["dataset"]] = d.get("decision")
+    return [f"{ds} ({dec})" for ds, dec in sorted(last.items()) if dec in STAGE2_BAD]
+
+
+def current_stage2(runs: Path = RUNS_DIR) -> Path | None:
+    """--stage2 latest: CURRENT 가 있으면 가장 최근에 정한 것, 없으면 예전처럼 가장 최근 Stage 2 (새 · 예전 구조 둘 다)."""
+    cur = [l for l in runs.glob(f"*/{CURRENT}") if l.is_symlink() and (l.resolve() / "stage2_rows.jsonl").exists()]
+    if cur:
+        return max(cur, key=lambda l: l.lstat().st_mtime).resolve()
+    need = "stage2_rows.jsonl"
+    c = [p.parent for pat in (f"*/stage2/{need}", f"*/stage2-[0-9]*/{need}", f"*/stage2/[0-9]*/{need}") for p in runs.glob(pat)]
+    c = [d for d in c if "draft" not in d.name]
+    return max(c, key=lambda p: (p / need).stat().st_mtime) if c else None
+
 
 def read_list(path: Path) -> list[dict]:
     out = []
