@@ -1,6 +1,6 @@
 {
   "_설명": "Stage 3 v4 LLM step 점수 (12/23 하영님과 정함). 숫자는 하영님이 바꾼다. 코드는 stage3_traj.llm_step_score. 키 이름은 바꾸지 말 것.",
-  "version": "s2-2026-12-23",
+  "version": "s3-2026-12-23",
   "q_to_100": 20,
   "weights": {
     "q1_action_correct": 0.5,
@@ -33,7 +33,7 @@
     "B": 70
   },
   "drop": {
-    "q3_max": 1,
+    "q3_max": 0,
     "q1_zero": true,
     "q1_zero_only_unrecovered": true
   },

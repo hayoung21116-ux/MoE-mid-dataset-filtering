@@ -23,7 +23,7 @@ action 요소 주변 ±30줄과 추론이 말한 줄(id · 따옴표 글)만 글
 prepare.md 에 적는다 (≈0% 가 아니면 창을 넓힌다).
 등급 규칙(Q1 · Q2 → A/B/C)은 step 판정과 같다 (llm_grade).
 LLM 점수 (12/23, llm_step_score · stage3_llm_score.json): 값이 있는 q1 · q2 · q5 가중 평균 ×20 + trajectory 보정
-(e1 · first_wrong_step 앞/뒤) + 성공 run wasted −20 → A ≥ 90 · B ≥ 70 · C, drop = q3 ≤ 1 또는 q1 = 0 (안 고쳐짐). report 의 0절 = 규칙 등급 × LLM 점수 등급.
+(e1 · first_wrong_step 앞/뒤) + 성공 run wasted −20 → A ≥ 90 · B ≥ 70 · C, drop = q3 = 0 또는 q1 = 0 (안 고쳐짐). report 의 0절 = 규칙 등급 × LLM 점수 등급.
 이미 받은 responses.jsonl 에 report 만 다시 돌리면 된다 (API 안 부름). 숫자는 JSON 만 고치면 된다.
 """
 from __future__ import annotations
@@ -591,7 +591,7 @@ def llm_step_score(s: dict, traj: dict, cfg: dict) -> dict:
     """LLM step 점수 (0–100, 12/23). 규칙 점수와 따로, LLM 판정만으로 만든다 → 규칙 등급 × LLM 점수 등급 표의 한 축.
     1) 값이 있는 q (q1 · q2 · q5) 의 가중 평균 × 20. 추론이 없으면 q1 만 → 추론 없는 데이터셋이 q5 감점을 피해 가지 않는다.
     2) trajectory 보정: e1_outcome 과 step 위치 (first_wrong_step 앞 / 그 뒤).
-    3) 성공 run 의 wasted step −20. 4) drop (12/23 하영님): q3 ≤ 1 (과제 아님) 이면 모든 step, q1 = 0 (안 고쳐짐) 이면 그 step.
+    3) 성공 run 의 wasted step −20. 4) drop (12/23 하영님): q3 ≤ drop.q3_max (기본 0, 과제 아님) 이면 모든 step, q1 = 0 (안 고쳐짐) 이면 그 step.
     고쳐진 step (recovered_at) 과 q1 0–1 step 은 점수와 별개로 train_action=False (문맥엔 두고 action 은 학습 안 함 후보)."""
     W = cfg["weights"]
     have = {k: w for k, w in W.items() if s.get(k) is not None}
@@ -714,7 +714,7 @@ def cmd_report(a):
                  f"{sum(s['q5_reasoning_quality'] is None and s['q2_reasoning_matches_page'] is None for s in ss)} | {sum(s['llm_score_adj'] != 0 for s in ss)} | "
                  f"{sum(not s['train_action'] for s in ss)} |")
     L.append("")
-    # 표 모양 그대로 (행 = 규칙 등급, 열 = LLM 점수 등급, 칸 = 개수). (전체) 먼저, 그다음 데이터셋마다. LLM drop = q3 ≤ 1 또는 q1 = 0 (12/23).
+    # 표 모양 그대로 (행 = 규칙 등급, 열 = LLM 점수 등급, 칸 = 개수). (전체) 먼저, 그다음 데이터셋마다. LLM drop = q3 ≤ drop.q3_max (기본 0) 또는 q1 = 0 (12/23).
     for name, B in (("cross_rule_llm_steps.csv", bs), ("cross_rule_llm_traj.csv", bt)):
         with (td / name).open("w", encoding="utf-8", newline="") as f:
             w = csv.writer(f)
