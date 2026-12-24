@@ -53,6 +53,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `stage3_llm_score.json` | — | LLM step 점수 설정 (12/23): q 가중치 · trajectory 보정 · wasted · q3 · 등급 선. `report --score-config` 로 바꿀 수 있음 |
 | `stage3_viewer.html` | ~280 | Stage 3 후보 보기 (12/17). 데이터셋 × 묶음 표, 묶음 · branch · 데이터셋 · 등급 · 케이스로 거르기, 행마다 "왜 뽑혔고 판정 뒤 어떻게 되나", 원본 행 불러오기 (`viewer_server.py` 의 `/row`) |
 | `cross_viewer.html` | ~260 | 규칙 등급 × LLM 점수 등급 cross table (12/24). step · trajectory 단위, 데이터셋별, 칸을 누르면 표본 목록 (무작위 · 점수 순 · 찾기), 표본을 누르면 규칙 케이스 · q 점수와 이유 · 점수 계산 · 같은 trajectory 의 step · LLM 이 본 원문 (`viewer_server.py` 의 `/traj`) |
+| `stage3_cell_check.py` | ~60 | cross table 한 칸의 step 을 데이터셋마다 센다 (raw 모드 · AGENT OUTPUT 없음 · action 안 보임 · q1 ≤ 1 · 추론 없음 · problem) + 표본 (12/24) |
 
 ### 2.1 `data_loader.py`
 - `scan_root(root)` → `[{id, path, category, downloading}]`. `.cache/huggingface/download/**/*.incomplete` 가 있으면 받는 중.
