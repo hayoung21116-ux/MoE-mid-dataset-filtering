@@ -32,6 +32,8 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 
 ## 기술 결정 (왜 이렇게 만들었나)
 
+- **이미지 있는 GUI 데이터도 모으기로 (12/24, 하영님 요청).** 지금까지는 텍스트만 (`IMAGE_IGNORE`). 방향이 바뀌어 스크린샷 있는 GUI agent 데이터가 필요하다. 조사 결과는 `docs/gui-image-datasets-survey.md` (지금 목록과 겹치지 않는 것만). 12/10 "스크린샷뿐" 이유로 뺀 `OpenGVLab/GUI-Odyssey` 는 이제 후보. 아직 아무것도 받지 않았고, 범위 (grounding · 영상 포함 여부, 크기 상한) 는 하영님 결정 대기.
+
 - **Stage 1 은 데이터셋마다 앞 50행 + 카드만 본다.** 행 전체를 읽으면 사내 공유 CPU · 메모리가 모자란다. 읽은 행은 바로 버리고
   결과만 `stage1_partial.jsonl` 에 적는다 (죽으면 `--resume`).
 - **parquet 은 이미지 · binary 열을 아예 읽지 않는다** (`<bytes skipped>` 로 채움). 12/11 사내 첫 실행이 스크린샷 1GB parquet

@@ -54,6 +54,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `stage3_viewer.html` | ~280 | Stage 3 후보 보기 (12/17). 데이터셋 × 묶음 표, 묶음 · branch · 데이터셋 · 등급 · 케이스로 거르기, 행마다 "왜 뽑혔고 판정 뒤 어떻게 되나", 원본 행 불러오기 (`viewer_server.py` 의 `/row`) |
 | `cross_viewer.html` | ~260 | 규칙 등급 × LLM 점수 등급 cross table (12/24). step · trajectory 단위, 데이터셋별, 칸을 누르면 표본 목록 (무작위 · 점수 순 · 찾기), 표본을 누르면 규칙 케이스 · q 점수와 이유 · 점수 계산 · 같은 trajectory 의 step · LLM 이 본 원문 (`viewer_server.py` 의 `/traj`) |
 | `stage3_cell_check.py` | ~60 | cross table 한 칸의 step 을 데이터셋마다 센다 (raw 모드 · AGENT OUTPUT 없음 · action 안 보임 · q1 ≤ 1 · 추론 없음 · problem) + 표본 (12/24) |
+| `docs/gui-image-datasets-survey.md` | — | 이미지 있는 GUI agent 데이터셋 조사 (12/24), 지금 목록과 겹치지 않는 것 |
 | `docs/dataset-kinds-draft.md` | — | 데이터셋 종류 초안 (traj · action 없음 · 제외), 하영님 검토 대기 (12/24) |
 
 ### 2.1 `data_loader.py`
@@ -100,6 +101,8 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 ---
 
 ## 3. 지금 상태 (2026-12-24)
+
+- **이미지 있는 GUI 데이터 조사 (12/24, 하영님 요청).** `docs/gui-image-datasets-survey.md`: 지금 목록과 안 겹치는 trajectory 21개 · grounding 20여 개 · 빼야 할 것 · 이미 받은 데이터셋의 이미지 판. 받기 전 하영님 결정 대기 (`TODO.md`).
 
 - **R · G · N 규칙 묶음, N6–N11 (12/24 하영님).** R = browser-use, G = GUI agent, N = action 없는 데이터 (페이지 · HTML · 화면 · 과제 · QA). N 에 환경 내용 없음 −20 · 잘림 −20 · boilerplate −10 · 거의 중복 −10 · 쌍 불일치 −20 · 32K 초과 기록만을 더함 (`stage2_generic.py`). 사내 Stage 2 를 N 데이터셋만 다시 돌려야 반영. lclan · webchain 은 trajectory 인데 adapter 가 없어 N 으로 감 → adapter 대기.
 

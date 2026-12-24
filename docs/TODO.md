@@ -171,6 +171,7 @@
 - [ ] agentnet structure dump 받아 G adapter 만들기 (행을 읽으며 줄여야 메모리에 들어감).
 
 ## 하영님 결정을 기다리는 것 (그 밖)
+- [ ] **이미지 GUI 데이터 (12/24 조사, `gui-image-datasets-survey.md` 5절).** grounding 만 있는 데이터 · 영상 데이터를 넣나, 크기 상한, re-pack (aguvis-stage2 · Multimodal-Mind2Web) 을 받나, license 태그 없는 것 확인. 정하면 `download_datasets.py` 에 넣고 `--with-media` 로 받는다.
 - [x] **끝남 (12/23): LLM step 점수 · 규칙 × LLM 점수 표** (`stage3_llm_score.json`, DECISIONS 12/23). 12/23 LLM drop (q3 = 0 · q1 = 0) 추가. 남은 것: 규칙 A → LLM C 가 71% 인 원인 확인 (q 점수 낮음 vs run 보정), 사내 118K 결과로 report 다시 돌려 점수 분포 확인 → 숫자 조정, q4 쓸지, human_check 로 q 마다 일치율.
 - [ ] ~~**trajectory 판정(v4) 점수 넣는 법 (12/21).**~~ q5 추론 질 · e1 실패 · 성공 run 의 wasted step 을 등급에 어떻게 넣을지 (몇 점 감점, 어느 기준에서). 지금은 `stage3_traj.md` 표로만 보인다. trajectory 의 LLM 등급 = 고쳐지지 않은 step 중 가장 나쁜 등급 (잠정).
 - [ ] 뒤 step 이 고친 틀린 step (recovered_at) 을 학습에 어떻게 쓸지: history 에는 두고 그 action 은 학습하지 않을지 (loss mask).
