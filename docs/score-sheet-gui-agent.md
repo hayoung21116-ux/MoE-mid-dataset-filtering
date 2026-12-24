@@ -93,61 +93,61 @@ R1-d1 · R1-d3 은 이름표일 뿐 판정 근거는 "action 을 못 뽑음" 이
 
 | # | 규칙 | 케이스 | 점수 | 예 |
 |---|---|---|---|---|
-| G1 | action 형식 (R1) | G1-a action 을 읽음 (function + args) | 0 | `click` args `{x, y}` |
-| G1 | action 형식 (R1) | G1-b args 가 dict 가 아님 | −10 | `click` args 가 문자열 |
-| G1 | action 형식 (R1) | G1-c click 인데 좌표도 대상도 없음 (실행할 수 없음) | 치명 | `click` x · y = null, label 없음 |
-| G1 | action 형식 (R1) | G1-d action 이 없음 (마지막 step 아님) | 치명 | status CONTINUE 인데 function 없음 |
-| G1 | action 형식 (R1) | G1-e 마지막 step 이라 action 없음 | 0 | status FINISH |
-| G2 | 대상 컨트롤이 화면에 있음 (R2-d) | G2-a 대상이 화면 목록에 있음 | 0 | control_label 18 → 목록에 있음 |
-| G2 | 대상 컨트롤이 화면에 있음 (R2-d) | G2-b 대상이 화면 목록에 없음 · 좌표가 어느 노드에도 안 걸림 | 치명 | label 99 가 목록에 없음 |
-| G3 | 대상이 맞음 (R2-b) | G3-a 대상에 이름 있음 · action 의 이름과 같음 (scroll 대상은 이름 없어도) | 0 | `File Tab` = `File Tab` |
-| G3 | 대상이 맞음 (R2-b) | G3-b 자식 노드 text 로 이름 (Android) | 0 | 자식 text `'Blinds'` |
-| G3 | 대상이 맞음 (R2-b) | G3-c resource id 만 있음 (Android) | −10 | `btn_share` 만 |
-| G3 | 대상이 맞음 (R2-b) | G3-d 이름 없는 대상 | −20 | 이름 없는 `ImageView` · 이름 없는 `Pane` |
-| G3 | 대상이 맞음 (R2-b) | G3-e 이름이 다르고 누른 곳도 label 의 컨트롤 (또는 확인 못 함) | −20 | `B17` 이라 했는데 누른 곳은 `E16` |
-| G3 | 대상이 맞음 (R2-b) | G3-g 이름이 다르지만 누른 곳은 action 이 말한 컨트롤 (label 번호만 틀림) | 0 | label 은 `Transform`, 누른 곳은 `Close & Load` |
-| G3 | 대상이 맞음 (R2-b) | G3-f 입력할 수 없는 대상에 글 입력 | −20 | `set_edit_text` → `Button` |
-| G4 | 클릭 좌표가 맞음 | G4-a 좌표가 대상 상자 안 · 화면 안 | 0 | (39, 71) in [12,56,66,86] |
-| G4 | 클릭 좌표가 맞음 | G4-b 대상 상자가 8px 미만 | −20 | 폭 3px `View` (구분선) |
-| G4 | 클릭 좌표가 맞음 | G4-c 창 좌표와 데스크톱 좌표의 차이가 상자 차이와 다름 | −10 | 좌표 차 (8,8) · 상자 차 (0,0) |
-| G4 | 클릭 좌표가 맞음 | G4-d 좌표가 대상 상자 밖 | −20 | (300, 71) 인데 상자는 [12,56,66,86] |
-| G4 | 클릭 좌표가 맞음 | G4-e 좌표가 화면 밖 | 치명 | (-5, 900) · 창 1040×736 |
-| G4 | 클릭 좌표가 맞음 | G4-f 대상 상자가 0×0 (클릭이 아무 데도 안 감) | 치명 | `Desktop` 0×0 상자, 좌표 (8, 8) |
-| G5 | 화면 정보 있음 | G5-a 이름 있는 노드 · 컨트롤 있음 | 0 | 컨트롤 460개 |
-| G5 | 화면 정보 있음 | G5-b 노드는 있는데 이름 있는 것 0개 | −20 | 이름 없는 Pane 뿐 |
-| G5 | 화면 정보 있음 | G5-c 트리 · 컨트롤 목록 없음 | 치명 | 빈 목록 |
+| G1 | action 형식 (R1) | G1-a action 을 읽음 (function + args) | 0 | `click [18] 'File Tab' {"button": "left", "x": 39, "y": 71}` |
+| G1 | action 형식 (R1) | G1-b args 가 dict 가 아님 | −10 | `click('search')` — args 가 `{"x": …, "y": …}` 가 아니라 문자열 `'search'` (가상) |
+| G1 | action 형식 (R1) | G1-c click 인데 좌표도 대상도 없음 (실행할 수 없음) | 치명 | `click {"button": "left", "x": null, "y": null}`, control_label 없음 |
+| G1 | action 형식 (R1) | G1-d action 이 없음 (마지막 step 아님) | 치명 | status `CONTINUE` 인데 action `{"function": ""}` (가상) |
+| G1 | action 형식 (R1) | G1-e 마지막 step 이라 action 없음 | 0 | 마지막 step: status `OVERALL_FINISH`, action 없음 |
+| G2 | 대상 컨트롤이 화면에 있음 (R2-d) | G2-a 대상이 화면 목록에 있음 | 0 | `click [18] 'File Tab'` → 컨트롤 목록에 `[18] TabItem 'File Tab'` 있음 |
+| G2 | 대상 컨트롤이 화면에 있음 (R2-d) | G2-b 대상이 화면 목록에 없음 · 좌표가 어느 노드에도 안 걸림 | 치명 | `click [25]` 인데 컨트롤 목록은 8개뿐, `[25]` 없음 |
+| G3 | 대상이 맞음 (R2-b) | G3-a 대상에 이름 있음 · action 의 이름과 같음 (scroll 대상은 이름 없어도) | 0 | `click [18] 'File Tab'` → 대상 `TabItem 'File Tab'` · `wheel_mouse_input [55] ''` (scroll 은 이름 없어도 됨) |
+| G3 | 대상이 맞음 (R2-b) | G3-b 자식 노드 text 로 이름 (Android) | 0 | Android `click (540, 1210)` → 이름 없는 `FrameLayout`, 자식 text `'Blinds'` |
+| G3 | 대상이 맞음 (R2-b) | G3-c resource id 만 있음 (Android) | −10 | Android 대상 `ImageButton` 이 이름 없이 `com.app:id/btn_share` 만 |
+| G3 | 대상이 맞음 (R2-b) | G3-d 이름 없는 대상 | −20 | `click` 대상이 이름 없는 `ComboBox` |
+| G3 | 대상이 맞음 (R2-b) | G3-e 이름이 다르고 누른 곳도 label 의 컨트롤 (또는 확인 못 함) | −20 | action `'Close & Load'` 인데 label · 좌표 모두 `TabItem 'Transform'` |
+| G3 | 대상이 맞음 (R2-b) | G3-g 이름이 다르지만 누른 곳은 action 이 말한 컨트롤 (label 번호만 틀림) | 0 | action `'Add Sheet'`, label 은 `DataItem 'B'` 인데 좌표는 `'Add Sheet'` 버튼 위 |
+| G3 | 대상이 맞음 (R2-b) | G3-f 입력할 수 없는 대상에 글 입력 | −20 | `set_edit_text [12] 'OK' {"text": "hello"}` → 대상 `Button 'OK'` (가상) |
+| G4 | 클릭 좌표가 맞음 | G4-a 좌표가 대상 상자 안 · 화면 안 | 0 | `click {"x": 39, "y": 71}` → 대상 상자 `[12,56,66,86]` 안 |
+| G4 | 클릭 좌표가 맞음 | G4-b 대상 상자가 8px 미만 | −20 | 대상 상자 6×17px 에 `click` |
+| G4 | 클릭 좌표가 맞음 | G4-c 창 좌표와 데스크톱 좌표의 차이가 상자 차이와 다름 | −10 | 창 좌표 (520, 73) · 데스크톱 좌표 (528, 81) → 차 (8, 8), 상자 차는 (0, 0) (가상) |
+| G4 | 클릭 좌표가 맞음 | G4-d 좌표가 대상 상자 밖 | −20 | 좌표 (520, 73) 인데 대상 상자는 `[894,147,1209,167]` |
+| G4 | 클릭 좌표가 맞음 | G4-e 좌표가 화면 밖 | 치명 | 좌표 (643, 581) 인데 창은 `[0,0,768,519]` |
+| G4 | 클릭 좌표가 맞음 | G4-f 대상 상자가 0×0 (클릭이 아무 데도 안 감) | 치명 | 대상 상자 0×0px 에 `click` |
+| G5 | 화면 정보 있음 | G5-a 이름 있는 노드 · 컨트롤 있음 | 0 | 컨트롤 목록 `[1] Button 'Save'` · `[2] TabItem 'Home'` … 460개 |
+| G5 | 화면 정보 있음 | G5-b 노드는 있는데 이름 있는 것 0개 | −20 | 컨트롤 120개가 모두 이름 없는 `Pane` · `Custom` (가상) |
+| G5 | 화면 정보 있음 | G5-c 트리 · 컨트롤 목록 없음 | 치명 | `merged_controls_info` 가 빈 목록 (ui_tree 는 있음) |
 | G6 | 화면 정보 길이 (R8) | G6-a 32K token 이하 | 0 | 컨트롤 460개 ≈ 6K token |
-| G6 | 화면 정보 길이 (R8) | G6-b 32K token 초과 (잘라야 함) | −10 | ≈ 40K token |
-| G7 | 이전 action 기록 | G7-a 좌표 기록 없음 | 0 | — |
-| G7 | 이전 action 기록 | G7-b 이전 좌표 action 을 모두 이름으로 바꿀 수 있음 | 0 | `click (789,1523)` → "DONE 클릭" |
-| G7 | 이전 action 기록 | G7-c 이름으로 못 바꾸는 이전 action 이 있음 (기록 지움) | −10 | 이전 화면 없음 · 이름 없는 대상 |
-| G7 | 이전 action 기록 | G7-x 이전 step 행이 표본 밖 (판정 보류) | 0 | --limit 실행 |
-| G8 | 성공 라벨 (R3) | G8-a 성공 | 0 | complete = yes |
-| G8 | 성공 라벨 (R3) | G8-b 일부 성공 (하위 항목 일부만 yes) | −10 | sub_scores 5개 중 3개 yes |
-| G8 | 성공 라벨 (R3) | G8-c 실패 | −20 | complete = no, 하위 항목도 모두 no |
-| G8 | 성공 라벨 (R3) | G8-d 라벨 없음 | −20 | evaluation 없음 |
+| G6 | 화면 정보 길이 (R8) | G6-b 32K token 초과 (잘라야 함) | −10 | 컨트롤 3,000개 ≈ 40K token (가상) |
+| G7 | 이전 action 기록 | G7-a 좌표 기록 없음 | 0 | 첫 step (이전 action 없음) |
+| G7 | 이전 action 기록 | G7-b 이전 좌표 action 을 모두 이름으로 바꿀 수 있음 | 0 | Android 이전 `click (789, 1523)` → 그 화면에서 `'DONE'` 버튼 → "DONE 클릭" 으로 바꿈 |
+| G7 | 이전 action 기록 | G7-c 이름으로 못 바꾸는 이전 action 이 있음 (기록 지움) | −10 | 이전 좌표 action 9개 중 1개가 이름 없는 대상 위 → 기록 지움 |
+| G7 | 이전 action 기록 | G7-x 이전 step 행이 표본 밖 (판정 보류) | 0 | `--limit 3000` 이라 이전 step 행을 안 읽음 |
+| G8 | 성공 라벨 (R3) | G8-a 성공 | 0 | `evaluation.complete = "yes"` |
+| G8 | 성공 라벨 (R3) | G8-b 일부 성공 (하위 항목 일부만 yes) | −10 | `complete = "no"`, sub_scores `{a: yes, b: yes, c: no}` (가상) |
+| G8 | 성공 라벨 (R3) | G8-c 실패 | −20 | `complete = "no"`, sub_scores 모두 `no` (가상) |
+| G8 | 성공 라벨 (R3) | G8-d 라벨 없음 | −20 | `evaluation` 없음 (가상) |
 | G9 | 반복 · 제자리걸음 (R4) | G9-a 반복 없음 | 0 | — |
-| G9 | 반복 · 제자리걸음 (R4) | G9-b scroll 3번 이상 연속 | −10 | wheel_mouse_input ×3 |
-| G9 | 반복 · 제자리걸음 (R4) | G9-d 앞 step 에 반복이 있음 (이 step 은 정상, 기록만) | 0 | `Maps` ×3 뒤의 `Text` click |
-| G9 | 반복 · 제자리걸음 (R4) | G9-e 이 step 의 정답 action 이 3번째 이상 반복 | 치명 | 같은 click 의 3번째 |
-| G9 | 반복 · 제자리걸음 (R4) | G9-f 이 step 이 A → B → A → B 왕복의 끝 | −20 | scroll ⇄ `More Options` |
+| G9 | 반복 · 제자리걸음 (R4) | G9-b scroll 3번 이상 연속 | −10 | `wheel_mouse_input [55] {"wheel_dist": -3}` ×3 |
+| G9 | 반복 · 제자리걸음 (R4) | G9-d 앞 step 에 반복이 있음 (이 step 은 정상, 기록만) | 0 | 앞 step 에 `wheel_mouse_input [55]` ×9, 이 step 은 다른 `click` (정상) |
+| G9 | 반복 · 제자리걸음 (R4) | G9-e 이 step 의 정답 action 이 3번째 이상 반복 | 치명 | `click [46] 'Maps'` 의 3번째 반복이 정답 action |
+| G9 | 반복 · 제자리걸음 (R4) | G9-f 이 step 이 A → B → A → B 왕복의 끝 | −20 | `wheel_mouse_input [55]` ⇄ `click [46] 'More Options'` 왕복의 끝 |
 | G10 | action 뒤 화면이 바뀜 (R5) | G10-a 다음 step 화면이 다름 | 0 | — |
-| G10 | action 뒤 화면이 바뀜 (R5) | G10-b 마지막 step (다음 화면 없음) | 0 | status FINISH |
-| G10 | action 뒤 화면이 바뀜 (R5) | G10-c 버튼 · 메뉴 · 탭을 눌렀는데 다음 step 컨트롤 목록이 같음 (헛클릭 추정) | −10 | `Bold` click 뒤 그대로 |
-| G10 | action 뒤 화면이 바뀜 (R5) | G10-d 목록은 같지만 입력칸 · 셀 · 콤보 등이라 정상 | 0 | `Name Box` click · 입력 |
+| G10 | action 뒤 화면이 바뀜 (R5) | G10-b 마지막 step (다음 화면 없음) | 0 | 마지막 step: status `OVERALL_FINISH` |
+| G10 | action 뒤 화면이 바뀜 (R5) | G10-c 버튼 · 메뉴 · 탭을 눌렀는데 다음 step 컨트롤 목록이 같음 (헛클릭 추정) | −10 | `click [23] 'Insert'` 뒤 다음 step 컨트롤 목록이 같음 |
+| G10 | action 뒤 화면이 바뀜 (R5) | G10-d 목록은 같지만 입력칸 · 셀 · 콤보 등이라 정상 | 0 | `click [61] 'Name Box'` 뒤 목록 같음 (`ComboBox` 라 정상) |
 | G11 | 오류 창 · 팝업 (R6) | G11-a 오류 창 없음 | 0 | — |
-| G11 | 오류 창 · 팝업 (R6) | G11-b 오류 창을 닫음 (복구) | 0 | `OK` · `Close` · Esc |
-| G11 | 오류 창 · 팝업 (R6) | G11-c 멈추고 끝냄 | 0 | status FINISH |
-| G11 | 오류 창 · 팝업 (R6) | G11-d 오류 창이 있는데 다른 조작을 계속 | −20 | "not responding" 창 위에서 click |
-| G12 | 과제 문장 (R9) | G12-a 쓸 만함 | 0 | — |
-| G12 | 과제 문장 (R9) | G12-b 5단어 미만 | −10 | `Save file` |
-| G12 | 과제 문장 (R9) | G12-c 구체적인 대상 없음 | −10 | `Change the font` |
-| G12 | 과제 문장 (R9) | G12-d 과제가 아닌 검색어 형태 | −10 | `excel pivot table` |
-| G12 | 과제 문장 (R9) | G12-f 깨진 문장 | −20 | 모르는 단어 · 기호가 많음 |
+| G11 | 오류 창 · 팝업 (R6) | G11-b 오류 창을 닫음 (복구) | 0 | `'… - Excel (Unlicensed Product)'` 창에서 `click 'Close'` |
+| G11 | 오류 창 · 팝업 (R6) | G11-c 멈추고 끝냄 | 0 | `'Excel (Unlicensed Product)'` 창에서 status `FINISH` |
+| G11 | 오류 창 · 팝업 (R6) | G11-d 오류 창이 있는데 다른 조작을 계속 | −20 | `'… - Excel (Unlicensed Product)'` 창 위에서 다른 `click [8]` |
+| G12 | 과제 문장 (R9) | G12-a 쓸 만함 | 0 | "Insert a pivot table for sales by region in Sheet1" (가상) |
+| G12 | 과제 문장 (R9) | G12-b 5단어 미만 | −10 | "Save file" (가상) |
+| G12 | 과제 문장 (R9) | G12-c 구체적인 대상 없음 | −10 | "Change the font" (가상) |
+| G12 | 과제 문장 (R9) | G12-d 과제가 아닌 검색어 형태 | −10 | "excel pivot table" (가상) |
+| G12 | 과제 문장 (R9) | G12-f 깨진 문장 | −20 | "…longBer wrestakes For Flood Moddy…" (browser 데이터 예) |
 | G13 | 비슷한 과제 몰림 · 중복 (R13) | G13-a 처음 나온 과제 | 0 | — |
-| G13 | 비슷한 과제 몰림 · 중복 (R13) | G13-b 비슷한 과제 묶음의 2–3번째 | 0 | 문장 3-gram Jaccard ≥ 0.7 |
-| G13 | 비슷한 과제 몰림 · 중복 (R13) | G13-c 비슷한 과제 묶음의 4번째 이후 | −10 | 같은 템플릿 과제가 많음 |
-| G13 | 비슷한 과제 몰림 · 중복 (R13) | G13-e 다른 행과 완전히 같음 (과제 · action · 화면) | 치명 | 같은 step 이 두 번 들어감 |
+| G13 | 비슷한 과제 몰림 · 중복 (R13) | G13-b 비슷한 과제 묶음의 2–3번째 | 0 | "Bold the title in slide 2" · "Bold the title in slide 3" (가상) |
+| G13 | 비슷한 과제 몰림 · 중복 (R13) | G13-c 비슷한 과제 묶음의 4번째 이후 | −10 | 같은 template 과제의 4번째 trajectory |
+| G13 | 비슷한 과제 몰림 · 중복 (R13) | G13-e 다른 행과 완전히 같음 (과제 · action · 화면) | 치명 | `request` · `step_id` · action · 화면이 같은 행이 두 번 |
 
 예전 이름 (12/22 까지): G1 좌표 → 요소 = 지금 G2 · G3 · G4, G2 이전 action 기록 = G7, G3 트리 축소 = G6, G4 VH 누락 = G5.
 
