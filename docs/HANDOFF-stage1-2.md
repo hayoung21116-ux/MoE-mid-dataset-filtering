@@ -52,6 +52,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `runs_layout.py` | ~160 | 예전 runs 폴더를 새 구조로 옮김 (`plan` / `apply`, rename 만) (12/23) |
 | `stage3_llm_score.json` | — | LLM step 점수 설정 (12/23): q 가중치 · trajectory 보정 · wasted · q3 · 등급 선. `report --score-config` 로 바꿀 수 있음 |
 | `stage3_viewer.html` | ~280 | Stage 3 후보 보기 (12/17). 데이터셋 × 묶음 표, 묶음 · branch · 데이터셋 · 등급 · 케이스로 거르기, 행마다 "왜 뽑혔고 판정 뒤 어떻게 되나", 원본 행 불러오기 (`viewer_server.py` 의 `/row`) |
+| `cross_viewer.html` | ~260 | 규칙 등급 × LLM 점수 등급 cross table (12/24). step · trajectory 단위, 데이터셋별, 칸을 누르면 표본 목록 (무작위 · 점수 순 · 찾기), 표본을 누르면 규칙 케이스 · q 점수와 이유 · 점수 계산 · 같은 trajectory 의 step · LLM 이 본 원문 (`viewer_server.py` 의 `/traj`) |
 
 ### 2.1 `data_loader.py`
 - `scan_root(root)` → `[{id, path, category, downloading}]`. `.cache/huggingface/download/**/*.incomplete` 가 있으면 받는 중.
@@ -97,6 +98,8 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 ---
 
 ## 3. 지금 상태 (2026-12-24)
+
+- **cross table viewer (12/24).** `cross_viewer.html` 로 report 의 cross table 칸마다 표본을 본다. `python scripts/viewer_server.py` → `http://localhost:8765/cross_viewer.html?dir=<stage3 traj 폴더>`. 가짜 데이터로만 확인.
 
 - **GUI-360 전체 Stage 2 (12/24 사내).** 105,368행, drop 2.4%, 남은 평균 96.19 → 사용. agentnet-success 는 메모리 부족이라 CURRENT 가 안 바뀜. resume 의 R9 사전이 작던 문제 고침. `DECISIONS.md` 12/24.
 

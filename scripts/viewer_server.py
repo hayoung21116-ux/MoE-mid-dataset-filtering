@@ -2,7 +2,10 @@
 """Stage 1/2 viewer 서버. 브라우저에서 파일 경로를 입력하면 이 서버가 읽어 준다.
 
   python scripts/viewer_server.py [--port 8765] [--host 127.0.0.1]
-  → http://localhost:8765/stage1_viewer.html , /stage2_viewer.html , /stage3_viewer.html
+  → http://localhost:8765/stage1_viewer.html , /stage2_viewer.html , /stage3_viewer.html , /cross_viewer.html
+
+/traj?dir=<Stage 3 traj 폴더>&uid=<traj_uid> 는 그 trajectory 의 LLM 요청 글 (requests.jsonl 의 user 메시지) 과
+traj_sample.jsonl 기록을 준다 (cross_viewer 용). 파일마다 처음 한 번 uid → 위치 색인을 만들어 두고 (큰 파일은 몇십 초), 그다음은 바로 읽는다.
 
 /row?path=<데이터셋 폴더>&dataset=<id>&split=<split>&idx=<row_idx> 는 원본 행 하나를 읽어
 Stage 2 adapter 로 푼 step(instruction · history · 관찰 · action)과 원본 레코드를 JSON 으로 준다 (stage3_viewer 용).
@@ -11,7 +14,7 @@ Stage 2 adapter 로 푼 step(instruction · history · 관찰 · action)과 원�
 서버를 띄운 사용자 권한으로 읽을 수 있는 파일은 무엇이든 /file 로 나간다.
 그래서 기본은 127.0.0.1 만 받는다 (원격 PC 에서는 ssh -L 8765:localhost:8765 로 접속).
 """
-import argparse, itertools, json, os, sys, urllib.parse
+import argparse, itertools, json, os, re, sys, urllib.parse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,6 +31,8 @@ class H(SimpleHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         if u.path == "/row":
             return self.send_row(urllib.parse.parse_qs(u.query), head)
+        if u.path == "/traj":
+            return self.send_json(lambda q: read_traj(q("dir"), q("uid")), urllib.parse.parse_qs(u.query), head)
         if u.path != "/file":
             return super().do_HEAD() if head else super().do_GET()
         p = os.path.expanduser(urllib.parse.parse_qs(u.query).get("path", [""])[0].strip())
@@ -62,6 +67,62 @@ class H(SimpleHTTPRequestHandler):
         self.end_headers()
         if not head:
             self.wfile.write(body)
+
+
+    def send_json(self, fn, q, head=False):
+        g = lambda k, d="": q.get(k, [d])[0].strip()
+        try:
+            body, code = json.dumps(fn(g), ensure_ascii=False, default=str).encode(), 200
+        except Exception as e:
+            body, code = json.dumps(dict(error=f"{type(e).__name__}: {e}"), ensure_ascii=False).encode(), 500
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if not head:
+            self.wfile.write(body)
+
+
+_INDEX: dict = {}   # 파일 경로 → (mtime, {uid: 줄 시작 위치})
+_UID = re.compile(rb'"(?:traj_uid|uid)":\s*"((?:[^"\\]|\\.)*)"')
+
+
+def _line_for(path: str, uid: str):
+    """jsonl 에서 첫 "uid" (또는 "traj_uid") 가 uid 인 줄. 줄 전체를 json 으로 풀지 않고 앞부분만 봐서 색인한다."""
+    st = os.stat(path)
+    ix = _INDEX.get(path)
+    if not ix or ix[0] != st.st_mtime:
+        d, pos = {}, 0
+        with open(path, "rb") as f:
+            for ln in f:
+                m = _UID.search(ln, 0, 400)
+                if m:
+                    d.setdefault(m.group(1).decode("utf-8", "replace"), pos)
+                pos += len(ln)
+        ix = _INDEX[path] = (st.st_mtime, d)
+    off = ix[1].get(uid)
+    if off is None:
+        return None
+    with open(path, "rb") as f:
+        f.seek(off)
+        return json.loads(f.readline())
+
+
+def read_traj(d: str, uid: str) -> dict:
+    d = os.path.expanduser(d)
+    if not os.path.isdir(d) or not uid:
+        raise ValueError(f"dir 가 폴더가 아니거나 uid 가 없음: {d}")
+    out = dict(uid=uid)
+    rq = os.path.join(d, "requests.jsonl")
+    if os.path.isfile(rq):
+        r = _line_for(rq, uid)
+        if r:
+            out["request"] = next((m["content"] for m in reversed(r.get("messages", [])) if m.get("role") == "user"), "")
+            out["mode"] = r.get("mode")
+    ts = os.path.join(d, "traj_sample.jsonl")
+    if os.path.isfile(ts):
+        out["sample"] = _line_for(ts, uid)
+    return out
 
 
 def _cut(v, n):
@@ -109,5 +170,5 @@ if __name__ == "__main__":
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
     a = ap.parse_args()
-    print(f"http://{a.host}:{a.port}/stage1_viewer.html   /stage2_viewer.html   /stage3_viewer.html")
+    print(f"http://{a.host}:{a.port}/stage1_viewer.html   /stage2_viewer.html   /stage3_viewer.html   /cross_viewer.html")
     ThreadingHTTPServer((a.host, a.port), H).serve_forever()

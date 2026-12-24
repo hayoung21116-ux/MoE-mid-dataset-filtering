@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Cross table viewer (규칙 등급 × LLM 점수 등급)</title>
+<style>
+  :root { --A:#1a7f37; --B:#0969da; --C:#f2b705; --drop:#d1242f; --review:#8250df; --bd:#d0d7de; --bg:#f6f8fa; --mut:#57606a; --hot:#fff1e5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.45 -apple-system,"Segoe UI",sans-serif; color:#1f2328; }
+  header { padding:10px 14px; border-bottom:1px solid var(--bd); background:var(--bg); }
+  h1 { font-size:15px; margin:0 0 6px; } h3 { margin:14px 0 4px; font-size:13px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:4px; }
+  input[type=text], input[type=search], select { padding:3px 6px; border:1px solid var(--bd); border-radius:6px; }
+  input#dir { width:min(620px, 60vw); }
+  button { padding:3px 10px; cursor:pointer; }
+  .muted { color:var(--mut); } .err { color:var(--drop); }
+  #drop { border:2px dashed #8c959f; border-radius:8px; padding:16px; text-align:center; margin:10px 14px; color:var(--mut); }
+  #drop.over { background:#ddf4ff; border-color:#0969da; }
+  main { display:flex; height:calc(100vh - 128px); }
+  #left { flex:1 1 56%; overflow:auto; padding:10px 14px; }
+  #split { flex:0 0 6px; cursor:col-resize; background:var(--bd); } #split:hover, #split.on { background:#0969da; }
+  #detail { flex:1 1 44%; overflow:auto; padding:10px 16px; }
+  table { border-collapse:collapse; }
+  th, td { border:1px solid var(--bd); padding:4px 8px; text-align:left; vertical-align:top; }
+  th { background:var(--bg); white-space:nowrap; }
+  table.x td.c { text-align:right; cursor:pointer; min-width:92px; white-space:nowrap; }
+  table.x td.c:hover { background:#ddf4ff; } table.x td.c.sel { outline:2px solid #0969da; outline-offset:-2px; background:#ddf4ff; }
+  table.x td.c.hot { background:var(--hot); font-weight:700; } table.x td.c.zero { color:#afb8c1; cursor:default; }
+  table.x td.tot, table.x tr.tot td { background:var(--bg); text-align:right; }
+  table.list { width:100%; } table.list td, table.list th { border-width:0 0 1px 0; }
+  table.list tr.row:hover { background:#f0f6ff; cursor:pointer; } table.list tr.sel { background:#ddf4ff; }
+  td.num, th.num { text-align:right; } td.nw { white-space:nowrap; }
+  .tag { display:inline-block; padding:0 6px; border-radius:4px; color:#fff; font-weight:600; font-size:12px; }
+  .tag.A{background:var(--A)} .tag.B{background:var(--B)} .tag.C{background:var(--C);color:#1f2328} .tag.drop{background:var(--drop)} .tag.review{background:var(--review)}
+  .cs { display:inline-block; border:1px solid var(--bd); border-radius:4px; padding:0 5px; margin:1px 2px 1px 0; font:12px ui-monospace,Menlo,monospace; }
+  .cs.crit { border-color:var(--drop); color:var(--drop); font-weight:700; }
+  .box { background:var(--bg); border-left:4px solid #8c959f; padding:6px 10px; margin:6px 0; border-radius:4px; }
+  dl.kv { display:grid; grid-template-columns:150px 1fr; gap:2px 10px; margin:4px 0; } dl.kv dt { color:var(--mut); } dl.kv dd { margin:0; word-break:break-word; }
+  pre { background:var(--bg); padding:8px; overflow:auto; max-height:460px; white-space:pre-wrap; word-break:break-word; font:12px ui-monospace,Menlo,monospace; margin:4px 0; }
+  pre.out { border-left:4px solid var(--B); }
+  details { margin:3px 0; } summary { cursor:pointer; }
+  .pager { padding:6px 0; display:flex; gap:8px; align-items:center; }
+  table.steps td { border-width:0 0 1px 0; padding:2px 6px; } table.steps tr.cur { background:#ddf4ff; } table.steps tr { cursor:pointer; }
+  .help { font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cross table viewer <span class="muted">— Stage 2 규칙 등급 × Stage 3 LLM 점수 등급, 칸을 누르면 그 표본</span></h1>
+  <div class="bar">
+    <label>Stage 3 traj 폴더 <input type="text" id="dir" placeholder="runs/1218-0900/stage2/1224-1234-…/stage3/traj-v4-… (viewer_server 기준 경로)"></label>
+    <button id="load">읽기</button>
+    <span id="status" class="muted"></span>
+  </div>
+  <div class="bar" id="ctl" style="display:none">
+    <label>단위 <select id="unit"><option value="step">step</option><option value="traj">trajectory (가장 나쁜 등급끼리)</option></select></label>
+    <label>데이터셋 <select id="ds"></select></label>
+    <label>칸 % <select id="pct"><option value="row">규칙 등급 행 안</option><option value="all">전체 대비</option><option value="none">없음</option></select></label>
+    <span class="muted help">굵은 주황 칸 = 사람 확인 대상 (규칙 A·B ↔ LLM C, 규칙 C·drop ↔ LLM A, 규칙 A ↔ LLM drop)</span>
+  </div>
+</header>
+<div id="drop">viewer_server 없이 쓰려면 <code>judgments_steps.jsonl</code> · <code>judgments_traj.jsonl</code> 을 여기에 끌어 놓기 (이때는 LLM 이 본 trajectory 원문은 못 봄)</div>
+<main>
+  <div id="left"><div id="xt"></div><div id="cell"></div></div>
+  <div id="split"></div>
+  <div id="detail"><p class="muted">칸을 누르고, 표본 줄을 누르면 여기에 자세히 나옵니다.</p></div>
+</main>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const tag = g => g ? `<span class="tag ${esc(g)}">${esc(g)}</span>` : '<span class="muted">—</span>';
+const LLM = ["A", "B", "C", "drop"];
+let RULE = ["A", "B", "C", "drop"];
+let S = [], T = [], byTraj = new Map(), trajInfo = new Map(), CASE_DESC = {}, DIR = "";
+let cur = { r: null, l: null }, list = [], page = 0, order = "rand";
+const PER = 50;
+// traj_uid 는 "<데이터셋>:<key>" 이고 key 가 "row:<데이터셋>:train:00000017" 처럼 길다 → 짧게
+const short = (uid, ds) => { let k = String(uid).slice(ds.length + 1); k = k.replace("row:" + ds + ":", "row "); return k.length > 34 ? k.slice(0, 33) + "…" : k; };
+const hot = (r, l) => (["A", "B"].includes(r) && l === "C") || (["C", "drop"].includes(r) && l === "A") || (r === "A" && l === "drop");
+
+// 케이스 설명은 stage2_viewer.html 의 CASE_DESC 를 그대로 읽어 쓴다 (한 곳에서만 고치게)
+fetch("stage2_viewer.html").then(r => r.ok ? r.text() : "").then(t => {
+  const m = t.match(/const CASE_DESC = (\{.*?\});/s); if (m) try { CASE_DESC = JSON.parse(m[1]); } catch (e) {}
+}).catch(() => {});
+
+function parseJsonl(text) { const out = []; for (const ln of text.split("\n")) { if (ln.trim()) try { out.push(JSON.parse(ln)); } catch (e) {} } return out; }
+
+async function loadDir() {
+  DIR = $("#dir").value.trim().replace(/\/+$/, "");
+  if (!DIR) return;
+  localStorage.setItem("cross_dir", DIR);
+  $("#status").textContent = "읽는 중…";
+  try {
+    const get = async f => { const r = await fetch(`/file?path=${encodeURIComponent(DIR + "/" + f)}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.text(); };
+    const [s, t] = await Promise.all([get("judgments_steps.jsonl"), get("judgments_traj.jsonl").catch(() => "")]);
+    setData(parseJsonl(s), parseJsonl(t));
+  } catch (e) { $("#status").innerHTML = `<span class="err">못 읽음: ${esc(e.message)}</span> (viewer_server 로 열었는지, 경로가 맞는지)`; }
+}
+function setData(s, t) {
+  S = s; T = t; byTraj = new Map(); trajInfo = new Map(T.map(x => [x.traj_uid, x]));
+  S.forEach((x, i) => { x._i = i; (byTraj.get(x.traj_uid) || byTraj.set(x.traj_uid, []).get(x.traj_uid)).push(x); });
+  RULE = S.some(x => x.rule_grade === "review") || T.some(x => x.worst_rule_grade === "review") ? ["A", "B", "C", "review", "drop"] : ["A", "B", "C", "drop"];
+  const ds = {}; S.forEach(x => ds[x.dataset] = (ds[x.dataset] || 0) + 1);
+  $("#ds").innerHTML = `<option value="">(전체) ${S.length.toLocaleString()} step</option>` +
+    Object.keys(ds).sort().map(d => `<option value="${esc(d)}">${esc(d)} (${ds[d].toLocaleString()})</option>`).join("");
+  $("#ctl").style.display = ""; $("#drop").style.display = "none";
+  $("#status").textContent = `step ${S.length.toLocaleString()} · trajectory ${T.length.toLocaleString()} (판정 ${T.filter(x => x.judged).length.toLocaleString()})` +
+    (S[0] ? ` · 점수 설정 ${S[0].score_version || "?"}` : "");
+  cur = { r: null, l: null }; drawTable(); $("#cell").innerHTML = "";
+}
+
+// 단위에 따라 (규칙 등급, LLM 등급) 을 꺼낸다. trajectory 는 report 0b 와 같게 가장 나쁜 등급끼리
+function items() {
+  const d = $("#ds").value;
+  if ($("#unit").value === "step") return S.filter(x => x.rule_grade && (!d || x.dataset === d)).map(x => ({ r: x.rule_grade, l: x.llm_score_grade, x }));
+  return T.filter(x => x.llm_score_worst_grade && (!d || x.dataset === d)).map(x => ({ r: x.worst_rule_grade, l: x.llm_score_worst_grade, t: x }));
+}
+function drawTable() {
+  const it = items(), N = it.length, c = {};
+  it.forEach(o => { const k = o.r + "|" + o.l; c[k] = (c[k] || 0) + 1; });
+  const pm = $("#pct").value, f = (v, d) => pm === "none" || !d ? v.toLocaleString() : `${v.toLocaleString()} <span class="muted">(${(100 * v / d).toFixed(1)}%)</span>`;
+  let h = `<table class="x"><tr><th>규칙 \\ LLM 점수</th>${LLM.map(l => `<th>${tag(l)}</th>`).join("")}<th>합계</th></tr>`;
+  for (const r of RULE) {
+    const rs = LLM.reduce((a, l) => a + (c[r + "|" + l] || 0), 0);
+    h += `<tr><th>${tag(r)}</th>` + LLM.map(l => {
+      const v = c[r + "|" + l] || 0, sel = cur.r === r && cur.l === l;
+      return `<td class="c ${v ? "" : "zero"} ${hot(r, l) && v ? "hot" : ""} ${sel ? "sel" : ""}" data-r="${r}" data-l="${l}">${f(v, pm === "row" ? rs : N)}</td>`;
+    }).join("") + `<td class="tot c" data-r="${r}" data-l="*">${f(rs, N)}</td></tr>`;
+  }
+  h += `<tr class="tot"><th>합계</th>` + LLM.map(l => { const v = RULE.reduce((a, r) => a + (c[r + "|" + l] || 0), 0); return `<td class="c" data-r="*" data-l="${l}">${f(v, N)}</td>`; }).join("") + `<td>${N.toLocaleString()}</td></tr></table>`;
+  $("#xt").innerHTML = h;
+  document.querySelectorAll("#xt td.c[data-r]").forEach(td => td.onclick = () => { if (!td.classList.contains("zero")) openCell(td.dataset.r, td.dataset.l); });
+}
+
+function openCell(r, l) {
+  cur = { r, l }; page = 0; drawTable();
+  list = items().filter(o => (r === "*" || o.r === r) && (l === "*" || o.l === l));
+  shuffle(list); order = "rand"; drawList();
+}
+function shuffle(a) { let s = 1; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } }
+function sortList(k) {
+  const key = { score: o => o.x ? o.x.llm_score : o.t.llm_score_min, rule: o => o.x ? o.x.rule_score : 0, ds: o => (o.x || o.t).dataset };
+  if (k === "rand") shuffle(list); else list.sort((a, b) => { const A = key[k](a), B = key[k](b); return A < B ? -1 : A > B ? 1 : 0; });
+  order = k; page = 0; drawList();
+}
+function drawList() {
+  const q = ($("#q") && $("#q").value || "").toLowerCase();
+  const L = q ? list.filter(o => JSON.stringify(o.x || o.t).toLowerCase().includes(q)) : list;
+  const pages = Math.max(1, Math.ceil(L.length / PER)); page = Math.min(page, pages - 1);
+  const lab = `규칙 ${cur.r === "*" ? "전체" : cur.r} × LLM ${cur.l === "*" ? "전체" : cur.l}`;
+  let h = `<h3>${esc(lab)} — ${L.length.toLocaleString()}${q ? ` / ${list.length.toLocaleString()}` : ""}개</h3>
+    <div class="pager"><input type="search" id="q" placeholder="찾기: 케이스 (G9-e) · problem · 데이터셋 · 이유 글" value="${esc(q)}">
+    순서 <select id="ord"><option value="rand">무작위</option><option value="score">LLM 점수 낮은 순</option><option value="rule">규칙 점수 낮은 순</option><option value="ds">데이터셋</option></select>
+    <button id="pv">◀</button> ${page + 1} / ${pages} <button id="nx">▶</button></div>`;
+  const P = L.slice(page * PER, page * PER + PER);
+  if ($("#unit").value === "step") {
+    h += `<table class="list"><tr><th>데이터셋</th><th>traj · step</th><th class="num">규칙</th><th>규칙 케이스</th><th class="num">LLM</th><th>q1 · q2 · q5 · q4</th><th>problem</th><th>보정</th></tr>` +
+      P.map(o => { const x = o.x; return `<tr class="row" data-i="${x._i}"><td>${esc(x.dataset)}</td><td class="nw"><span title="${esc(x.traj_uid)}">${esc(short(x.traj_uid, x.dataset))}</span> · ${x.step}</td>
+        <td class="num nw">${tag(x.rule_grade)} ${x.rule_score ?? ""}</td><td>${(x.rule_cases || []).map(c => `<span class="cs">${esc(c)}</span>`).join("")}</td>
+        <td class="num nw">${tag(x.llm_score_grade)} ${x.llm_score}</td><td class="nw">${[x.q1_action_correct, x.q2_reasoning_matches_page, x.q5_reasoning_quality, x.q4_learning_value].map(v => v ?? "–").join(" · ")}</td>
+        <td>${esc(x.problem)}${x.llm_drop_reason ? ` <span class="err">${esc(x.llm_drop_reason)}</span>` : ""}</td><td class="nw">${x.llm_score_adj ? x.llm_score_adj + " (" + esc(x.llm_score_pos) + ")" : ""}</td></tr>`; }).join("") + `</table>`;
+  } else {
+    h += `<table class="list"><tr><th>데이터셋</th><th>trajectory</th><th class="num">step</th><th>규칙 (가장 나쁨)</th><th>LLM 점수 (최저 · 평균)</th><th>e1</th><th>q3</th><th>첫 실수</th></tr>` +
+      P.map(o => { const t = o.t; return `<tr class="row" data-t="${esc(t.traj_uid)}"><td class="nw">${esc(t.dataset)}</td><td class="nw"><span title="${esc(t.traj_uid)}">${esc(short(t.traj_uid, t.dataset))}</span></td>
+        <td class="num">${t.n_steps_judged}</td><td>${tag(t.worst_rule_grade)}</td><td class="nw">${tag(t.llm_score_worst_grade)} ${t.llm_score_min} · ${t.llm_score_mean}</td>
+        <td>${esc(t.e1_outcome || "")}</td><td>${t.q3_task_clear ?? ""}</td><td>${t.first_wrong_step ?? ""}</td></tr>`; }).join("") + `</table>`;
+  }
+  $("#cell").innerHTML = h;
+  $("#ord").value = order; $("#ord").onchange = e => sortList(e.target.value);
+  $("#q").oninput = () => { page = 0; drawList(); $("#q").focus(); $("#q").setSelectionRange(9999, 9999); };
+  $("#pv").onclick = () => { page = Math.max(0, page - 1); drawList(); };
+  $("#nx").onclick = () => { page++; drawList(); };
+  document.querySelectorAll("#cell tr.row").forEach(tr => tr.onclick = () => {
+    document.querySelectorAll("#cell tr.sel").forEach(x => x.classList.remove("sel")); tr.classList.add("sel");
+    tr.dataset.i !== undefined ? showStep(S[+tr.dataset.i]) : showTraj(tr.dataset.t);
+  });
+}
+
+const qrow = (name, v, why) => `<dt>${name}</dt><dd><b>${v ?? "null"}</b> ${why ? `<span class="muted">— ${esc(why)}</span>` : ""}</dd>`;
+function trajBox(t) {
+  if (!t) return "";
+  return `<div class="box"><b>trajectory 판정</b><dl class="kv">
+    ${qrow("e1 결과", t.e1_outcome, t.e1_why)}${qrow("q3 과제가 분명함", t.q3_task_clear, t.q3_why)}
+    <dt>첫 실수 step</dt><dd>${t.first_wrong_step ?? "없음"}</dd><dt>데이터셋 라벨</dt><dd>${esc(t.dataset_outcome ?? "없음")} ${t.dataset_label ? `<code>${esc(JSON.stringify(t.dataset_label))}</code>` : ""}</dd>
+    <dt>규칙 가장 나쁨</dt><dd>${tag(t.worst_rule_grade)}</dd><dt>LLM 점수</dt><dd>${tag(t.llm_score_worst_grade)} 최저 ${t.llm_score_min} · 평균 ${t.llm_score_mean}</dd>
+    <dt>모델</dt><dd>${esc(t.model || "")} <span class="muted">${esc(t.prompt_version || "")}</span></dd></dl></div>`;
+}
+function stepsTable(uid, curStep) {
+  const ss = byTraj.get(uid) || [];
+  return `<h3>이 trajectory 의 step (${ss.length})</h3><table class="steps">` + ss.map(s => `<tr data-i="${s._i}" class="${s.step === curStep ? "cur" : ""}"><td>step ${s.step}</td>
+    <td>규칙 ${tag(s.rule_grade)} ${s.rule_score ?? ""}</td><td>LLM ${tag(s.llm_score_grade)} ${s.llm_score}</td><td class="muted">${esc(s.problem)}${s.recovered ? " · 고쳐짐" : ""}</td>
+    <td>${(s.rule_cases || []).map(c => `<span class="cs">${esc(c)}</span>`).join("")}</td></tr>`).join("") + `</table>`;
+}
+function caseList(x, sample) {
+  const row = sample && (sample.rows || []).find(r => r.uid === x.uid);
+  const cs = row ? row.cases : (x.rule_cases || []).map(c => ({ case: c }));
+  if (!cs.length) return `<span class="muted">걸린 케이스 없음</span>`;
+  return cs.map(c => `<div><span class="cs ${c.critical ? "crit" : ""}">${esc(c.case)}</span> ${c.points !== undefined ? (c.critical ? "치명" : c.points) : ""} <span class="muted">${esc(CASE_DESC[c.case] || "")}</span></div>`).join("");
+}
+function showStep(x) {
+  const t = trajInfo.get(x.traj_uid);
+  const w = ["q1 0.5", "q2 0.25", "q5 0.25"];
+  $("#detail").innerHTML = `<h3>${esc(x.dataset)} · ${esc(x.traj_uid)} · step ${x.step}</h3>
+    <div class="muted">행 uid <code>${esc(x.uid || "—")}</code></div>
+    <div class="box"><b>Stage 2 규칙</b> ${tag(x.rule_grade)} ${x.rule_score ?? ""}점<div id="cases">${caseList(x)}</div></div>
+    <div class="box"><b>Stage 3 LLM 점수</b> ${tag(x.llm_score_grade)} <b>${x.llm_score}</b>
+      <span class="muted">= 기본 ${x.llm_score_base} (${w.join(" · ")} 가중 평균 ×20) ${x.llm_score_adj ? `${x.llm_score_adj > 0 ? "+" : ""}${x.llm_score_adj} (보정: 첫 실수 ${esc(x.llm_score_pos)})` : "+ 보정 없음"}</span>
+      ${x.llm_drop_reason ? `<div class="err">drop: ${esc(x.llm_drop_reason)}</div>` : ""}
+      <dl class="kv">${qrow("q1 action 맞음", x.q1_action_correct, x.q1_why)}${qrow("q2 추론 ↔ 화면", x.q2_reasoning_matches_page, x.q2_why)}
+      ${qrow("q5 추론 질", x.q5_reasoning_quality, x.q5_why)}${qrow("q4 학습 가치 (점수 안 씀)", x.q4_learning_value, x.q4_why)}
+      <dt>problem</dt><dd>${esc(x.problem)}</dd><dt>고쳐짐</dt><dd>${x.recovered_at ?? "아니오"}</dd>
+      <dt>action 학습</dt><dd>${x.train_action ? "예" : "<b>아니오</b> (loss 빼기)"}</dd><dt>step 등급 (q1·q2)</dt><dd>${tag(x.llm_grade)}</dd></dl></div>
+    ${trajBox(t)}${stepsTable(x.traj_uid, x.step)}
+    <h3>LLM 이 본 원문</h3><div id="raw" class="muted">${DIR ? "읽는 중…" : "폴더 경로로 열어야 볼 수 있음"}</div>`;
+  bindSteps();
+  if (DIR) loadRaw(x.traj_uid, x.step, x);
+}
+function showTraj(uid) {
+  const t = trajInfo.get(uid);
+  $("#detail").innerHTML = `<h3>${esc(t.dataset)} · ${esc(uid)}</h3>${trajBox(t)}${stepsTable(uid, -1)}
+    <h3>LLM 이 본 원문</h3><div id="raw" class="muted">${DIR ? "읽는 중…" : "폴더 경로로 열어야 볼 수 있음"}</div>`;
+  bindSteps();
+  if (DIR) loadRaw(uid, -1);
+}
+function bindSteps() { document.querySelectorAll("#detail table.steps tr").forEach(tr => tr.onclick = () => showStep(S[+tr.dataset.i])); }
+const rawCache = new Map();
+async function loadRaw(uid, step, x) {
+  let j = rawCache.get(uid);
+  if (!j) {
+    try { const r = await fetch(`/traj?dir=${encodeURIComponent(DIR)}&uid=${encodeURIComponent(uid)}`); j = await r.json(); }
+    catch (e) { j = { error: e.message }; }
+    if (!j.error) rawCache.set(uid, j);
+  }
+  const el = $("#raw"); if (!el) return;
+  if (j.error) { el.innerHTML = `<span class="err">${esc(j.error)}</span>`; return; }
+  if (x && j.sample) $("#cases").innerHTML = caseList(x, j.sample);   // 케이스 점수 · 치명 표시는 traj_sample 에 있다
+  const txt = j.request || "";
+  if (!txt) { el.innerHTML = "requests.jsonl 에 이 trajectory 가 없음"; return; }
+  const parts = txt.split(/\n(?=### STEP \d+)/);
+  let h = `<pre>${esc(parts[0])}</pre>`;
+  for (const p of parts.slice(1)) {
+    const n = +(p.match(/### STEP (\d+)/) || [])[1];
+    const k = p.indexOf("AGENT OUTPUT:"), page = k >= 0 ? p.slice(0, k) : p, out = k >= 0 ? p.slice(k) : "";
+    const open = n === step;
+    h += `<details ${open ? "open" : ""}><summary><b>STEP ${n}</b>${open ? " (이 step)" : ""} <span class="muted">${esc(out.slice(13, 140).replace(/\s+/g, " "))}</span></summary>
+      ${out ? `<pre class="out">${esc(out)}</pre>` : ""}<details><summary class="muted">화면 (${page.length.toLocaleString()}자)</summary><pre>${esc(page)}</pre></details></details>`;
+  }
+  el.className = ""; el.innerHTML = h;
+}
+
+$("#load").onclick = loadDir;
+$("#dir").addEventListener("keydown", e => { if (e.key === "Enter") loadDir(); });
+$("#dir").value = new URLSearchParams(location.search).get("dir") || localStorage.getItem("cross_dir") || "";
+["#unit", "#ds", "#pct"].forEach(s => $(s).onchange = () => { cur = { r: null, l: null }; $("#cell").innerHTML = ""; drawTable(); });
+if (new URLSearchParams(location.search).get("dir")) loadDir();
+
+const dz = $("#drop");
+dz.ondragover = e => { e.preventDefault(); dz.classList.add("over"); };
+dz.ondragleave = () => dz.classList.remove("over");
+dz.ondrop = async e => {
+  e.preventDefault(); dz.classList.remove("over"); DIR = "";
+  let s = [], t = [];
+  for (const f of e.dataTransfer.files) { const rows = parseJsonl(await f.text()); if (f.name.includes("steps")) s = rows; else if (f.name.includes("traj")) t = rows; }
+  if (!s.length) { $("#status").innerHTML = `<span class="err">judgments_steps.jsonl 이 없음</span>`; return; }
+  setData(s, t);
+};
+// 왼쪽 · 오른쪽 폭 조절
+(() => { const sp = $("#split"), L = $("#left"); let on = false;
+  sp.onmousedown = () => { on = true; sp.classList.add("on"); };
+  document.addEventListener("mouseup", () => { on = false; sp.classList.remove("on"); });
+  document.addEventListener("mousemove", e => { if (on) L.style.flex = `0 0 ${Math.max(300, e.clientX)}px`; }); })();
+</script>
+</body>
+</html>
