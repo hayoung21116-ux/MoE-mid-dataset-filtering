@@ -438,6 +438,7 @@ def cmd_prepare(a):
     for t in T:
         by_ds[t["dataset"]].append(t)
     log.info("prepare (v4 trajectory): %s (trajectory %d개, 데이터셋 %d개)", td, len(T), len(by_ds))
+    log.info("adapter 등록: %s (Stage 2 와 같은 adapter 로 step 을 푼다)", sj.load_stage2_adapters(rr, T[0].get("stage2_dir") if T else None))
     stats, labels = {}, {}
     with (td / "requests.jsonl").open("w", encoding="utf-8") as f, (td / "labels.jsonl").open("w", encoding="utf-8") as flab:
         for ds, L in by_ds.items():

@@ -142,6 +142,8 @@ def read_row(path: str, ds: str, split: str, idx: int, n: int) -> dict:
     from pathlib import Path
     import data_loader as dl
     import row_rules_sim as rr
+    if not rr.ADAPTERS:   # adapters.json 의 adapter 도 쓰게 (12/24)
+        rr.load_adapters()
     p = Path(os.path.expanduser(path))
     if not p.is_dir() or idx < 0:
         raise ValueError(f"path 가 폴더가 아니거나 idx 가 없음: {path} {idx}")

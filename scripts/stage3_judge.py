@@ -261,6 +261,23 @@ def build_request(rr, c: dict, row, prompt: str = "v3") -> dict:
                 chars=len(system) + len(user), **extra)
 
 
+def load_stage2_adapters(rr, stage2_dir) -> dict:
+    """Stage 2 가 쓴 adapter 를 이 프로세스에도 등록한다: adapters.json + 그 Stage 2 폴더의 adapters.auto.json 중
+    summary 에서 adapter_source=auto 로 쓴 것. 12/24 사내: Stage 3 prepare 가 이것을 안 해서 adapters.json · 자동 adapter
+    데이터셋 (Synatra · nnetnav-wa · WebCoT 등) 이 step 으로 안 풀리고 전부 raw 모드로 판정됐다."""
+    n_cfg = rr.load_adapters()
+    n_auto = 0
+    d = Path(stage2_dir) if stage2_dir else None
+    if d and (d / "adapters.auto.json").exists() and (d / "stage2_summary.jsonl").exists():
+        aj = json.loads((d / "adapters.auto.json").read_text(encoding="utf-8"))
+        for x in read_jsonl(d / "stage2_summary.jsonl"):
+            ds = x.get("dataset")
+            if x.get("type") == "dataset" and x.get("adapter_source") == "auto" and ds in aj and not rr.supported(ds):
+                rr.register_adapter(ds, aj[ds], "auto")
+                n_auto += 1
+    return dict(config=n_cfg, auto=n_auto)
+
+
 def cmd_prepare(a):
     sys.path.insert(0, str(HERE))
     import data_loader as dl
@@ -289,6 +306,7 @@ def cmd_prepare(a):
     for c in cands:
         by_ds[c["dataset"]].append(c)
     log.info("prepare: %s → %s (후보 %d행, 데이터셋 %d개)", s3, out, len(cands), len(by_ds))
+    log.info("adapter 등록: %s", load_stage2_adapters(rr, cands[0].get("stage2_dir") if cands else None))
     stats = {}
     with (out / "requests.jsonl").open("w", encoding="utf-8") as f:
         for ds, L in by_ds.items():
