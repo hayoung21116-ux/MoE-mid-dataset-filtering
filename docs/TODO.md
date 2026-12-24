@@ -156,6 +156,13 @@
 - [ ] 자동 시험이 없다. 최소한 `make_test_root.py` 로 가짜 폴더를 만들어 Stage 1 → Stage 2 가 도는지 확인하는 스크립트나 테스트를 만든다.
 - [ ] 큰 다운로드(gui-wm 계열 `--max-gb 120` 등)는 하영님이 진행한다.
 
+## 12/24 GUI-360 전체 뒤 (하영님 결정 · 사내 실행)
+
+- [ ] agentnet-success-v1: 메모리 부족. (a) 빼고 set-current 로 Stage 3 진행, G adapter 를 만든 뒤 합침 / (b) `--max-mem-gb` 를 늘려 R 규칙으로 지금 돌림 — 하영님 결정.
+- [ ] AndroidControlParsed 를 새 G 이름으로 resume (`--only ckg/AndroidControlParsed-20k --dataset-timeout 10800`, 약 45분). 같은 실행에서 GUI-360 도 다시 돌리면 R9 사전 고침이 반영됨.
+- [ ] G7-c (20.7%) 가 GUI-360 B 의 대부분. 점수 (초안 −10) 하영님 확인.
+- [ ] agentnet structure dump 받아 G adapter 만들기 (행을 읽으며 줄여야 메모리에 들어감).
+
 ## 하영님 결정을 기다리는 것 (그 밖)
 - [x] **끝남 (12/23): LLM step 점수 · 규칙 × LLM 점수 표** (`stage3_llm_score.json`, DECISIONS 12/23). 12/23 LLM drop (q3 = 0 · q1 = 0) 추가. 남은 것: 규칙 A → LLM C 가 71% 인 원인 확인 (q 점수 낮음 vs run 보정), 사내 118K 결과로 report 다시 돌려 점수 분포 확인 → 숫자 조정, q4 쓸지, human_check 로 q 마다 일치율.
 - [ ] ~~**trajectory 판정(v4) 점수 넣는 법 (12/21).**~~ q5 추론 질 · e1 실패 · 성공 run 의 wasted step 을 등급에 어떻게 넣을지 (몇 점 감점, 어느 기준에서). 지금은 `stage3_traj.md` 표로만 보인다. trajectory 의 LLM 등급 = 고쳐지지 않은 step 중 가장 나쁜 등급 (잠정).

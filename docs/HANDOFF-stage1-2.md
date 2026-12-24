@@ -96,7 +96,9 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ---
 
-## 3. 지금 상태 (2026-12-23)
+## 3. 지금 상태 (2026-12-24)
+
+- **GUI-360 전체 Stage 2 (12/24 사내).** 105,368행, drop 2.4%, 남은 평균 96.19 → 사용. agentnet-success 는 메모리 부족이라 CURRENT 가 안 바뀜. resume 의 R9 사전이 작던 문제 고침. `DECISIONS.md` 12/24.
 
 - **GUI 규칙 G1–G13 · GUI-360 adapter (12/23).** GUI 는 R 대신 G 규칙 (`gui_rules.py`). GUI-360 은 G1–G13 전부, Android 는 예전 G1–G4 를 G2–G7 로 옮김. 점수는 초안. `SCORE-RULES.md` 1-3절.
 

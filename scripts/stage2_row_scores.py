@@ -736,6 +736,18 @@ def cmd_score(args):
     log.info("Stage 2 시작 run_id=%s commit=%s 데이터셋 %d개 limit=%s sample_episodes=%s",
              run_id, run_line["git_commit"], len(entries), args.limit, args.sample_episodes)
     auto_res = {}
+    if args.resume and only:
+        # 12/24: --only 로 돌리면 자동 추정을 이번 데이터셋에만 해서, 전체 실행이 자동 adapter 로 쓴 12개가
+        # R9 사전에서 빠졌다 (단어 862K → 246K). 예전 실행이 auto 로 쓴 adapter 를 다시 등록해 사전을 맞춘다.
+        aj_path = out / "adapters.auto.json"
+        aj = json.loads(aj_path.read_text(encoding="utf-8")) if aj_path.exists() else {}
+        used = {d["dataset"] for d in (json.loads(l) for l in (out / "stage2_summary.jsonl").read_text(encoding="utf-8").splitlines() if l.strip())
+                if d.get("type") == "dataset" and d.get("adapter_source") == "auto"}
+        back = sorted(ds for ds in used if ds in aj and not rr.supported(ds))
+        for ds in back:
+            rr.register_adapter(ds, aj[ds], "auto")
+        if back:
+            log.info("예전 실행이 자동 adapter 로 쓴 %d개를 다시 등록 (R9 사전을 전체 실행과 맞춤)", len(back))
     if not args.no_auto:
         missing = [e for e in entries if not rr.supported(e["id"]) and e.get("path")]
         if missing:
