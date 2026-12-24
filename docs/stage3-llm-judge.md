@@ -247,3 +247,16 @@ python scripts/stage3_judge.py call --requests <stage2>/stage3/traj-v4-…/reque
 python scripts/stage3_traj.py report --traj <stage2>/stage3/traj-v4-…
 ```
 출력: `traj_sample.jsonl` · `traj_pick.md` · `requests.jsonl` · `labels.jsonl` · `prepare.md` · `label_scan.md` · `responses.jsonl` · `judgments_traj.jsonl` · `judgments_steps.jsonl` · `stage3_traj.md` · `human_check_traj.csv`.
+
+## 12. action 없는 데이터 판정 (no-action 프롬프트 n1 초안, 12/24) — `stage3_traj.py prepare --noaction`
+
+12/24 하영님: LLM 은 모든 데이터셋을 판정한다. 그런데 Stage 2 에서 N 규칙으로 채점한 데이터셋 (action 없음: 페이지 · HTML · 화면 · 변환 쌍 · 과제 · QA) 을 v4 trajectory 프롬프트로 재면 q1 (action 이 맞나) 이 늘 0 이라 점수가 뜻이 없다. 그래서 같은 표본 (`pick`) 을 쓰되 그 데이터셋만 다른 프롬프트 (`SYSTEM_N`, `n1-2026-12-24`) 로 보낸다.
+
+- 무엇을 보나 (학습에 넣는 이유 = 환경 형식을 익힘):
+  - `p1_environment_real` 진짜 페이지 · 화면이고 읽을 만한가 (없으면 null)
+  - `p2_structure_whole` 구조가 온전해 형식을 배울 수 있나 (없으면 null)
+  - `p3_pair_faithful` 입력 → 출력 쌍이면 출력이 입력에 맞나 (쌍이 아니면 null)
+  - `p4_task_clear` 과제 · 질문이 있으면 분명하고 할 수 있나 (없으면 null)
+  - `kind` page · pair · task · **trajectory** (adapter 가 없어 N 으로 온 진짜 trajectory → adapter 를 만들 대상, 점수 null) · other, `problem` 하나
+- 레코드는 raw 모드처럼 라벨만 빼고 잘라 보낸다. 데이터셋 이름은 안 보낸다.
+- **아직 초안**: `--noaction` 을 줄 때만 쓰고, report 는 아직 이 답을 읽지 않는다. 하영님이 질문 · 점수 계산 (가중치 · drop) 을 정하면 report · cross viewer 를 붙이고 기본으로 켠다.

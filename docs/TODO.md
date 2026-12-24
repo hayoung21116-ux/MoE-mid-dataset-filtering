@@ -162,6 +162,7 @@
 - [ ] cross table 에서 N1–N5 일반 규칙 데이터셋을 따로 볼지 (규칙 A 가 길이 · 중복만 본 것이라 LLM 과 비교 뜻이 적음) — 하영님 결정.
 - [x] ~~데이터셋 종류 초안~~ → 끝남: 목록 대신 R · G · N 규칙 묶음으로 (12/24 하영님). N6–N11 추가.
 - [ ] **사내 Stage 2 를 N 데이터셋만 다시 (`--resume --only`)** 돌려 N6–N11 이 얼마나 걸리는지 보기. 특히 N10 (QA 답이 바꿔 말한 것이면 잘못 걸릴 수 있음) · N9 (같은 template 페이지).
+- [ ] **no-action 판정 프롬프트 n1 검토 — 하영님** (`stage3-llm-judge.md` 12절). 정해지면: 답 읽기 · LLM 점수 (가중치 · drop 은 하영님) · report 의 N cross table · cross viewer 에 p1–p4 표시, 그리고 `--noaction` 을 기본으로.
 - [ ] **lclan/webshop_expert_trajectories · webagentlab/webchain adapter** (하영님 OK). 사내에서 `check` 로 첫 행 구조를 받아야 함.
 - [x] G3-f 에 `type` 추가 → 앞 3000행 4건 모두 시트 탭 이름 바꾸기 → TabItem 뺌 (12/24). 전체 실행에서 다시 확인.
 - [ ] agentnet-success-v1: 메모리 부족. (a) 빼고 set-current 로 Stage 3 진행, G adapter 를 만든 뒤 합침 / (b) `--max-mem-gb` 를 늘려 R 규칙으로 지금 돌림 — 하영님 결정.
