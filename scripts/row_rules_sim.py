@@ -598,7 +598,7 @@ def r8(s):
     nodes = ax_nodes(s["obs"]) if s["obs_kind"] == "ax" else html_nodes(s["obs"])
     inter = [k for k, (role, _) in nodes.items() if role in INTERACTIVE or role in ("a", "button", "input", "select", "textarea")]
     if t > 32000:
-        return "R8-b", -10, f"≈{t} token, 자름"
+        return "R8-b", 0, f"≈{t} token, 32K 초과 (기록만, 12/24 하영님: 긴 trajectory 도 필요)"
     if not nodes and nav:
         return "R8-e", 0, "빈 페이지지만 action 이 이동·멈춤"
     if not nodes:  # 관찰 형식을 못 읽음 → 길이만 본다
