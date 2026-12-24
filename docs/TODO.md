@@ -158,7 +158,7 @@
 
 ## 12/24 GUI-360 전체 뒤 (하영님 결정 · 사내 실행)
 
-- [ ] G3-f 에 `type` 추가 → 사내 GUI-360 앞 3000행 시험, G3-f 표본으로 오탐 확인 (단축키 거름이 충분한지).
+- [x] G3-f 에 `type` 추가 → 앞 3000행 4건 모두 시트 탭 이름 바꾸기 → TabItem 뺌 (12/24). 전체 실행에서 다시 확인.
 - [ ] agentnet-success-v1: 메모리 부족. (a) 빼고 set-current 로 Stage 3 진행, G adapter 를 만든 뒤 합침 / (b) `--max-mem-gb` 를 늘려 R 규칙으로 지금 돌림 — 하영님 결정.
 - [ ] AndroidControlParsed 를 새 G 이름으로 resume (`--only ckg/AndroidControlParsed-20k --dataset-timeout 10800`, 약 45분). 같은 실행에서 GUI-360 도 다시 돌리면 R9 사전 고침이 반영됨.
 - [ ] G7-c (20.7%) 가 GUI-360 B 의 대부분. 점수 (초안 −10) 하영님 확인.

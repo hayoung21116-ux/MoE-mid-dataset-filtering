@@ -125,7 +125,8 @@ def _typed(a) -> str:
     v = next((args[k] for k in ("text", "keys", "content", "value") if k in args), "")
     return v if isinstance(v, str) else str(v)
 SCROLL_FN = re.compile(r"(?i)wheel|scroll")
-NOT_EDITABLE = {"Button", "MenuItem", "TabItem", "Hyperlink", "Image", "Text", "CheckBox", "RadioButton", "Separator",
+# 12/24: TabItem 은 뺌 — Excel 시트 탭은 더블클릭 뒤 type 으로 이름을 바꾼다 (사내 G3-f 4건 모두 이 경우)
+NOT_EDITABLE = {"Button", "MenuItem", "Hyperlink", "Image", "Text", "CheckBox", "RadioButton", "Separator",
                 "StatusBar", "ToolBar", "TitleBar", "ScrollBar", "SplitButton", "MenuBar", "Menu", "Header", "HeaderItem"}
 ERROR_TEXT = re.compile(
     r"(?i)not responding|stopped working|keeps stopping|encountered (?:an?|some) (?:error|problem)|unexpected error|"
