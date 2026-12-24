@@ -113,7 +113,17 @@ HEURISTIC_CASES = {"G3-e", "G3-g", "G9-f", "G10-c", "G11-d", "G12-b", "G12-c", "
 # --------------------------------------------------------------------------- GUI-360 행 읽기
 
 CLICK_FN = re.compile(r"(?i)click|tap|press_on|long_press")
-EDIT_FN = re.compile(r"(?i)^(set_edit_text|input_text|type_text)$")
+EDIT_FN = re.compile(r"(?i)^(set_edit_text|input_text|type_text|type)$")   # 12/24 하영님: GUI-360 의 입력은 `type` (16,641행)
+# 단축키 입력 (pywinauto 꼴 `{ENTER}` · `^s` · `%f` · `+{TAB}`) 은 글 입력이 아니라 G3-f 에서 뺀다
+HOTKEY = re.compile(r"^\s*(\{[A-Za-z0-9_ ]+\}|[\^%+]\S)")
+
+
+def _typed(a) -> str:
+    args = _obj(a.get("args"))
+    if not isinstance(args, dict):
+        return ""
+    v = next((args[k] for k in ("text", "keys", "content", "value") if k in args), "")
+    return v if isinstance(v, str) else str(v)
 SCROLL_FN = re.compile(r"(?i)wheel|scroll")
 NOT_EDITABLE = {"Button", "MenuItem", "TabItem", "Hyperlink", "Image", "Text", "CheckBox", "RadioButton", "Separator",
                 "StatusBar", "ToolBar", "TitleBar", "ScrollBar", "SplitButton", "MenuBar", "Menu", "Header", "HeaderItem"}
@@ -310,7 +320,9 @@ def g3(s):
     have = str(t.get("text") or "")
     fn = a.get("function") or ""
     if EDIT_FN.match(fn) and t.get("type") in NOT_EDITABLE:
-        return "G3-f", -20, f"{fn} → {t.get('type')} '{have[:40]}'"
+        txt = _typed(a)
+        if not HOTKEY.match(txt):
+            return "G3-f", -20, f"{fn} '{txt[:30]}' → {t.get('type')} '{have[:40]}'"
     if not have.strip() and SCROLL_FN.search(fn):
         return "G3-a", 0, f"scroll 대상 {t.get('type')} (이름 필요 없음, 12/23 하영님)"
     if not have.strip():
