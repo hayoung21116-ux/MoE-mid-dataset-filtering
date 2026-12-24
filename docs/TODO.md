@@ -164,7 +164,7 @@
 - [ ] **사내 Stage 2 를 N 데이터셋만 다시 (`--resume --only`)** 돌려 N6–N11 이 얼마나 걸리는지 보기. 특히 N10 (QA 답이 바꿔 말한 것이면 잘못 걸릴 수 있음) · N9 (같은 template 페이지).
 - [x] ~~no-action 판정 프롬프트 n1~~ → 끝남 (12/24): 답 읽기 · LLM 점수 (가중치 같게, 하영님) · report 5절 · cross viewer "판정" 선택 · prepare 기본. 가짜 답으로만 확인.
 - [ ] **사내에서 no-action 프롬프트 시험 호출 (`--limit 20`)** — GPT-6 가 n1 답 형식을 지키는지, kind=trajectory 로 나온 데이터셋 (adapter 대상) 확인.
-- [ ] 과제만 있는 행이 LLM 점수에서 A 가 될 수 있음 (환경 없음 감점이 없음) — 그대로 둘지 하영님 결정.
+- [x] ~~과제만 있는 행이 LLM A 가 될 수 있음~~ → 끝남: 환경 없음 −20 (12/24 하영님).
 - [ ] **lclan/webshop_expert_trajectories · webagentlab/webchain adapter** (하영님 OK). 사내에서 `check` 로 첫 행 구조를 받아야 함.
 - [x] G3-f 에 `type` 추가 → 앞 3000행 4건 모두 시트 탭 이름 바꾸기 → TabItem 뺌 (12/24). 전체 실행에서 다시 확인.
 - [ ] agentnet-success-v1: 메모리 부족. (a) 빼고 set-current 로 Stage 3 진행, G adapter 를 만든 뒤 합침 / (b) `--max-mem-gb` 를 늘려 R 규칙으로 지금 돌림 — 하영님 결정.

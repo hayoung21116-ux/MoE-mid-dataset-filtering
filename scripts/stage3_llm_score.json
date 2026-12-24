@@ -1,6 +1,6 @@
 {
   "_설명": "Stage 3 v4 LLM step 점수 (12/23 하영님과 정함). 숫자는 하영님이 바꾼다. 코드는 stage3_traj.llm_step_score. 키 이름은 바꾸지 말 것.",
-  "version": "s9-2026-12-24",
+  "version": "s10-2026-12-24",
   "q_to_100": 20,
   "weights": {
     "q1_action_correct": 0.5,
@@ -54,6 +54,8 @@
       "p1_zero": true,
       "p4_zero_without_env": true
     },
-    "_drop": "p1_zero: p1 = 0 (쓸 환경 없음) 이면 drop. p4_zero_without_env: 환경이 없고 (p1 null) p4 = 0 (과제 아님) 이면 drop (v4 의 q3 = 0 과 같은 뜻). 값이 하나도 없으면 drop (평가할 것 없음)."
+    "_drop": "p1_zero: p1 = 0 (쓸 환경 없음) 이면 drop. p4_zero_without_env: 환경이 없고 (p1 null) p4 = 0 (과제 아님) 이면 drop (v4 의 q3 = 0 과 같은 뜻). 값이 하나도 없으면 drop (평가할 것 없음).",
+    "no_env_penalty": -20,
+    "_no_env_penalty": "12/24 하영님: 환경이 없는 레코드 (p1 null, 과제 · QA 글만) 는 점수에 이 값을 더한다 (Stage 2 N6 −20 과 같음). 과제가 분명해도 (p4 5) 80 → B."
   }
 }

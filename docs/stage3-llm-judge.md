@@ -261,6 +261,6 @@ python scripts/stage3_traj.py report --traj <stage2>/stage3/traj-v4-…
 - 레코드는 raw 모드처럼 라벨만 빼고 잘라 보낸다. 데이터셋 이름은 안 보낸다.
 - **prepare 기본으로 켜짐.** 끄려면 `--traj-prompt-only` (12/24 전처럼 v4 프롬프트로).
 - **LLM 점수 (12/24 하영님: 가중치 같게):** 값이 있는 p1–p4 평균 × 20, A ≥ 90 · B ≥ 70 · C. drop = p1 = 0 (쓸 환경 없음) · 환경이 없고 (p1 null) p4 = 0 (과제 아님) · p 가 모두 null. kind = trajectory 는 점수 없음. 설정은 `stage3_llm_score.json` 의 `noaction`.
-  - 주의: 과제만 있는 행 (webgym_tasks) 은 p4 하나로 점수가 정해져 과제가 분명하면 A 가 될 수 있다 (Stage 2 는 N6 −20). 환경이 없다는 감점은 규칙 쪽에만 있다.
+  - **환경이 없으면 (p1 null, 과제 · QA 글만) −20 (12/24 하영님, Stage 2 N6 과 같음).** 과제가 분명해도 (p4 5) 80 → B. 설정 `noaction.no_env_penalty`.
 - report: `stage3_traj.md` 5절 (규칙 N 등급 × LLM 점수 등급 · 데이터셋마다 kind · p 평균 · problem), `human_check_noaction.csv`. 0–4절 · `human_check_traj.csv` 는 trajectory 판정만.
 - `judgments_steps.jsonl` 에 같이 쓰고 `judge: "noaction"` 으로 구분 (레코드 하나 = step 하나). cross viewer 의 "판정" 선택으로 따로 본다.

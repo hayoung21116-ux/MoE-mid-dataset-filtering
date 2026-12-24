@@ -648,7 +648,7 @@ def parse_noaction_answer(text: str | None) -> tuple[dict | None, str | None]:
 
 
 def llm_noaction_score(r: dict, cfg: dict) -> dict:
-    """action 없는 레코드의 LLM 점수 (0–100, 12/24). 값이 있는 p1–p4 의 가중 평균 × 20 (가중치 같음, 하영님). 보정 없음.
+    """action 없는 레코드의 LLM 점수 (0–100, 12/24). 값이 있는 p1–p4 의 가중 평균 × 20 (가중치 같음, 하영님) + 환경이 없으면 (p1 null) −20 (하영님).
     drop: p1 = 0, 또는 환경이 없고 (p1 null) p4 = 0, 또는 값이 하나도 없음. kind=trajectory 는 점수 없음 (grade "trajectory")."""
     N = cfg["noaction"]
     none = dict(llm_score_base=None, llm_score_pos=None, llm_score_adj=0, train_action=None)
@@ -658,10 +658,13 @@ def llm_noaction_score(r: dict, cfg: dict) -> dict:
     if not have:
         return dict(llm_score=0.0, llm_score_grade="drop", llm_drop_reason="평가할 것 없음 (p 가 모두 null)", **none)
     base = round(sum(r[k] * w for k, w in have.items()) / sum(have.values()) * cfg["q_to_100"], 1)
-    g = "A" if base >= cfg["cut"]["A"] else "B" if base >= cfg["cut"]["B"] else "C"
+    adj = N.get("no_env_penalty", 0) if r.get("p1_environment_real") is None else 0   # 12/24 하영님: 환경 없음 −20 (Stage 2 N6 과 같음)
+    sc = round(max(0.0, min(100.0, base + adj)), 1)
+    g = "A" if sc >= cfg["cut"]["A"] else "B" if sc >= cfg["cut"]["B"] else "C"
     why = "p1 = 0 (쓸 환경 없음)" if N["drop"]["p1_zero"] and r.get("p1_environment_real") == 0 else \
         "p4 = 0 (환경 없고 과제 아님)" if N["drop"]["p4_zero_without_env"] and r.get("p1_environment_real") is None and r.get("p4_task_clear") == 0 else None
-    return dict(llm_score=0.0 if why else base, llm_score_grade="drop" if why else g, llm_drop_reason=why, **dict(none, llm_score_base=base))
+    return dict(llm_score=0.0 if why else sc, llm_score_grade="drop" if why else g, llm_drop_reason=why,
+                **dict(none, llm_score_base=base, llm_score_adj=adj, llm_score_pos="환경 없음" if adj else None))
 
 
 SCORE_CONFIG = HERE / "stage3_llm_score.json"
@@ -714,7 +717,7 @@ def noaction_section(SJN: list, TJN: list, cross, cfg: dict) -> list[str]:
     N = cfg["noaction"]
     L = ["", f"## 5. action 없는 데이터 (no-action 프롬프트 {VERSION_N}, 12/24)", "",
          f"- 표본 {len(TJN):,}개 중 판정 {len(ok):,}개 · 레코드 {len(SJN):,}개. 규칙 = Stage 2 N 규칙 등급, LLM 점수 = 값이 있는 p1–p4 가중 평균 ×20 "
-         f"(가중치 {', '.join(f'{k.split(chr(95))[0]} {v}' for k, v in N['weights'].items())}), drop = " + " · ".join(
+         f"(가중치 {', '.join(f'{k.split(chr(95))[0]} {v}' for k, v in N['weights'].items())}) + 환경 없으면 (p1 null) {N.get('no_env_penalty', 0)}, drop = " + " · ".join(
              x for x, on in (("p1 = 0", N["drop"]["p1_zero"]), ("환경 없고 p4 = 0", N["drop"]["p4_zero_without_env"])) if on) + " · p 가 모두 null.",
          f"- **kind = trajectory {sum(x['kind'] == 'trajectory' for x in SJN):,}개는 점수 없음**: action · tool call 이 있는 진짜 trajectory 인데 adapter 가 없어 N 으로 온 것 → adapter 를 만들 대상 (아래 표의 trajectory 열).", ""]
     bs = collections.defaultdict(collections.Counter)

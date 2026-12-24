@@ -203,7 +203,7 @@ function caseList(x, sample) {
 }
 function noactionBox(x) {
   return `<div class="box"><b>Stage 3 LLM 점수 (action 없는 데이터)</b> ${tag(x.llm_score_grade)} <b>${x.llm_score ?? "없음"}</b>
-    <span class="muted">= 값이 있는 p1 · p2 · p3 · p4 평균 ×20 (가중치 같음)</span>
+    <span class="muted">= 값이 있는 p1 · p2 · p3 · p4 평균 ×20 (가중치 같음) ${x.llm_score_base ?? ""}${x.llm_score_adj ? ` ${x.llm_score_adj} (환경 없음)` : ""}</span>
     ${x.llm_drop_reason ? `<div class="err">drop: ${esc(x.llm_drop_reason)}</div>` : ""}
     ${x.kind === "trajectory" ? `<div class="err">kind = trajectory: action 이 있는 진짜 trajectory → adapter 를 만들 대상 (점수 없음)</div>` : ""}
     <dl class="kv">${qrow("p1 진짜 환경", x.p1_environment_real, x.p1_why)}${qrow("p2 구조 온전", x.p2_structure_whole, x.p2_why)}
