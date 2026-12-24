@@ -44,17 +44,17 @@ SHEET = [
         ("G1-c", "click 인데 좌표도 대상도 없음 (실행할 수 없음)", "`click {\"button\": \"left\", \"x\": null, \"y\": null}`, control_label 없음", "치명"),
         ("G1-d", "action 이 없음 (마지막 step 아님)", "status `CONTINUE` 인데 action `{\"function\": \"\"}` (가상)", "치명"),
         ("G1-e", "마지막 step 이라 action 없음", "마지막 step: status `OVERALL_FINISH`, action 없음", "0")]),
-    ("G2", "대상 컨트롤이 화면에 있음 (R2-d)", [
-        ("G2-a", "대상이 화면 목록에 있음", "`click [18] 'File Tab'` → 컨트롤 목록에 `[18] TabItem 'File Tab'` 있음", "0"),
-        ("G2-b", "대상이 화면 목록에 없음 · 좌표가 어느 노드에도 안 걸림", "`click [25]` 인데 컨트롤 목록은 8개뿐, `[25]` 없음", "치명")]),
-    ("G3", "대상이 맞음 (R2-b)", [
-        ("G3-a", "대상에 이름 있음 · action 의 이름과 같음 (scroll 대상은 이름 없어도)", "`click [18] 'File Tab'` → 대상 `TabItem 'File Tab'` · `wheel_mouse_input [55] ''` (scroll 은 이름 없어도 됨)", "0"),
-        ("G3-b", "자식 노드 text 로 이름 (Android)", "Android `click (540, 1210)` → 이름 없는 `FrameLayout`, 자식 text `'Blinds'`", "0"),
-        ("G3-c", "resource id 만 있음 (Android)", "Android 대상 `ImageButton` 이 이름 없이 `com.app:id/btn_share` 만", "−10"),
-        ("G3-d", "이름 없는 대상", "`click` 대상이 이름 없는 `ComboBox`", "−20"),
-        ("G3-e", "이름이 다르고 누른 곳도 label 의 컨트롤 (또는 확인 못 함)", "action `'Close & Load'` 인데 label · 좌표 모두 `TabItem 'Transform'`", "−20"),
-        ("G3-g", "이름이 다르지만 누른 곳은 action 이 말한 컨트롤 (label 번호만 틀림)", "action `'Add Sheet'`, label 은 `DataItem 'B'` 인데 좌표는 `'Add Sheet'` 버튼 위", "0"),
-        ("G3-f", "입력할 수 없는 대상에 글 입력", "`set_edit_text [12] 'OK' {\"text\": \"hello\"}` → 대상 `Button 'OK'` (가상)", "−20")]),
+    ("G2", "누른 대상이 화면에 있나 (R2-d)", [
+        ("G2-a", "action 이 가리키는 번호가 화면 컨트롤 목록에 있음 → G3 로", "`click [18] 'File Tab'` → 목록에 `[18] TabItem 'File Tab'` 있음", "0"),
+        ("G2-b", "번호가 목록에 없음 (없는 것을 누름 · 지어낸 번호) · Android 는 좌표가 어느 노드에도 안 걸림", "`click [25]` 인데 화면 컨트롤은 8개뿐, `[25]` 없음", "치명")]),
+    ("G3", "있는 그 대상이 맞나 (R2-b)", [
+        ("G3-f", "① 글을 넣을 수 없는 대상에 글 입력 (단축키 `{ENTER}` · `^s` 는 제외)", "`type 'hello'` → `[12] Button 'OK'` (가상)", "−20"),
+        ("G3-d", "② 대상에 이름이 없음 → 무엇을 눌렀는지 글로 알 수 없음 (scroll 대상은 이름 없어도 G3-a)", "`click [61]` → `[61]` 은 이름 없는 `ComboBox`", "−20"),
+        ("G3-g", "③ 이름이 다르지만, 좌표로 보면 action 이 말한 컨트롤을 누름 → 번호만 틀림", "action 은 `'Add Sheet'`, label `[7]` 은 `DataItem 'B'`, 그런데 좌표는 `'Add Sheet'` 버튼 위", "0"),
+        ("G3-e", "③ 이름이 다르고, 좌표도 label 의 컨트롤 위 (또는 좌표로 확인 못 함) → 말과 행동이 다름", "action 은 `'Close & Load'`, label `[18]` 은 `TabItem 'Transform'`, 좌표도 `Transform` 위", "−20"),
+        ("G3-a", "④ 이름이 같음 (단어 절반 이상 겹침) · 정상", "`click [18] 'File Tab'` → `[18]` 은 `TabItem 'File Tab'`", "0"),
+        ("G3-b", "(Android) 대상은 이름이 없지만 자식 노드 text 로 이름을 앎", "`click (540, 1210)` → 이름 없는 `FrameLayout`, 자식 text `'Blinds'`", "0"),
+        ("G3-c", "(Android) 대상에 resource id 만 있음", "`ImageButton` 이 이름 없이 `com.app:id/btn_share` 만", "−10")]),
     ("G4", "클릭 좌표가 맞음", [
         ("G4-a", "좌표가 대상 상자 안 · 화면 안", "`click {\"x\": 39, \"y\": 71}` → 대상 상자 `[12,56,66,86]` 안", "0"),
         ("G4-b", "대상 상자가 8px 미만", "대상 상자 6×17px 에 `click`", "−20"),
@@ -107,6 +107,26 @@ SHEET = [
         ("G13-c", "비슷한 과제 묶음의 4번째 이후", "같은 template 과제의 4번째 trajectory", "−10"),
         ("G13-e", "다른 행과 완전히 같음 (과제 · action · 화면)", "`request` · `step_id` · action · 화면이 같은 행이 두 번", "치명")]),
 ]
+# 평가표에서 규칙마다 보여 주는 설명 (12/24 하영님: G2 · G3 차이가 이해가 안 됨 → 질문 · 판정 순서 · 예를 적음)
+ABOUT = {
+    "G1": "action 을 실행할 수 있는 모양으로 읽을 수 있나 (function + args).",
+    "G2": "질문: action 이 가리키는 대상이 화면에 있나? (존재). 예: `click [18] 'File Tab'` 이면 화면 컨트롤 목록에 `[18]` 이 있는지만 본다. "
+          "없으면 모델에게 '없는 것을 누르라' 고 가르치므로 치명. 번호가 없는 action (단축키 · summary) 은 판정 안 함.",
+    "G3": "질문: G2 를 통과한 그 대상이 action 과 같은 것인가? (일치). G2 를 통과한 행만 본다. "
+          "판정 순서 ① 글 입력이면 입력 가능한 대상인가 (G3-f) → ② 대상에 이름이 있나 (G3-d) → "
+          "③ action 이 말한 이름 (control_text) 과 대상 이름이 같나, 다르면 좌표로 실제 누른 곳을 확인 (G3-g · G3-e) → ④ 정상 (G3-a). "
+          "G3 는 대상이 있긴 하므로 버리지 않고 감점만 한다 (무엇을 왜 눌렀는지가 흐려지는 행).",
+    "G4": "클릭 좌표가 대상 상자 · 창 안에 있나.",
+    "G5": "화면 정보 (컨트롤 목록 · 트리) 가 있나.",
+    "G6": "화면 정보가 너무 길지 않나.",
+    "G7": "이전 step 의 좌표 action 을 이름으로 바꿔 history 에 쓸 수 있나.",
+    "G8": "trajectory 성공 라벨.",
+    "G9": "같은 action 반복 · 왕복 (이 step 이 반복에 들어갈 때만 감점).",
+    "G10": "action 뒤에 화면이 바뀌었나.",
+    "G11": "오류 창 · 팝업에 맞게 대응했나.",
+    "G12": "과제 문장이 쓸 만한가.",
+    "G13": "비슷한 과제가 몰려 있거나 똑같은 행이 있나.",
+}
 HEURISTIC_CASES = {"G3-e", "G3-g", "G9-f", "G10-c", "G11-d", "G12-b", "G12-c", "G12-d", "G12-f", "G13-b", "G13-c"}
 
 
