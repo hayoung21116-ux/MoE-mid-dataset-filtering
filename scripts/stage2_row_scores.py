@@ -267,7 +267,7 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
 
 
 def score_generic(entry: dict, x: dict, args, run_id: str, fout, rng: random.Random):
-    """"보류 (trajectory 아님 후보)" 데이터셋에 일반 텍스트 규칙(N1–N5)만 걸어 행마다 점수를 매긴다 (stage2_generic.py).
+    """"보류 (trajectory 아님 후보)" 데이터셋에 N 규칙 (N1–N11, action 없는 데이터) 만 걸어 행마다 점수를 매긴다 (stage2_generic.py).
     행은 스트리밍으로 읽고 보관하지 않는다. 돌려주는 값: (dataset 요약, case 요약 목록, verify 표본 목록)."""
     ds, t0 = entry["id"], time.time()
     sp = dl.splits(Path(entry["path"]))
@@ -283,13 +283,15 @@ def score_generic(entry: dict, x: dict, args, run_id: str, fout, rng: random.Ran
     cat = entry.get("category")
     domain = "gui" if cat == "gui-agent" else "browser"
     seen: set[int] = set()
+    near: set[int] = set()   # N9 거의 중복
     grades, crit_c = collections.Counter(), collections.Counter()
     first_ex, reservoir, res_n = collections.defaultdict(list), collections.defaultdict(list), collections.Counter()
     case_info: dict[str, dict] = {}
     scores_kept, n, K = [], 0, args.verify_k
     for idx, r in enumerate(itertools.chain(head, it)):
-        text = "\n".join(tf.texts_of(r, plan).values()) if isinstance(r, dict) else ""
-        cases = [case_record(c["rule"], c["case"], rr.CRIT if c["critical"] else c["points"], c["note"]) for c in sg.check(text, seen)]   # N1–N5 는 결정적 판정 → confidence "확정"
+        fields = tf.texts_of(r, plan) if isinstance(r, dict) else {}
+        text = "\n".join(fields.values())
+        cases = [case_record(c["rule"], c["case"], rr.CRIT if c["critical"] else c["points"], c["note"]) for c in sg.check(text, seen, fields, near)]   # N 규칙은 결정적 판정 → confidence "확정"
         score, grade, crit = grade_of(cases)
         grades[grade] += 1
         n += 1
@@ -341,7 +343,7 @@ def score_generic(entry: dict, x: dict, args, run_id: str, fout, rng: random.Ran
              kept_rows_AB=grades["A"] + grades["B"], top_critical=dict(crit_c.most_common(5)), errors={}, unnamed_click_rate=None,
              seconds=round(time.time() - t0, 1), auto_status=x.get("auto_status"), text_fields=tf.plan_desc(plan), text_plan=plan,
              decision=HOLD_NOT_TRAJ,
-             hold_reasons=["trajectory 아님 후보 — 일반 텍스트 규칙 N1–N5 만 적용 (의미 판정은 Stage 3)"] + list(x.get("hold_reasons", [])[1:]))
+             hold_reasons=["trajectory 아님 후보 — action 없는 데이터 규칙 N1–N11 만 적용 (의미 판정은 Stage 3)"] + list(x.get("hold_reasons", [])[1:]))
     log.info("[%s] 일반 규칙: A %d · B %d · C %d · drop %d (센 열 %s)", ds, *d["grades"].values(), d["text_fields"] or "없음!")
     for c in cases_out:
         log.info("    %-6s %-4s n=%-6d %5.1f%%  예: %s", c["case"], "치명" if c["critical"] else c["points"], c["n"], 100 * c["rate_all"],
@@ -558,7 +560,7 @@ def _task(t) -> dict:
     ds = e["id"]
     rng = random.Random(f"{args.seed}:{ds}")   # 데이터셋마다 독립 (프로세스 수 · 순서와 무관하게 같은 표본)
     res = dict(summary=[], picks=[], gen=None)
-    log.info("[%d/%d] [%s] %s 점수 매기는 중", k + 1, _CTX["total"], ds, "N1–N5" if kind == "gen" else "")
+    log.info("[%d/%d] [%s] %s 점수 매기는 중", k + 1, _CTX["total"], ds, "N1–N11" if kind == "gen" else "")
     try:
         with (_CTX["parts"] / f"{k:05d}.jsonl").open("w", encoding="utf-8") as fout, time_limit(args.dataset_timeout):
             if kind == "gen":
@@ -976,7 +978,7 @@ def main(argv=None):
                    help="프로세스당 메모리 상한 GB (기본 8). 넘으면 그 데이터셋만 '메모리 부족' 으로 건너뜀. 가상 메모리는 4배에서 하드 제한. 0 이면 끔")
     s.add_argument("--min-avail-gb", type=float, default=200,
                    help="서버 여유 메모리(MemAvailable)가 이 값(GB)보다 작으면 새 데이터셋을 시작하지 않고 기다림 (기본 200, 0 이면 끔)")
-    s.add_argument("--no-generic", action="store_true", help="trajectory 아님 후보에 일반 텍스트 규칙(N1–N5)을 걸지 않음")
+    s.add_argument("--no-generic", action="store_true", help="trajectory 아님 후보에 N 규칙 (N1–N11) 을 걸지 않음")
     s.add_argument("--no-auto", action="store_true", help="adapter 없는 데이터셋의 자동 추정을 끔 (기본: 추정해서 ok 인 것만 씀)")
     s.add_argument("--list", type=Path, help="Stage 1 없이 돌릴 때 데이터셋 목록 (data_loader.py 형식)")
     s.add_argument("--data-root", type=Path)

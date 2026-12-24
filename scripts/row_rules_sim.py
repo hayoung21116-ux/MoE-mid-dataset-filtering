@@ -187,7 +187,7 @@ G_NO_CODE = "G 규칙 코드는 GUI-360 (G1–G13) · AndroidControlParsed (G2�
 DESKTOP_DATASETS = gr.DESKTOP_DATASETS
 GUI_ONLY_G = "GUI-360 은 R 대신 G1–G13 으로 본다 (12/23)"
 ANDROID_R = "Android 는 아직 R 규칙이 본다 (R1 · R4 · R6 · R8 · R9 · R13). G 로 옮기기 전"
-GENERIC_REASON = "일반 텍스트 데이터셋 (Stage 1: trajectory 아님 후보) → N1–N5 만 건다"
+GENERIC_REASON = "일반 텍스트 데이터셋 (Stage 1: trajectory 아님 후보) → N 규칙 (N1–N11, action 없는 데이터) 만 건다"
 
 
 def rules_not_run(ds: str, planned=(), judged=(), domain: str | None = None, generic: bool = False) -> dict:

@@ -77,7 +77,9 @@ GUI 데이터는 R 대신 G 규칙만 본다 (12/23 하영님 요청: "R 과 겹
 - **확신도:** G10-c, G11-d, G12-b, G12-c, G12-d, G12-f, G13-b, G13-c, G3-e, G3-g, G9-f 는 "휴리스틱".
 - **보류 조건:** 이름 없는 대상 click (G2-b · G3-d · G4-b) 이 대상 있는 click (G2) 의 50% 이상이면 데이터셋 "보류" (예전 G1 이름 없는 click 과 같은 뜻, summary 필드 `unnamed_click_rate`).
 
-### 1-4. 일반 텍스트 규칙 (N) — trajectory 가 아닌 데이터 (`scripts/stage2_generic.py`)
+### 1-4. N 규칙 — action 없는 데이터 (`scripts/stage2_generic.py`)
+
+12/24 하영님: **R 은 browser-use, G 는 GUI agent, N 은 action 없는 데이터** (페이지 · HTML · 화면 · 과제 · QA). action 없는 데이터도 환경 형식을 익히는 데 쓸 수 있어 학습 후보. N6–N11 점수는 하영님이 정함 (감지 기준은 Claude 시작값).
 
 | 규칙 | 케이스 → 점수 |
 |---|---|
@@ -86,6 +88,12 @@ GUI 데이터는 R 대신 G 규칙만 본다 (12/23 하영님 요청: "R 과 겹
 | N3 | 100만 자 초과 −20 |
 | N4 | 깨진 글자 · 제어문자 1% 이상 −20, 5% 이상 **치명** |
 | N5 | 같은 데이터셋 안에서 앞 행과 똑같음 **치명** |
+| N6 | HTML · AX tree · view hierarchy · DOM 없음 (과제 · QA 글만) −20 |
+| N7 | 잘림 · 깨짐 (HTML 태그 중간 끊김 · JSON 안 닫힘 · `[truncated]`) −20 |
+| N8 | HTML 의 50% 이상이 script · style · svg · 주석 −10 |
+| N9 | 거의 중복 (태그 · 숫자 · 공백을 빼면 앞 행과 같음) −10 |
+| N10 | 입력 → 출력 쌍에서 출력 단어의 50% 미만이 입력에 있음 −20 |
+| N11 | 32K token 초과 0 (기록만) |
 
 ### 1-5. 돌지 않은 규칙
 

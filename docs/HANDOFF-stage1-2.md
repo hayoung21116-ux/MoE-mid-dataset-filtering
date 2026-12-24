@@ -101,6 +101,10 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 3. 지금 상태 (2026-12-24)
 
+- **R · G · N 규칙 묶음, N6–N11 (12/24 하영님).** R = browser-use, G = GUI agent, N = action 없는 데이터 (페이지 · HTML · 화면 · 과제 · QA). N 에 환경 내용 없음 −20 · 잘림 −20 · boilerplate −10 · 거의 중복 −10 · 쌍 불일치 −20 · 32K 초과 기록만을 더함 (`stage2_generic.py`). 사내 Stage 2 를 N 데이터셋만 다시 돌려야 반영. lclan · webchain 은 trajectory 인데 adapter 가 없어 N 으로 감 → adapter 대기.
+
+- **Stage 3 prepare 가 adapters.json · 자동 adapter 를 안 읽던 버그 고침 (12/24).** adapter 데이터셋 ≈35개가 raw 모드로 판정됐다. 다시 prepare · call 해야 반영 (하영님 결정 대기).
+
 - **cross table viewer (12/24).** `cross_viewer.html` 로 report 의 cross table 칸마다 표본을 본다. `python scripts/viewer_server.py` → `http://localhost:8765/cross_viewer.html?dir=<stage3 traj 폴더>`. 가짜 데이터로만 확인.
 
 - **GUI-360 전체 Stage 2 (12/24 사내).** 105,368행, drop 2.4%, 남은 평균 96.19 → 사용. agentnet-success 는 메모리 부족이라 CURRENT 가 안 바뀜. resume 의 R9 사전이 작던 문제 고침. `DECISIONS.md` 12/24.
