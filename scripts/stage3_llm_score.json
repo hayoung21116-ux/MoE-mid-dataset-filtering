@@ -1,6 +1,6 @@
 {
   "_설명": "Stage 3 v4 LLM step 점수 (12/23 하영님과 정함). 숫자는 하영님이 바꾼다. 코드는 stage3_traj.llm_step_score. 키 이름은 바꾸지 말 것.",
-  "version": "s8-2026-12-23",
+  "version": "s9-2026-12-24",
   "q_to_100": 20,
   "weights": {
     "q1_action_correct": 0.5,
@@ -41,5 +41,19 @@
   "cap_after": {
     "fail": 60
   },
-  "_cap_after": "12/23 하영님 결정: 이 결과(e1)의 trajectory 에서 첫 실수와 그 뒤 step 은 점수를 이 값 이하로 묶고(C) train_action=False. 예: 빨간 셔츠 과제에서 파란 셔츠를 장바구니에 담는 step. partial 은 cap 없음 (12/23: 실수 뒤 step 이 과제의 다른 부분을 맞게 한 것일 수 있음)."
+  "_cap_after": "12/23 하영님 결정: 이 결과(e1)의 trajectory 에서 첫 실수와 그 뒤 step 은 점수를 이 값 이하로 묶고(C) train_action=False. 예: 빨간 셔츠 과제에서 파란 셔츠를 장바구니에 담는 step. partial 은 cap 없음 (12/23: 실수 뒤 step 이 과제의 다른 부분을 맞게 한 것일 수 있음).",
+  "noaction": {
+    "_설명": "12/24 하영님: action 없는 데이터 (no-action 프롬프트 n1) 의 LLM 점수. 값이 있는 p 의 가중 평균 × q_to_100, 등급 cut 은 위와 같음. 가중치는 같게 (12/24 하영님: equal weights draft). kind=trajectory 는 점수 없음 (adapter 만들 대상).",
+    "weights": {
+      "p1_environment_real": 0.25,
+      "p2_structure_whole": 0.25,
+      "p3_pair_faithful": 0.25,
+      "p4_task_clear": 0.25
+    },
+    "drop": {
+      "p1_zero": true,
+      "p4_zero_without_env": true
+    },
+    "_drop": "p1_zero: p1 = 0 (쓸 환경 없음) 이면 drop. p4_zero_without_env: 환경이 없고 (p1 null) p4 = 0 (과제 아님) 이면 drop (v4 의 q3 = 0 과 같은 뜻). 값이 하나도 없으면 drop (평가할 것 없음)."
+  }
 }

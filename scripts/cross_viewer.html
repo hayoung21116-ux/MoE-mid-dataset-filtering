@@ -53,6 +53,7 @@
     <span id="status" class="muted"></span>
   </div>
   <div class="bar" id="ctl" style="display:none">
+    <label>판정 <select id="judge"><option value="traj">trajectory (v4)</option><option value="noaction">action 없는 데이터 (no-action)</option></select></label>
     <label>단위 <select id="unit"><option value="step">step</option><option value="traj">trajectory (가장 나쁜 등급끼리)</option></select></label>
     <label>데이터셋 <select id="ds"></select></label>
     <label>칸 % <select id="pct"><option value="row">규칙 등급 행 안</option><option value="all">전체 대비</option><option value="none">없음</option></select></label>
@@ -111,10 +112,12 @@ function setData(s, t) {
 }
 
 // 단위에 따라 (규칙 등급, LLM 등급) 을 꺼낸다. trajectory 는 report 0b 와 같게 가장 나쁜 등급끼리
+const isN = x => x.judge === "noaction";
+const judgeOk = x => ($("#judge").value === "noaction") === isN(x);
 function items() {
   const d = $("#ds").value;
-  if ($("#unit").value === "step") return S.filter(x => x.rule_grade && (!d || x.dataset === d)).map(x => ({ r: x.rule_grade, l: x.llm_score_grade, x }));
-  return T.filter(x => x.llm_score_worst_grade && (!d || x.dataset === d)).map(x => ({ r: x.worst_rule_grade, l: x.llm_score_worst_grade, t: x }));
+  if ($("#unit").value === "step") return S.filter(x => x.rule_grade && judgeOk(x) && x.llm_score_grade !== "trajectory" && (!d || x.dataset === d)).map(x => ({ r: x.rule_grade, l: x.llm_score_grade, x }));
+  return T.filter(x => x.llm_score_worst_grade && judgeOk(x) && (!d || x.dataset === d)).map(x => ({ r: x.worst_rule_grade, l: x.llm_score_worst_grade, t: x }));
 }
 function drawTable() {
   const it = items(), N = it.length, c = {};
@@ -155,10 +158,10 @@ function drawList() {
     <button id="pv">◀</button> ${page + 1} / ${pages} <button id="nx">▶</button></div>`;
   const P = L.slice(page * PER, page * PER + PER);
   if ($("#unit").value === "step") {
-    h += `<table class="list"><tr><th>데이터셋</th><th>traj · step</th><th class="num">규칙</th><th>규칙 케이스</th><th class="num">LLM</th><th>q1 · q2 · q5 · q4</th><th>problem</th><th>보정</th></tr>` +
+    h += `<table class="list"><tr><th>데이터셋</th><th>traj · step</th><th class="num">규칙</th><th>규칙 케이스</th><th class="num">LLM</th><th>${$("#judge").value === "noaction" ? "p1 · p2 · p3 · p4 · kind" : "q1 · q2 · q5 · q4"}</th><th>problem</th><th>보정</th></tr>` +
       P.map(o => { const x = o.x; return `<tr class="row" data-i="${x._i}"><td>${esc(x.dataset)}</td><td class="nw"><span title="${esc(x.traj_uid)}">${esc(short(x.traj_uid, x.dataset))}</span> · ${x.step}</td>
         <td class="num nw">${tag(x.rule_grade)} ${x.rule_score ?? ""}</td><td>${(x.rule_cases || []).map(c => `<span class="cs">${esc(c)}</span>`).join("")}</td>
-        <td class="num nw">${tag(x.llm_score_grade)} ${x.llm_score}</td><td class="nw">${[x.q1_action_correct, x.q2_reasoning_matches_page, x.q5_reasoning_quality, x.q4_learning_value].map(v => v ?? "–").join(" · ")}</td>
+        <td class="num nw">${tag(x.llm_score_grade)} ${x.llm_score}</td><td class="nw">${(isN(x) ? [x.p1_environment_real, x.p2_structure_whole, x.p3_pair_faithful, x.p4_task_clear] : [x.q1_action_correct, x.q2_reasoning_matches_page, x.q5_reasoning_quality, x.q4_learning_value]).map(v => v ?? "–").join(" · ")}${isN(x) ? ` <span class="muted">${esc(x.kind)}</span>` : ""}</td>
         <td>${esc(x.problem)}${x.llm_drop_reason ? ` <span class="err">${esc(x.llm_drop_reason)}</span>` : ""}</td><td class="nw">${x.llm_score_adj ? x.llm_score_adj + " (" + esc(x.llm_score_pos) + ")" : ""}</td></tr>`; }).join("") + `</table>`;
   } else {
     h += `<table class="list"><tr><th>데이터셋</th><th>trajectory</th><th class="num">step</th><th>규칙 (가장 나쁨)</th><th>LLM 점수 (최저 · 평균)</th><th>e1</th><th>q3</th><th>첫 실수</th></tr>` +
@@ -198,20 +201,29 @@ function caseList(x, sample) {
   if (!cs.length) return `<span class="muted">걸린 케이스 없음</span>`;
   return cs.map(c => `<div><span class="cs ${c.critical ? "crit" : ""}">${esc(c.case)}</span> ${c.points !== undefined ? (c.critical ? "치명" : c.points) : ""} <span class="muted">${esc(CASE_DESC[c.case] || "")}</span></div>`).join("");
 }
+function noactionBox(x) {
+  return `<div class="box"><b>Stage 3 LLM 점수 (action 없는 데이터)</b> ${tag(x.llm_score_grade)} <b>${x.llm_score ?? "없음"}</b>
+    <span class="muted">= 값이 있는 p1 · p2 · p3 · p4 평균 ×20 (가중치 같음)</span>
+    ${x.llm_drop_reason ? `<div class="err">drop: ${esc(x.llm_drop_reason)}</div>` : ""}
+    ${x.kind === "trajectory" ? `<div class="err">kind = trajectory: action 이 있는 진짜 trajectory → adapter 를 만들 대상 (점수 없음)</div>` : ""}
+    <dl class="kv">${qrow("p1 진짜 환경", x.p1_environment_real, x.p1_why)}${qrow("p2 구조 온전", x.p2_structure_whole, x.p2_why)}
+    ${qrow("p3 쌍 충실", x.p3_pair_faithful, x.p3_why)}${qrow("p4 과제 분명", x.p4_task_clear, x.p4_why)}
+    <dt>kind</dt><dd>${esc(x.kind)}</dd><dt>problem</dt><dd>${esc(x.problem)}</dd></dl></div>`;
+}
 function showStep(x) {
   const t = trajInfo.get(x.traj_uid);
   const w = ["q1 0.5", "q2 0.25", "q5 0.25"];
   $("#detail").innerHTML = `<h3>${esc(x.dataset)} · ${esc(x.traj_uid)} · step ${x.step}</h3>
     <div class="muted">행 uid <code>${esc(x.uid || "—")}</code></div>
     <div class="box"><b>Stage 2 규칙</b> ${tag(x.rule_grade)} ${x.rule_score ?? ""}점<div id="cases">${caseList(x)}</div></div>
-    <div class="box"><b>Stage 3 LLM 점수</b> ${tag(x.llm_score_grade)} <b>${x.llm_score}</b>
+    ${isN(x) ? noactionBox(x) : `<div class="box"><b>Stage 3 LLM 점수</b> ${tag(x.llm_score_grade)} <b>${x.llm_score}</b>
       <span class="muted">= 기본 ${x.llm_score_base} (${w.join(" · ")} 가중 평균 ×20) ${x.llm_score_adj ? `${x.llm_score_adj > 0 ? "+" : ""}${x.llm_score_adj} (보정: 첫 실수 ${esc(x.llm_score_pos)})` : "+ 보정 없음"}</span>
       ${x.llm_drop_reason ? `<div class="err">drop: ${esc(x.llm_drop_reason)}</div>` : ""}
       <dl class="kv">${qrow("q1 action 맞음", x.q1_action_correct, x.q1_why)}${qrow("q2 추론 ↔ 화면", x.q2_reasoning_matches_page, x.q2_why)}
       ${qrow("q5 추론 질", x.q5_reasoning_quality, x.q5_why)}${qrow("q4 학습 가치 (점수 안 씀)", x.q4_learning_value, x.q4_why)}
       <dt>problem</dt><dd>${esc(x.problem)}</dd><dt>고쳐짐</dt><dd>${x.recovered_at ?? "아니오"}</dd>
-      <dt>action 학습</dt><dd>${x.train_action ? "예" : "<b>아니오</b> (loss 빼기)"}</dd><dt>step 등급 (q1·q2)</dt><dd>${tag(x.llm_grade)}</dd></dl></div>
-    ${trajBox(t)}${stepsTable(x.traj_uid, x.step)}
+      <dt>action 학습</dt><dd>${x.train_action ? "예" : "<b>아니오</b> (loss 빼기)"}</dd><dt>step 등급 (q1·q2)</dt><dd>${tag(x.llm_grade)}</dd></dl></div>`}
+    ${isN(x) ? "" : trajBox(t)}${stepsTable(x.traj_uid, x.step)}
     <h3>LLM 이 본 원문</h3><div id="raw" class="muted">${DIR ? "읽는 중…" : "폴더 경로로 열어야 볼 수 있음"}</div>`;
   bindSteps();
   if (DIR) loadRaw(x.traj_uid, x.step, x);
@@ -252,7 +264,7 @@ async function loadRaw(uid, step, x) {
 $("#load").onclick = loadDir;
 $("#dir").addEventListener("keydown", e => { if (e.key === "Enter") loadDir(); });
 $("#dir").value = new URLSearchParams(location.search).get("dir") || localStorage.getItem("cross_dir") || "";
-["#unit", "#ds", "#pct"].forEach(s => $(s).onchange = () => { cur = { r: null, l: null }; $("#cell").innerHTML = ""; drawTable(); });
+["#judge", "#unit", "#ds", "#pct"].forEach(s => $(s).onchange = () => { cur = { r: null, l: null }; $("#cell").innerHTML = ""; drawTable(); });
 if (new URLSearchParams(location.search).get("dir")) loadDir();
 
 const dz = $("#drop");
