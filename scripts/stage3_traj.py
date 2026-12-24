@@ -475,7 +475,7 @@ def cmd_prepare(a):
     s2d = Path(T[0]["stage2_dir"]) if T and T[0].get("stage2_dir") else None
     if s2d and (s2d / "stage2_summary.jsonl").exists():
         gen = {x["dataset"] for x in sj.read_jsonl(s2d / "stage2_summary.jsonl") if x.get("type") == "dataset" and x.get("adapter_source") == "generic"}
-    if a.noaction:
+    if a.noaction and gen:
         log.info("action 없는 데이터셋 %d개는 no-action 프롬프트 (%s): %s", len(gen & set(by_ds)), VERSION_N, ", ".join(sorted(gen & set(by_ds))) or "없음")
     stats, labels = {}, {}
     with (td / "requests.jsonl").open("w", encoding="utf-8") as f, (td / "labels.jsonl").open("w", encoding="utf-8") as flab:
@@ -617,6 +617,56 @@ def parse_traj_answer(text: str | None) -> tuple[dict | None, str | None]:
     return out, None
 
 
+def parse_noaction_answer(text: str | None) -> tuple[dict | None, str | None]:
+    """no-action 프롬프트 (n1) 의 답 → dict(records=[...]). 형식이 틀리면 (None, 이유)."""
+    if not text:
+        return None, "빈 답"
+    m = re.search(r"\{.*\}", text, re.S)
+    try:
+        j = json.loads(m.group(0) if m else text)
+    except Exception:
+        return None, "JSON 아님"
+    if not isinstance(j, dict) or not isinstance(j.get("records"), list) or not j["records"]:
+        return None, "records 없음"
+    recs = []
+    for i, r in enumerate(j["records"]):
+        if not isinstance(r, dict):
+            return None, f"record {i} 형식 이상"
+        o = dict(step=i)
+        for k in N_KEYS:
+            v, err = _score(r.get(k), True)
+            if err:
+                return None, f"record {i} {k} {err}"
+            o[k] = v
+            o[k.split("_")[0] + "_why"] = str(r.get(k.split("_")[0] + "_why") or "")[:300]
+        kd = str(r.get("kind") or "other").strip().lower()
+        o["kind"] = kd if kd in N_KINDS else "other"
+        pb = str(r.get("problem") or "other").strip().lower()
+        o["problem"] = pb if pb in N_PROBLEMS else "other"
+        recs.append(o)
+    return dict(records=recs), None
+
+
+def llm_noaction_score(r: dict, cfg: dict) -> dict:
+    """action 없는 레코드의 LLM 점수 (0–100, 12/24). 값이 있는 p1–p4 의 가중 평균 × 20 (가중치 같음, 하영님) + 환경이 없으면 (p1 null) −20 (하영님).
+    drop: p1 = 0, 또는 환경이 없고 (p1 null) p4 = 0, 또는 값이 하나도 없음. kind=trajectory 는 점수 없음 (grade "trajectory")."""
+    N = cfg["noaction"]
+    none = dict(llm_score_base=None, llm_score_pos=None, llm_score_adj=0, train_action=None)
+    if r["kind"] == "trajectory":
+        return dict(llm_score=None, llm_score_grade="trajectory", llm_drop_reason=None, **none)
+    have = {k: w for k, w in N["weights"].items() if r.get(k) is not None}
+    if not have:
+        return dict(llm_score=0.0, llm_score_grade="drop", llm_drop_reason="평가할 것 없음 (p 가 모두 null)", **none)
+    base = round(sum(r[k] * w for k, w in have.items()) / sum(have.values()) * cfg["q_to_100"], 1)
+    adj = N.get("no_env_penalty", 0) if r.get("p1_environment_real") is None else 0   # 12/24 하영님: 환경 없음 −20 (Stage 2 N6 과 같음)
+    sc = round(max(0.0, min(100.0, base + adj)), 1)
+    g = "A" if sc >= cfg["cut"]["A"] else "B" if sc >= cfg["cut"]["B"] else "C"
+    why = "p1 = 0 (쓸 환경 없음)" if N["drop"]["p1_zero"] and r.get("p1_environment_real") == 0 else \
+        "p4 = 0 (환경 없고 과제 아님)" if N["drop"]["p4_zero_without_env"] and r.get("p1_environment_real") is None and r.get("p4_task_clear") == 0 else None
+    return dict(llm_score=0.0 if why else sc, llm_score_grade="drop" if why else g, llm_drop_reason=why,
+                **dict(none, llm_score_base=base, llm_score_adj=adj, llm_score_pos="환경 없음" if adj else None))
+
+
 SCORE_CONFIG = HERE / "stage3_llm_score.json"
 
 
@@ -659,6 +709,40 @@ def step_grade(s: dict) -> str:
     return sj.stage3_grade(dict(q1_action_correct=s["q1_action_correct"], q2_reasoning_matches_page=s["q2_reasoning_matches_page"]))
 
 
+def noaction_section(SJN: list, TJN: list, cross, cfg: dict) -> list[str]:
+    """report 5절: action 없는 데이터 (no-action 프롬프트) 의 규칙 등급 (N 규칙) × LLM 점수 등급 · kind · problem · p 평균."""
+    if not TJN:
+        return []
+    ok = [x for x in TJN if x["judged"]]
+    N = cfg["noaction"]
+    L = ["", f"## 5. action 없는 데이터 (no-action 프롬프트 {VERSION_N}, 12/24)", "",
+         f"- 표본 {len(TJN):,}개 중 판정 {len(ok):,}개 · 레코드 {len(SJN):,}개. 규칙 = Stage 2 N 규칙 등급, LLM 점수 = 값이 있는 p1–p4 가중 평균 ×20 "
+         f"(가중치 {', '.join(f'{k.split(chr(95))[0]} {v}' for k, v in N['weights'].items())}) + 환경 없으면 (p1 null) {N.get('no_env_penalty', 0)}, drop = " + " · ".join(
+             x for x, on in (("p1 = 0", N["drop"]["p1_zero"]), ("환경 없고 p4 = 0", N["drop"]["p4_zero_without_env"])) if on) + " · p 가 모두 null.",
+         f"- **kind = trajectory {sum(x['kind'] == 'trajectory' for x in SJN):,}개는 점수 없음**: action · tool call 이 있는 진짜 trajectory 인데 adapter 가 없어 N 으로 온 것 → adapter 를 만들 대상 (아래 표의 trajectory 열).", ""]
+    bs = collections.defaultdict(collections.Counter)
+    for x in SJN:
+        if x["rule_grade"] and x["llm_score_grade"] != "trajectory":
+            for k in (x["dataset"], "(전체)"):
+                bs[k][(x["rule_grade"], x["llm_score_grade"])] += 1
+    L += cross("### 5a. 규칙 등급 (N) × LLM 점수 등급 (레코드 개수)", bs, "")
+    L += ["### 5b. 데이터셋마다", "", "| 데이터셋 | 레코드 | 평균 | A | B | C | drop | page | pair | task | trajectory | other | p1 | p2 | p3 | p4 | 흔한 problem |",
+          "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
+    by = collections.defaultdict(list)
+    for x in SJN:
+        by[x["dataset"]].append(x)
+    mean = lambda X, k: f"{sum(x[k] for x in X if x[k] is not None) / n:.2f}" if (n := sum(x[k] is not None for x in X)) else "–"
+    for ds, X in sorted(by.items()):
+        g = collections.Counter(x["llm_score_grade"] for x in X)
+        kd = collections.Counter(x["kind"] for x in X)
+        sc = [x["llm_score"] for x in X if x["llm_score"] is not None]
+        top = ", ".join(f"{k} {v}" for k, v in collections.Counter(x["problem"] for x in X if x["problem"] != "none").most_common(3)) or "—"
+        L.append(f"| `{ds}` | {len(X)} | {sum(sc) / len(sc):.1f} | " if sc else f"| `{ds}` | {len(X)} | – | ")
+        L[-1] += " | ".join(str(g[k]) for k in ("A", "B", "C", "drop")) + " | " + " | ".join(str(kd[k]) for k in N_KINDS) + " | " + \
+            " | ".join(mean(X, k) for k in N_KEYS) + f" | {top} |"
+    return L
+
+
 def cmd_report(a):
     td = a.traj
     setup_logging(td / "report.log")
@@ -672,15 +756,37 @@ def cmd_report(a):
     TJ, SJ, bad = [], [], collections.Counter()
     for uid, t in T.items():
         r = resp.get(uid)
-        q, err = parse_traj_answer(r.get("content")) if r and not r.get("error") else (None, (r or {}).get("error") and "API 오류" or "답 없음")
+        noact = (reqs.get(uid) or {}).get("mode") == "noaction"
+        parse = parse_noaction_answer if noact else parse_traj_answer
+        q, err = parse(r.get("content")) if r and not r.get("error") else (None, (r or {}).get("error") and "API 오류" or "답 없음")
         if err:
             bad[err.split(":")[0].split(" ")[0]] += 1
         lab = labs.get(uid) or {}
         dl_out = next(iter(lab.get("outcome", {}).values()), None) or DESIGN_OUTCOME.get(t["dataset"])
         rec = dict(traj_uid=uid, dataset=t["dataset"], n_rows=t["n_rows"], worst_rule_grade=t["worst_grade"], incomplete=t["incomplete"],
                    judged=q is not None, judge_error=err, mode=(reqs.get(uid) or {}).get("mode"), dataset_outcome=dl_out,
-                   dataset_label=lab.get("fields"), model=(r or {}).get("model"), prompt_version=VERSION, schema=SCHEMA_JUDGE)
-        if q:
+                   dataset_label=lab.get("fields"), model=(r or {}).get("model"), prompt_version=VERSION_N if noact else VERSION, schema=SCHEMA_JUDGE,
+                   judge="noaction" if noact else "traj")
+        if q and noact:   # 12/24: action 없는 데이터 — 레코드 하나 = step 하나로 둔다 (viewer 가 같은 파일을 읽게)
+            rows = t["rows"]
+            per_row = len(rows) > 1 and len(rows) == len(q["records"])
+            cur = []
+            for i, x in enumerate(q["records"]):
+                sc = llm_noaction_score(x, cfg)
+                rr_ = rows[i] if per_row else (rows[0] if len(rows) == 1 else None)
+                cur.append(dict(traj_uid=uid, dataset=t["dataset"], step=i, uid=rr_ and rr_["uid"], rule_grade=rr_ and rr_["grade"],
+                                rule_score=rr_ and rr_["score"], rule_cases=rr_ and [c["case"] for c in rr_["cases"]], llm_grade=None,
+                                recovered=False, e1_outcome=None, dataset_outcome=dl_out, judge="noaction", **sc, score_version=cfg["version"],
+                                **{k: v for k, v in x.items() if k != "step"}))
+            SJ += cur
+            rec["n_steps_judged"] = len(cur)
+            S_ = [x for x in cur if x["llm_score"] is not None]
+            rec["kinds"] = dict(collections.Counter(x["kind"] for x in cur))
+            if S_:
+                rec["llm_score_min"] = min(x["llm_score"] for x in S_)
+                rec["llm_score_mean"] = round(sum(x["llm_score"] for x in S_) / len(S_), 1)
+                rec["llm_score_worst_grade"] = min((x["llm_score_grade"] for x in S_), key=lambda g: GRADE_RANK[g])
+        elif q:
             rec.update({k: v for k, v in q.items() if k != "steps"}, n_steps_judged=len(q["steps"]))
             rows = t["rows"]
             per_row = len(rows) > 1 and len(rows) == len(q["steps"])      # 행 하나 = step 하나로 맞춰지면 행마다 규칙 등급과 비교
@@ -705,6 +811,10 @@ def cmd_report(a):
     with (td / "judgments_steps.jsonl").open("w", encoding="utf-8") as f:
         for x in SJ:
             f.write(json.dumps(x, ensure_ascii=False) + "\n")
+    SJN = [x for x in SJ if x.get("judge") == "noaction"]
+    TJN = [x for x in TJ if x.get("judge") == "noaction"]
+    SJ = [x for x in SJ if x.get("judge") != "noaction"]   # 아래 0–4절 · human_check 는 trajectory 판정만 (no-action 은 5절)
+    TJ_all, TJ = TJ, [x for x in TJ if x.get("judge") != "noaction"]
     ok = [x for x in TJ if x["judged"]]
     L = ["# Stage 3 trajectory 판정 결과 (프롬프트 v4)", "",
          f"- 표본 trajectory {len(TJ):,}개 중 판정 {len(ok):,}개 · step {len(SJ):,}개. 못 받음: " + (", ".join(f"{k} {v}" for k, v in bad.items()) or "없음"),
@@ -721,7 +831,7 @@ def cmd_report(a):
         out = [title, ""] + ([note, ""] if note else [])
         for ds in sorted(pairs_by_ds, key=lambda d: (d != "(전체)", d)):
             c = pairs_by_ds[ds]
-            out += [f"**{ds}**" if ds == "(전체)" else f"`{ds}`", "", "| 규칙 \\ LLM | A | B | C | 합계 |", "|---|---:|---:|---:|---:|"]
+            out += [f"**{ds}**" if ds == "(전체)" else f"`{ds}`", "", "| 규칙 \\ LLM | A | B | C | drop | 합계 |", "|---|---:|---:|---:|---:|---:|"]
             for rg in R:
                 cells = []
                 for g in G4:
@@ -820,6 +930,7 @@ def cmd_report(a):
         top = ", ".join(f"{k} {v}" for k, v in collections.Counter(s["problem"] for s in ss if s["problem"] != "none").most_common(3)) or "—"
         L.append(f"| `{ds}` | {len(ss)} | {mean(ss, 'q1_action_correct'):.2f} | {mean(ss, 'q2_reasoning_matches_page'):.2f} | {mean(ss, 'q5_reasoning_quality'):.2f} | "
                  f"{mean(ss, 'q4_learning_value'):.2f} | {top} | {sum(s['problem'] == 'wasted' and s['e1_outcome'] == 'success' for s in ss)} |")
+    L += noaction_section(SJN, TJN, cross, cfg)
     L += ["", "다음: human_check_traj.csv 의 check 칸에 맞음/틀림을 적어 q 마다 맞는 비율을 잰다 → 프롬프트 v5."]
     (td / "stage3_traj.md").write_text("\n".join(L) + "\n", encoding="utf-8")
     # 사람 확인용: 어긋난 step 먼저, 그다음 무작위. 데이터셋마다 human_n 행
@@ -842,6 +953,23 @@ def cmd_report(a):
                 w.writerow([s["traj_uid"], s["step"], s["uid"] or "", ds, "예" if hot(s) else "", s["rule_grade"] or "", " ".join(s["rule_cases"] or []),
                             s["llm_grade"], s["llm_score"], s["llm_score_grade"], s["llm_drop_reason"] or "", "" if s["train_action"] else "아니오", s["q1_action_correct"], s["q1_why"], s["q2_reasoning_matches_page"], s["q2_why"], s["q5_reasoning_quality"],
                             s["q5_why"], s["q4_learning_value"], s["q4_why"], s["problem"], s["recovered_at"], s["e1_outcome"], s["dataset_outcome"] or "", "", ""])
+    if SJN:   # no-action 사람 확인용: 데이터셋마다 human_n 행, 규칙 ↔ LLM 이 크게 어긋난 것 먼저
+        hotn = lambda s: (s["rule_grade"] in ("A", "B") and s["llm_score_grade"] in ("C", "drop")) or (s["rule_grade"] in ("C", "drop") and s["llm_score_grade"] == "A")
+        with (td / "human_check_noaction.csv").open("w", encoding="utf-8", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["traj_uid", "record", "uid", "dataset", "어긋남", "rule_grade", "rule_cases", "llm_score", "llm_score_grade", "llm_drop_reason", "kind",
+                        "p1", "p1_why", "p2", "p2_why", "p3", "p3_why", "p4", "p4_why", "problem", "check", "memo"])
+            byd = collections.defaultdict(list)
+            for s in SJN:
+                byd[s["dataset"]].append(s)
+            for ds, ss in sorted(byd.items()):
+                H, rest = [s for s in ss if hotn(s)], [s for s in ss if not hotn(s)]
+                rng.shuffle(H)
+                rng.shuffle(rest)
+                for s in (H + rest)[:a.human_n]:
+                    w.writerow([s["traj_uid"], s["step"], s["uid"] or "", ds, "예" if hotn(s) else "", s["rule_grade"] or "", " ".join(s["rule_cases"] or []),
+                                s["llm_score"], s["llm_score_grade"], s["llm_drop_reason"] or "", s["kind"], s["p1_environment_real"], s["p1_why"],
+                                s["p2_structure_whole"], s["p2_why"], s["p3_pair_faithful"], s["p3_why"], s["p4_task_clear"], s["p4_why"], s["problem"], "", ""])
     log.info("끝: %s · %s · %s · %s · %s", td / "judgments_traj.jsonl", td / "judgments_steps.jsonl", td / "stage3_traj.md", td / "human_check_traj.csv",
              td / "cross_rule_llm_steps.csv")
 
@@ -863,7 +991,9 @@ def main(argv=None):
     p = sub.add_parser("prepare", help="표본 + 원본 → requests.jsonl (프롬프트 v4)")
     p.add_argument("--traj", type=Path, required=True, help="traj_sample.jsonl 이 있는 폴더")
     p.add_argument("--window", type=int, default=PAGE_WINDOW, help="마지막이 아닌 step 에서 action 요소 주변 ±줄")
-    p.add_argument("--noaction", action="store_true", help="Stage 2 N 데이터셋 (action 없음) 을 no-action 프롬프트로 (12/24 초안, report 는 아직 안 읽음)")
+    p.add_argument("--traj-prompt-only", dest="noaction", action="store_false",
+                   help="Stage 2 N 데이터셋 (action 없음) 도 v4 trajectory 프롬프트로 (12/24 전 방식). 기본은 no-action 프롬프트")
+    p.add_argument("--noaction", action="store_true", help=argparse.SUPPRESS)   # 12/24 초안 때 옵션 (지금은 기본)
     p.add_argument("--only", help="데이터셋 이름, 쉼표로")
     p.add_argument("--limit", type=int, help="시험용: 데이터셋마다 앞 N개 trajectory")
     p.add_argument("--nice", type=int, default=10)

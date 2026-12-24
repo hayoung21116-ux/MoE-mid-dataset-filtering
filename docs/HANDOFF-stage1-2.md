@@ -104,6 +104,8 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 - **이미지 있는 GUI 데이터 조사 (12/24, 하영님 요청).** `docs/gui-image-datasets-survey.md`: 지금 목록과 안 겹치는 trajectory 21개 · grounding 20여 개 · 빼야 할 것 · 이미 받은 데이터셋의 이미지 판. 받기 전 하영님 결정 대기 (`TODO.md`).
 
+- **no-action LLM 판정 (12/24).** Stage 2 N 데이터셋의 표본은 `SYSTEM_N` (p1 진짜 환경 · p2 구조 · p3 쌍 · p4 과제 + kind · problem) 으로 판정, 점수 = p 평균 ×20. prepare 기본. report 5절 · cross viewer "판정" 선택. 사내 시험 호출 전.
+
 - **R · G · N 규칙 묶음, N6–N11 (12/24 하영님).** R = browser-use, G = GUI agent, N = action 없는 데이터 (페이지 · HTML · 화면 · 과제 · QA). N 에 환경 내용 없음 −20 · 잘림 −20 · boilerplate −10 · 거의 중복 −10 · 쌍 불일치 −20 · 32K 초과 기록만을 더함 (`stage2_generic.py`). 사내 Stage 2 를 N 데이터셋만 다시 돌려야 반영. lclan · webchain 은 trajectory 인데 adapter 가 없어 N 으로 감 → adapter 대기.
 
 - **Stage 3 prepare 가 adapters.json · 자동 adapter 를 안 읽던 버그 고침 (12/24).** adapter 데이터셋 ≈35개가 raw 모드로 판정됐다. 다시 prepare · call 해야 반영 (하영님 결정 대기).

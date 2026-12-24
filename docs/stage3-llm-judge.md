@@ -248,7 +248,7 @@ python scripts/stage3_traj.py report --traj <stage2>/stage3/traj-v4-…
 ```
 출력: `traj_sample.jsonl` · `traj_pick.md` · `requests.jsonl` · `labels.jsonl` · `prepare.md` · `label_scan.md` · `responses.jsonl` · `judgments_traj.jsonl` · `judgments_steps.jsonl` · `stage3_traj.md` · `human_check_traj.csv`.
 
-## 12. action 없는 데이터 판정 (no-action 프롬프트 n1 초안, 12/24) — `stage3_traj.py prepare --noaction`
+## 12. action 없는 데이터 판정 (no-action 프롬프트 n1, 12/24) — `stage3_traj.py prepare` 기본
 
 12/24 하영님: LLM 은 모든 데이터셋을 판정한다. 그런데 Stage 2 에서 N 규칙으로 채점한 데이터셋 (action 없음: 페이지 · HTML · 화면 · 변환 쌍 · 과제 · QA) 을 v4 trajectory 프롬프트로 재면 q1 (action 이 맞나) 이 늘 0 이라 점수가 뜻이 없다. 그래서 같은 표본 (`pick`) 을 쓰되 그 데이터셋만 다른 프롬프트 (`SYSTEM_N`, `n1-2026-12-24`) 로 보낸다.
 
@@ -259,4 +259,8 @@ python scripts/stage3_traj.py report --traj <stage2>/stage3/traj-v4-…
   - `p4_task_clear` 과제 · 질문이 있으면 분명하고 할 수 있나 (없으면 null)
   - `kind` page · pair · task · **trajectory** (adapter 가 없어 N 으로 온 진짜 trajectory → adapter 를 만들 대상, 점수 null) · other, `problem` 하나
 - 레코드는 raw 모드처럼 라벨만 빼고 잘라 보낸다. 데이터셋 이름은 안 보낸다.
-- **아직 초안**: `--noaction` 을 줄 때만 쓰고, report 는 아직 이 답을 읽지 않는다. 하영님이 질문 · 점수 계산 (가중치 · drop) 을 정하면 report · cross viewer 를 붙이고 기본으로 켠다.
+- **prepare 기본으로 켜짐.** 끄려면 `--traj-prompt-only` (12/24 전처럼 v4 프롬프트로).
+- **LLM 점수 (12/24 하영님: 가중치 같게):** 값이 있는 p1–p4 평균 × 20, A ≥ 90 · B ≥ 70 · C. drop = p1 = 0 (쓸 환경 없음) · 환경이 없고 (p1 null) p4 = 0 (과제 아님) · p 가 모두 null. kind = trajectory 는 점수 없음. 설정은 `stage3_llm_score.json` 의 `noaction`.
+  - **환경이 없으면 (p1 null, 과제 · QA 글만) −20 (12/24 하영님, Stage 2 N6 과 같음).** 과제가 분명해도 (p4 5) 80 → B. 설정 `noaction.no_env_penalty`.
+- report: `stage3_traj.md` 5절 (규칙 N 등급 × LLM 점수 등급 · 데이터셋마다 kind · p 평균 · problem), `human_check_noaction.csv`. 0–4절 · `human_check_traj.csv` 는 trajectory 판정만.
+- `judgments_steps.jsonl` 에 같이 쓰고 `judge: "noaction"` 으로 구분 (레코드 하나 = step 하나). cross viewer 의 "판정" 선택으로 따로 본다.
