@@ -8,6 +8,7 @@ action 없는 웹 파일뿐 아닌가?" 확인용).
 agent output 에 action 모양이 안 보이는 비율 · q1 ≤ 1 · q2 와 q5 가 모두 null (추론 없음) · 흔한 problem. 그 뒤 표본.
 requests.jsonl 은 한 번 훑으며 이 칸의 trajectory 줄만 푼다.
 """
+import json, re, sys, collections, random
 D = sys.argv[1]; R, L = (sys.argv[2] if len(sys.argv) > 2 else "A"), (sys.argv[3] if len(sys.argv) > 3 else "C")
 cell = [s for s in map(json.loads, open(f"{D}/judgments_steps.jsonl")) if s["rule_grade"] == R and s["llm_score_grade"] == L]
 need = collections.defaultdict(set)
