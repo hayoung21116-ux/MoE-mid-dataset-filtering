@@ -68,7 +68,7 @@ SHEET = [
         ("G5-c", "트리 · 컨트롤 목록 없음", "`merged_controls_info` 가 빈 목록 (ui_tree 는 있음)", "치명")]),
     ("G6", "화면 정보 길이 (R8)", [
         ("G6-a", "32K token 이하", "컨트롤 460개 ≈ 6K token", "0"),
-        ("G6-b", "32K token 초과 (잘라야 함)", "컨트롤 3,000개 ≈ 40K token (가상)", "−10")]),
+        ("G6-b", "32K token 초과 (기록만, 12/24 하영님: 긴 trajectory 도 필요해서 감점 안 함)", "컨트롤 3,000개 ≈ 40K token (가상)", "0 (기록만)")]),
     ("G7", "이전 action 기록", [
         ("G7-a", "좌표 기록 없음", "첫 step (이전 action 없음)", "0"),
         ("G7-b", "이전 좌표 action 을 모두 이름으로 바꿀 수 있음", "Android 이전 `click (789, 1523)` → 그 화면에서 `'DONE'` 버튼 → \"DONE 클릭\" 으로 바꿈", "0"),
@@ -118,7 +118,7 @@ ABOUT = {
           "G3 는 대상이 있긴 하므로 버리지 않고 감점만 한다 (무엇을 왜 눌렀는지가 흐려지는 행).",
     "G4": "클릭 좌표가 대상 상자 · 창 안에 있나.",
     "G5": "화면 정보 (컨트롤 목록 · 트리) 가 있나.",
-    "G6": "화면 정보가 너무 길지 않나.",
+    "G6": "화면 정보가 32K token 을 넘나. 12/24 하영님: 긴 trajectory 도 필요하므로 기록만 하고 감점하지 않는다.",
     "G7": "이전 step 의 좌표 action 을 이름으로 바꿔 history 에 쓸 수 있나.",
     "G8": "trajectory 성공 라벨.",
     "G9": "같은 action 반복 · 왕복 (이 step 이 반복에 들어갈 때만 감점).",
@@ -424,7 +424,7 @@ def g6(s):
     if not s.get("n_ctl"):
         return None
     t = s.get("screen_chars", 0) // 4
-    return ("G6-b", -10, f"컨트롤 목록 ≈{t:,} token") if t > 32000 else ("G6-a", 0, f"≈{t:,} token")
+    return ("G6-b", 0, f"컨트롤 목록 ≈{t:,} token (기록만)") if t > 32000 else ("G6-a", 0, f"≈{t:,} token")
 
 
 def g8(s):
@@ -592,11 +592,17 @@ ANDROID_MAP = {   # 예전 케이스 → [(새 규칙, 새 케이스)]. 예전 G
 }
 
 
+RECORD_ONLY = {"G6-b"}   # 점수 0 으로 기록만 하는 케이스
+
+
 def android_rename(old: dict) -> dict:
     """row_rules_sim.g_rules 결과 {G1..G4: [(i, case, pts, note)]} → 새 이름. 점수는 그대로 (G2-a · G3-a 같은 새 0점 케이스만 추가)."""
     out = collections.defaultdict(list)
     for L in old.values():
         for i, case, pts, note in L:
             for k, (rule, new) in enumerate(ANDROID_MAP.get(case, [(case.split("-")[0], case)])):
-                out[rule].append((i, new, pts if k == len(ANDROID_MAP.get(case, [0])) - 1 else 0, note))
+                p = pts if k == len(ANDROID_MAP.get(case, [0])) - 1 else 0
+                if new in RECORD_ONLY:   # 12/24 하영님: 기록만 (Android 예전 G3-b −10 도)
+                    p = 0
+                out[rule].append((i, new, p, note))
     return out
