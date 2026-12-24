@@ -202,3 +202,4 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - G3-e (이름 다름, 4.5%): **좌표로 실제 누른 컨트롤을 본다** — action 의 desktop_rectangle (또는 데스크톱 좌표) 이 action 이 말한 이름의 컨트롤이면 label 번호만 틀린 것 → G3-g 0점, label 의 컨트롤이면 G3-e −20, 확인 못 하면 −20 (메모에 적음).
   - scroll 대상은 이름이 없어도 G3-d 아님 (0점). click 인데 좌표도 대상도 없음 → G1-c **치명**. 대상 상자 0×0 → G4-f **치명** (1–7px 은 G4-b −20 그대로).
   - 같이 고친 오탐: G12-d (웹 동사 목록에 turn · insert 등이 없음 → GUI 동사 목록), G2-b (`summary [H5]` 의 셀 이름을 label 로 찾음).
+- **GUI-360 앞 3000행 시험 결과 (12/23 사내, 3번째).** A 2731 · B 194 · C 7 · drop 68 (2.3%). 1번째 (A 2138 · drop 494) 에서 고친 것: 끝 step OVERALL_FINISH (G1-d 428), G12-d 웹 동사 (83 → 0), G2-b summary 셀 이름, 하영님 결정 (G10-c 568 → 186, G3-d 120 → 33 등). G3-g (label 번호만 틀림) 은 5건뿐이고 G3-e 101건은 대부분 '누른 곳이 label 의 컨트롤' → 컨트롤 목록 상자와 desktop_rectangle 의 좌표계가 같다는 것이 확인됨. G8 감점 0 → 앞 3000행은 모두 성공 라벨.

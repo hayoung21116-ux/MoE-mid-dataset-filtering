@@ -194,7 +194,7 @@
 - [x] **끝남 (12/23): 실패 run 의 첫 실수 뒤 step → 최대 60 (C) · 학습 안 함.** partial 은 cap 없음 (12/23 되돌림). 남은 결정: e1 = fail 인데 first_wrong_step 이 null 이면 지금은 모든 step 이 '앞' (−10) 으로만 감점됨 → 마지막 step 을 '뒤' 로 볼지.
 - [ ] **사내: 빠진 두 데이터셋 resume (12/23).** `--resume runs/<실행>/stage2/<폴더> --only "gui-wm/agentnet-success-v1,vyokky/GUI-360" --dataset-timeout 10800` → 그다음 stage3_traj pick.
 - [x] **끝남 (12/23): runs 폴더 구조** (`runs_layout.py`, `stage1-2-run.md`). 사내: `runs_layout.py plan` → `apply` → 빠진 두 데이터셋 resume (CURRENT 자동).
-- [ ] **사내: GUI-360 G 규칙 시험 (12/23).** `--only vyokky/GUI-360 --limit 3000 --label g360-test` 로 케이스 비율 · 예시 확인 → 하영님이 G 점수 확정 → 전체 실행에 합침 (`--resume … --only vyokky/GUI-360`).
+- [x] **끝남 (12/23): 사내 GUI-360 G 규칙 시험** (앞 3000행 3번). 마지막: A 2731 · B 194 · C 7 · drop 68 (2.3%), drop 의 대부분은 G9-e 반복 (58). 다음: 전체를 본 실행 폴더에 합침 (`--resume runs/1218-0900/stage2/1223-1443 --only vyokky/GUI-360 --dataset-timeout 10800`).
 - [ ] **하영님 결정 대기: G 점수 (초안), GUI-360 학습용 관찰 형식** (컨트롤 목록 · ui_tree · LLM 이 쓴 `observation` 글 중 무엇), **GUI-360 에 fail 데이터도 있나** (스크린샷 폴더 `success/`).
 - [ ] **agentnet-success (11.97B) G 규칙.** 구조 (`check` 의 열 출력) 를 받아 adapter → G1–G13.
 - [ ] **Android 의 R1 · R4 · R6 · R8 · R9 · R13 → G 로 옮기기** (지금은 G2–G7 만 G).
