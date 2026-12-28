@@ -102,6 +102,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 3. 지금 상태 (2026-12-28)
 
+- **viewer 데이터셋 표에 trajectory 칸 (12/28 하영님):** trajectory / 아님 (추정) / 모름 + 필터.
 - **규칙 이름 R → B (browser-use) · N 데이터셋 판정 (12/28 하영님).** 규칙 묶음은 B · G · N. 예전 결과의 R 이름은 viewer · Stage 3 가 읽을 때 B 로 바꾼다. N 데이터셋도 사용 / 보류 판정을 받는다 (예전엔 늘 "보류 (trajectory 아님 후보)"). summary 에 `rule_set`.
 
 - **이미지 있는 GUI 데이터 조사 (12/24, 하영님 요청).** `docs/gui-image-datasets-survey.md`: 지금 목록과 안 겹치는 trajectory 21개 · grounding 20여 개 · 빼야 할 것 · 이미 받은 데이터셋의 이미지 판. 받기 전 하영님 결정 대기 (`TODO.md`).
