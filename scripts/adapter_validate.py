@@ -33,11 +33,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data_loader as dl  # noqa: E402
+import action_parse as ap  # noqa: E402
 import dataset_types as dty  # noqa: E402
 import row_rules_sim as rr  # noqa: E402
 import stage2_adapters as sa  # noqa: E402
 
-FILES_MAX, ROWS_PER_FILE = 6, 300
+FILES_MAX, ROWS_PER_FILE, SCAN_PER_FILE = 6, 300, 20_000
 ACTION_LIKE = re.compile(r"(?i)(\b(click|type|fill|press|scroll|hover|select|goto|go_back|go_forward|new_tab|tab_focus|close_tab|stop|"
                          r"answer|send_msg_to_user|noop|drag|keyboard|tap|swipe|long_press|open_app|navigate|wait|finish|terminate|"
                          r"search|input_text|key)\b|pyautogui\.|\[\d+\]|^\s*\w+\(.*\)\s*$|->\s*[A-Z]+|\"(name|function)\"\s*:)")
@@ -58,7 +59,8 @@ def need_of(typ: str, tt: str) -> list[str]:
 
 
 def sample_rows(entry: dict, k: int, seed: int) -> tuple[list, dict]:
-    """여러 파일에서 고정 seed 로 최대 k 행. 파일이 많으면 최대 FILES_MAX 개를 무작위로 고르고, 파일마다 앞 ROWS_PER_FILE 행 중에서 뽑는다."""
+    """여러 파일에서 고정 seed 로 최대 k 행. 파일이 많으면 최대 FILES_MAX 개를 무작위로 고르고, 파일마다 SCAN_PER_FILE 행까지
+    훑으며 reservoir 로 ROWS_PER_FILE 행을 고른다 (12/28: 예전엔 파일 앞 300행만 봐서 앞부분에 치우쳤다)."""
     path = Path(entry["path"])
     sp, split, spec = dl.data_files(entry, (rr.ADAPTERS.get(entry["id"]) or {}).get("files"))
     if not split:
@@ -67,12 +69,22 @@ def sample_rows(entry: dict, k: int, seed: int) -> tuple[list, dict]:
     rng = random.Random(f"{seed}:{entry['id']}")
     pick = sorted(rng.sample(files, min(FILES_MAX, len(files))), key=files.index)
     pool = []
+    scanned = 0
     for f in pick:
-        for rel, pos, r in dl.iter_rows_loc([f], ROWS_PER_FILE, path, spec.get("row_filter", "")):
-            pool.append((rel, pos, r))
+        res = []
+        for i, (rel, pos, r) in enumerate(dl.iter_rows_loc([f], SCAN_PER_FILE, path, spec.get("row_filter", ""))):
+            scanned += 1
+            if len(res) < ROWS_PER_FILE:
+                res.append((i, rel, pos, rr.slim_row(entry["id"], r)))
+            else:
+                j = rng.randint(0, i)
+                if j < ROWS_PER_FILE:
+                    res[j] = (i, rel, pos, rr.slim_row(entry["id"], r))
+        pool += [(rel, pos, r) for _, rel, pos, r in sorted(res, key=lambda x: x[0])]
     got = sorted(rng.sample(range(len(pool)), min(k, len(pool))))
     info = dict(split=split, splits={s: len(v) for s, v in sp.items()}, files_total=len(files), files_read=len(pick),
-                input=spec.get("source"), row_filter=spec.get("row_filter") or None, pool=len(pool))
+                input=spec.get("source"), row_filter=spec.get("row_filter") or None, pool=len(pool), scanned=scanned,
+                sampling=f"reservoir {ROWS_PER_FILE}/파일 (최대 {SCAN_PER_FILE:,}행 훑음)")
     return [pool[i] for i in got], info
 
 
@@ -113,15 +125,19 @@ def refs(row, root: Path, rel: str) -> tuple[int, int, int]:
     return n, ok, inline
 
 
-def target_role(t: str) -> str:
+def target_role(t: str, declared=None) -> str:
+    """12/28: 정규식 하나 (ACTION_LIKE) 대신 형식 중립 parser 로 판단한다. 미지원 형식은 'unknown_format' (나쁜 형식이 아님)."""
     t = (t or "").strip()
     if not t:
         return "empty"
     if NUMBER_ONLY.match(t):
         return "number"   # 가치 · 보상 점수
+    p = ap.parse(t, declared)
+    if p["status"] == "parsed":
+        return "action"
     if len(t) > 600 or t.count("\n") > 15:
         return "long"     # 다음 화면 · 페이지
-    return "action" if ACTION_LIKE.search(t) else "other"
+    return "unknown_format"
 
 
 def validate(entry: dict, k: int, seed: int) -> tuple[dict, list]:
@@ -138,6 +154,19 @@ def validate(entry: dict, k: int, seed: int) -> tuple[dict, list]:
     base.update(info)
     if not rows:
         return dict(base, status="failed", why="행 0개"), []
+    if typ == "E":   # 12/28: E 는 역할별 필수 근거 (raw 원문 · pair 양쪽 · annotation · qa) 를 읽었는지로 본다
+        import eval_units as eu
+        ctx = eu.context(ds, entry)
+        locs = [(rel, pos) for rel, pos, _ in rows]
+        _, units = eu.build(entry, base.get("split") or "train", [rr.slim_row(ds, r) for _, _, r in rows], locs)
+        role = ctx["e_role"]
+        need = {"raw": ["source"], "pair": ["source", "output"], "annotation": ["source", "output"], "qa": ["source", "question", "answer"]}[role]
+        rate = {f: round(sum(bool((u.get(f) or "").strip()) or (f == "source" and bool(u.get("images"))) for u in units) / max(1, len(units)), 3) for f in need}
+        worst = min(rate.values())
+        found = collections.Counter(f"{k}<-{v}" for u in units for k, v in (u.get("fields_found") or {}).items())
+        st = "valid" if worst >= OK else "partial" if worst >= PART else "failed"
+        return dict(base, status=st, rows=len(rows), e_role=role, role_rates=rate, evaluable_rate=worst, fields=dict(found.most_common(6)),
+                    why=f"E/{role} 필수 근거 " + ", ".join(f"{k} {v:.0%}" for k, v in rate.items())), [(rel, pos, r, []) for rel, pos, r in rows[:5]]
     if not rr.supported(ds):
         if typ in ("E", "S"):   # adapter 없이 N 규칙 (text_fields) 으로 읽는다
             import text_fields as tf
@@ -149,6 +178,8 @@ def validate(entry: dict, k: int, seed: int) -> tuple[dict, list]:
         return dict(base, status="failed", rows=len(rows), why="adapter 없음 (T 인데 읽을 방법이 없음)"), [(rel, pos, r, []) for rel, pos, r in rows[:5]]
     c = collections.Counter()
     roles = collections.Counter()
+    fmts = collections.Counter()
+    declared = (rr.ADAPTERS.get(ds) or {}).get("action_format")
     ep_key = None
     try:
         import stage2_row_scores as s2
@@ -190,12 +221,19 @@ def validate(entry: dict, k: int, seed: int) -> tuple[dict, list]:
             c["output"] += bool(raw or tgt)
             c["instruction_or_output"] += bool(ins or raw or tgt)
             c["reasoning"] += bool(raw and tgt and len(raw.replace(tgt, "").strip()) > 20)
-            roles[target_role(tgt)] += 1
+            role_ = target_role(tgt or (raw if tt in ("", "action") else ""), declared)
+            used = tgt or raw
+            if role_ == "unknown_format" and tgt and raw and tt in ("", "action") and target_role(raw, declared) == "action":
+                role_, used = "action", raw   # 마지막 줄 추정이 틀렸을 뿐 출력 전체는 읽힘 (Rule v2 도 출력 전체를 parser 에 준다)
+            roles[role_] += 1
+            if role_ == "action":
+                fmts[ap.parse(used, declared)["format"]] += 1
             if st.get("n_sub", 1) > 1:
                 c["linked"] += st.get("turn_idx") is not None or st.get("sub") is not None
         if len(samples) < 5:
             samples.append((rel, pos, r, steps))
     live = max(1, c["steps"] - c["adapt_error"] - c["hold"])
+    evaluable = round((c["steps"] - c["adapt_error"] - c["hold"]) / max(1, c["steps"]), 3)   # 전체 step 중 평가 가능 비율 (아래 rates 는 그 안에서의 추출률)
     rate = {f: round(c[f] / live, 3) for f in ("instruction", "obs", "target", "output", "instruction_or_output", "reasoning")}
     need = need_of(typ, tt)
     worst = min(rate[f] for f in need)
@@ -218,7 +256,7 @@ def validate(entry: dict, k: int, seed: int) -> tuple[dict, list]:
     rules = sorted(set(sa.rules_of(rr.ADAPTERS[ds], tt)) if ds in rr.ADAPTERS else
                    {r_ for r_, L in rr.PLAN.items() if ds in L} | ({"B3"} if ds in rr.B3_DATASETS else set()))
     return dict(base, status=status, why="; ".join(why) or "필요한 필드를 모두 읽음", rows=c["rows"], steps=c["steps"],
-                multi_rows=c["multi_rows"], rates=rate, target_roles=dict(roles),
+                multi_rows=c["multi_rows"], evaluable_rate=evaluable, rates=rate, target_roles=dict(roles), action_formats=dict(fmts.most_common()),
                 episode_rate=round(c["episode"] / c["rows"], 3) if ep_key else None, episode_key=ep_key,
                 step_link=round(c["linked"] / max(1, sum(1 for _ in range(c["linked"]))), 3) if c["multi_rows"] else None,
                 images=dict(refs=c["img_refs"], found=c["img_found"], inline=c["img_inline"]), url_refs=c["urls"],

@@ -25,6 +25,17 @@ adapters.json 형식 (데이터셋 id → 설정)::
 선택 항목: "expand": {"outer": "turns", "inner": "actions"} 를 주면 한 행 안에 중첩된 turn · action 마다 step 하나로 펼친 뒤 읽는다 (MT-Mind2Web 꼴).
   펼친 행의 경로: `turn.<turn 의 열>`, `act.<action 의 열>`, `aligned.<turn 안에서 action 과 길이가 같은 list 열의 해당 원소>`, `prev_reprs`(앞선 action 들, 줄바꿈으로 이어 붙임 — history 용).
 선택 항목: "rules": ["B2", "B6", ...] 를 주면 그 규칙만 건다. 없으면 obs_kind 로 기본 규칙을 고른다.
+12/28 Phase 2 선택 항목:
+  "fields": {"target_id": "act.pos_candidates[0].backend_node_id", "value": "reward_score", ...}
+             평가 근거를 원형 그대로 step["meta"] 로 (Rule v2 · Judge v2 가 읽는다). 이름: target_id · value · scale · result ·
+             candidate · image · label · episode · step · screen_w · screen_h · question · answer · source · output
+  "reader": "chat_steps" | "aitw_step" | "events_steps"  범용 reader (step_readers.GENERIC). 설정의 다른 키는 그 reader 가 읽는다
+  "action_format": 선언된 action 형식 (action_parse 가 먼저 시도). 없으면 모든 형식을 시도한다
+  "action_contract": 실행 계약 정규식 (있을 때만 B1 이 형식 위반을 경미 결함으로 본다. 없으면 문체만으로 감점 안 함)
+  "obs_complete": true  관찰이 잘리지 않은 전체 화면이라고 확인됨 (B2 가 대상 부재를 중대 결함으로 볼 수 있다)
+  "e_role": raw | pair | annotation | qa   (E 데이터셋. 없으면 dataset_types.csv 의 target_type · 근거에서 정한다)
+  "e_fields": {"source": spec, "output": spec, "question": spec, "answer": spec}   E 역할별 필수 근거
+  spec 에 {"concat": [spec, ...]} 를 주면 여러 열을 "이름: 값" 줄로 이어 붙인다
 
 12/28 메타데이터 (선택, 평가 경로만 바꾸고 원본 학습 데이터 형식과는 무관):
   "target_type": action | evaluation | next_state | transformation | annotation | none
@@ -45,7 +56,7 @@ ACTION_RULES = ("B1", "B2", "B4")   # action 을 읽는 규칙. target 이 actio
 LAYOUTS = ("single_step", "episode_rows", "episode_nested", "conversation", "cumulative_history")
 OBS_TYPES = ("html", "dom", "axtree", "view_hierarchy", "screenshot", "markdown", "natural_language", "tool_response", "mixed", "unknown")
 TARGET_TYPES = ("action", "evaluation", "next_state", "transformation", "annotation", "none")   # B1 은 "action" 설정이 있을 때만 의미가 있다
-OBS_KINDS = ("ax", "html", "text")   # text: WebShop [SEP] · Playwright aria 같은 텍스트 관찰. 노드를 못 읽어 B2 는 안 걸리고 B8 은 길이만 본다
+OBS_KINDS = ("ax", "html", "text", "image_ref")   # text: WebShop [SEP] · Playwright aria 같은 텍스트 관찰. 노드를 못 읽어 B2 는 안 걸리고 B8 은 길이만 본다
 ROLE_MAP = {"human": "user", "gpt": "assistant", "bot": "assistant", "model": "assistant"}
 ROLE_KEYS, CONTENT_KEYS = ("role", "from"), ("content", "value")
 FLAGS = {"s": re.S, "m": re.M, "i": re.I}
@@ -68,14 +79,18 @@ def validate(c: dict) -> list[str]:
     bad = []
     if c.get("obs_kind", "ax") not in OBS_KINDS:
         bad.append(f"obs_kind 는 {OBS_KINDS} 중 하나")
-    for f in ("instruction", "obs"):
+    if c.get("reader"):   # 범용 reader 는 자기 설정 키를 쓴다 (instruction · obs 가 없어도 된다)
+        import step_readers as sr
+        if c["reader"] not in sr.GENERIC:
+            bad.append(f"reader 는 {sorted(sr.GENERIC)} 중 하나")
+    for f in (() if c.get("reader") else ("instruction", "obs")):
         if f not in c:
             bad.append(f"'{f}' 가 없음")
     for f in ("instruction", "obs", "action", "history"):
         sp = c.get(f)
         if isinstance(sp, dict):
-            if not (sp.get("path") or sp.get("msg")):
-                bad.append(f"{f}: path 또는 msg 가 필요")
+            if not (sp.get("path") or sp.get("msg") or sp.get("concat") or sp.get("fields")):
+                bad.append(f"{f}: path · msg · concat · fields 중 하나가 필요")
             if sp.get("msg") and not c.get("messages"):
                 bad.append(f"{f}: msg 를 쓰려면 'messages' (메시지 열 이름)도 필요")
             try:
@@ -140,6 +155,15 @@ def extract(spec, row: dict, msgs):
     """spec 하나를 평가해 문자열(또는 all 이면 list)을 돌려준다. 못 찾으면 '' (또는 [])."""
     if isinstance(spec, str):
         spec = {"path": spec}
+    if spec.get("concat"):   # 12/28 Phase 2: 여러 열을 "이름: 값" 줄로 이어 붙인다 (관찰이 여러 열에 나뉜 데이터셋)
+        parts = []
+        for sub in spec["concat"]:
+            v = extract(sub, row, msgs)
+            v = "\n".join(map(str, v)) if isinstance(v, list) else v
+            if v:
+                name = sub if isinstance(sub, str) else sub.get("path") or sub.get("msg") or ""
+                parts.append(f"{name}: {v}" if spec.get("label", True) else v)
+        return "\n".join(parts)
     if spec.get("msg"):
         val = pick_msg(msgs, spec["msg"])
     else:
@@ -187,7 +211,20 @@ def adapt_row(ds: str, cfg: dict, i: int, r: dict) -> dict:
     if isinstance(hist, str):
         hist = [hist] if hist else []
     loose = False
-    if cfg.get("action"):
+    if isinstance(cfg.get("action"), dict) and cfg["action"].get("fields"):
+        # 12/28 Phase 2: action 이 여러 열에 나뉜 데이터셋 (verb · 좌표 · 입력값 · 대상) → 열 이름 그대로 dict 로 모아 JSON 하나로.
+        # 원본 값은 바꾸지 않는다 (형식 해석은 action_parse 가 한다)
+        d = {}
+        for k, path in cfg["action"]["fields"].items():
+            try:
+                v = get_path(r, path)
+            except (KeyError, IndexError, TypeError):
+                v = None
+            if v not in (None, "", []):
+                d[k] = v
+        raw = json.dumps(d, ensure_ascii=False, default=str) if d else ""
+        target = raw
+    elif cfg.get("action"):
         raw = extract(cfg["action"], r, msgs)
         target = raw
         if isinstance(cfg["action"], dict) and cfg["action"].get("target_regex"):
@@ -203,8 +240,14 @@ def adapt_row(ds: str, cfg: dict, i: int, r: dict) -> dict:
         # 마지막 줄을 action 으로 읽었다, jadeleiyu/web-value-sft 등). 출력 원문은 raw_output 으로 남겨 LLM 판정이 본다
         raw = pick_msg(msgs, "last_assistant") if msgs else ""
         target = ""
+    meta = {}
+    for k, path in (cfg.get("fields") or {}).items():   # 12/28 Phase 2: 평가 근거 (대상 id · 점수 · 척도 · 다음 상태 · 이미지 …) 원형 그대로
+        try:
+            meta[k] = get_path(r, path) if isinstance(path, str) else extract(path, r, msgs)
+        except (KeyError, IndexError, TypeError):
+            meta[k] = None
     return dict(ds=ds, idx=i, id=str(i), instruction=instr.strip(), obs=obs, obs_kind=cfg.get("obs_kind", "ax"),
-                target=target, history=hist, raw_output=raw, prev_obs=[], targets=[], extra=r, cfg=cfg, r1_loose=loose)
+                target=target, history=hist, raw_output=raw, prev_obs=[], targets=[], extra=r, cfg=cfg, r1_loose=loose, meta=meta)
 
 
 def expand_rows(cfg: dict, rows: list[dict]) -> list[dict]:

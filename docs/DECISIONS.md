@@ -241,4 +241,10 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - action 설정이 없으면 target 을 비운다 (출력 마지막 줄 fallback 제거). target_type 이 action 이 아니면 B1 · B2 · B4 와 Stage 3 v4 판정을 뺀다 — 가치 점수 · 다음 화면을 action 으로 보지 않기 위해.
   - 후보 adapter (`status: candidate`) 는 Stage 2 · 3 에서 쓰지 않고 `adapter_validate.py` 로 확인한 뒤 올린다. 자동 adapter 도 같은 절차.
   - 규칙 점수 · 임계값 · Q/P 기준 · 가중치 · cross table 정책은 바꾸지 않았다 (범위 밖).
-
+- **Phase 2–4: Rule v2 · Judge v2 · 교차표 (12/28, 하영님 요청 "Phase 2~4 구현 요청" + `docs/RULE_V2.md` · `docs/JUDGE_V2.md`).** 보고서 `docs/phase2-4-eval-v2.md`.
+  - 정책은 두 설계 문서를 따랐다 (하영님 결정): 근거 부족 · 미지원 형식 = hold (등급 null), issue 별 최대 감점 한 번 (minor 5 · moderate 15 · major 35), critical 만 drop, 출처 라벨 · 개인정보 · 중복 · 오염은 점수 밖, E 일괄 환경 감점 (N6) 폐지, Judge 0–5 또는 null, 등급은 코드가 계산, T .6/.2/.2 · 상한 · episode 70/20/10.
+  - 새 파일 · 새 버전으로만 (기존 runs · CURRENT · Stage 2/3 규칙 · 점수 안 바꿈). 숫자는 `eval_config.json` 에만 → `rescore` · `score --config` 로 재집계.
+  - T 인데 adapter 없음은 기존 Stage 2 · 3 에서도 `hold_adapter` (예전엔 N 규칙 · no-action Judge). 요청 5-1 "N 규칙 · no-action Judge 로 떨어지지 않게".
+  - **Claude 가 정한 구현 세부 (하영님 확인 필요하면 바꿈):** 대상 ID 가 관찰에 없고 완전성 미확인이면 moderate (`obs_complete` 선언 때만 major) · 반복은 같은 행동 key + 같은 관찰 hash 3번 이상에서 3번째부터 · 종료 뒤 행동은 episode 결함 moderate (step 감점 아님) · history 불일치는 절반 넘을 때만 minor · 근처 중복 후보 = 숫자를 # 로 바꾼 목표+출력이 같은 것 (표시만) · episode 완전성 = 한 행 안 여러 step, 또는 step 번호가 0/1 부터 빠짐없이 이어질 때 (표본 실행에선 행 사이 episode 는 excerpt) · Judge 창 12 step · 겹침 2, 창으로 나뉜 episode 는 episode 판단 없이 steps_only.
+  - 가짜 데이터에서 찾은 것: validator 가 출력 마지막 줄만 parser 에 줘서 WebEvolver · nnetnav-live 를 "action 아님" 으로 봄 (= 요청 5-2 의 형식 편향), matbee/web_policy_sft obs 0% 는 llama3 템플릿 끝 머리를 관찰로 읽은 adapter 문제, Android `!FUNCTIONCALL` 의 `parameters` 를 못 읽음.
+  - 실제 데이터 없이 확정하지 않음: 후보 adapter 16개 열 이름, LangAGI value 척도, thuml 출력 열, lamshiu.

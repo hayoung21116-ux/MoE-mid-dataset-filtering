@@ -1,4 +1,4 @@
-# 인수인계: MoE mid-training 데이터 필터 Stage 1 · 2 코드 (마지막 갱신 2026-12-13)
+# 인수인계: MoE mid-training 데이터 필터 Stage 1 · 2 코드 (마지막 갱신 2026-12-28)
 
 새 세션이 이 문서 하나로 코드를 이해하고 다음 일을 정할 수 있게 쓴 안내서.
 **먼저 읽을 것:** 이 문서 → `DECISIONS.md`(**왜** 이렇게 했나, 하영님이 정한 것) → `TODO.md`(할 일) → `stage1-2-run.md`(실행법 · 출력 형식) → `row-filter-rules.md`(규칙 정의).
@@ -56,9 +56,16 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `stage3_cell_check.py` | ~60 | cross table 한 칸의 step 을 데이터셋마다 센다 (raw 모드 · AGENT OUTPUT 없음 · action 안 보임 · q1 ≤ 1 · 추론 없음 · problem) + 표본 (12/24) |
 | `docs/gui-image-datasets-survey.md` | — | 이미지 있는 GUI agent 데이터셋 조사 (12/24), 지금 목록과 겹치지 않는 것 |
 | `dataset_types.csv` · `dataset_types.py` | — | 공식 유형 T/E/S/X · target_type · 입력 파일 · 행 필터 · 혼합 단위 (12/28) |
-| `step_readers.py` | ~110 | Stage 2 · 3 공통 reader (go-browse · agentnet · neulab 후보) (12/28) |
+| `step_readers.py` | ~220 | Stage 2 · 3 공통 reader (go-browse · agentnet · neulab) + 공통 `GENERIC` (chat_steps · aitw_step · events_steps) (12/28) |
 | `adapter_validate.py` | ~300 | adapter 검증: 추출률 · valid/partial/failed · 원문 ↔ 추출 표본 (12/28) |
-| `tests/` | — | pytest 18개: step 매핑 · Stage 2↔3 정렬 · 파일 선택 · adapter (12/28) |
+| `action_parse.py` | ~290 | 형식 중립 action parser (Mind2Web · bbox · 좌표 · JSON · tool call · Android · 함수 · bracket · 자연어) (12/28 Phase 2) |
+| `eval_units.py` | ~360 | Rule v2 · Judge v2 공통 단위 (step · episode · record, input_hash, 표현 속성, E 역할) (12/28) |
+| `rules_v2.py` | ~750 | **Rule v2** (`score` · `rescore`): check 레코드 · issue 별 최대 감점 · hold · episode · eligibility (12/28) |
+| `judge_v2.py` | ~720 | **Judge v2** (`prepare` · `mock` · `score`). 호출은 `stage3_judge.py call` (12/28) |
+| `cross_v2.py` · `eval_v2_viewer.html` | ~310 · ~90 | Rule × Judge 교차표 · coverage · 다양성 · viewer (12/28) |
+| `eval_config.json` | — | v2 의 모든 숫자 (감점 · 경계 · 가중치 · 상한 · 창 · selection_preview) (12/28) |
+| `tests/` | — | pytest 62개: step 매핑 · Stage 2↔3 정렬 · 파일 선택 · adapter (Phase 1) + Rule v2 · Judge v2 · cross · reader (12/28) |
+| `docs/phase2-4-eval-v2.md` · `docs/RULE_V2.md` · `docs/JUDGE_V2.md` | — | Phase 2–4 보고서 · 설계 원문 (12/28) |
 | `docs/phase1-types-adapters.md` | — | Phase 1 보고서 (12/28) |
 | `docs/dataset-kinds-draft.md` | — | 데이터셋 종류 초안 (traj · action 없음 · 제외), 하영님 검토 대기 (12/24) |
 
@@ -106,6 +113,8 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 ---
 
 ## 3. 지금 상태 (2026-12-28)
+
+- **Phase 2–4 (12/28 하영님 요청): Rule v2 · Judge v2 · 교차표 · 다양성 · viewer.** 보고서 `docs/phase2-4-eval-v2.md` (구조 · 파일별 변경 · 예전/새 정책 · 사내 명령 · 결과 읽는 법). 새 스크립트 `rules_v2.py` → `judge_v2.py` → `cross_v2.py`, 숫자는 `eval_config.json` 에만. 유료 호출 · 전체 재채점 · 기존 runs 변경 없음. mock 으로 end-to-end 확인, pytest 62. 사내 실데이터 실행 전. 기존 Stage 2 · 3 는 그대로 돈다 (T 인데 adapter 없음만 N 대신 `hold_adapter`).
 
 - **이미지 GUI 데이터를 `download_datasets.py` 에 넣음 (12/28, 하영님 결정).** `gui-image-traj` 19개 · `gui-image-ground` 24개, 이미지 포함, `--category gui-image` 로만 받음. 계획 합계 8,540GB. 사내에서 아직 안 받음. Stage 1 · 2 adapter 없음. `DECISIONS.md` 12/28.
 

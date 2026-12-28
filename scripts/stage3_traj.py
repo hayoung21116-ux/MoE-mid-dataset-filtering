@@ -481,6 +481,11 @@ def cmd_prepare(a):
     s2d = Path(T[0]["stage2_dir"]) if T and T[0].get("stage2_dir") else None
     if s2d and (s2d / "stage2_summary.jsonl").exists():
         gen = {x["dataset"] for x in sj.read_jsonl(s2d / "stage2_summary.jsonl") if x.get("type") == "dataset" and x.get("adapter_source") == "generic"}
+        # 12/28 Phase 2: T 는 adapter 가 없어도 no-action 판정으로 우회하지 않는다 (예전 Stage 2 결과에 T 가 N 으로 남아 있어도)
+        t_gen = {d for d in gen if rr.dty.type_of(d) == "T"}
+        if t_gen:
+            log.warning("T 인데 N 으로 채점된 데이터셋 %d개는 no-action 판정에서 뺍니다 (adapter 필요): %s", len(t_gen), ", ".join(sorted(t_gen)))
+        gen -= t_gen
     if a.noaction and gen:
         log.info("action 없는 데이터셋 %d개는 no-action 프롬프트 (%s): %s", len(gen & set(by_ds)), VERSION_N, ", ".join(sorted(gen & set(by_ds))) or "없음")
     stats, labels = {}, {}

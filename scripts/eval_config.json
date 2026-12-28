@@ -1,0 +1,40 @@
+{
+  "_설명": "Phase 2–4 평가 설정 (12/28 첫 실험값, RULE_V2 · JUDGE_V2). 점수 · 가중치 · 경계는 여기서만 바꾼다. 바꾼 뒤 `rules_v2.py rescore` · `judge_v2.py score` · `cross_v2.py` 로 다시 집계 (규칙 · Judge 를 다시 돌리지 않음).",
+  "version": "eval-v2-20261228",
+  "grade_bounds": {"A": 90, "B": 70},
+  "bound_sets": {"90/70": {"A": 90, "B": 70}, "85/65": {"A": 85, "B": 65}, "80/60": {"A": 80, "B": 60}},
+  "rule": {
+    "version": "rule-v2.0",
+    "start": 100,
+    "severity_points": {"warning": 0, "minor": 5, "moderate": 15, "major": 35},
+    "_critical": "critical 은 점수가 아니라 drop (원본 · 역할을 확인했고 단위 전체가 복구 불가능할 때만)",
+    "episode_link_points": {"minor": 5, "moderate": 15, "major": 35},
+    "repeat_min_run": 3,
+    "mojibake": {"moderate": 0.05, "major": 0.3},
+    "spam_repeat": 10
+  },
+  "judge": {
+    "version": "judge-v2.0",
+    "prompt_version": "j2-20261228",
+    "weights": {
+      "T": {"q1": 0.6, "q2": 0.2, "q5": 0.2},
+      "E_raw": {"p1": 0.6, "p2": 0.4},
+      "E_pair": {"p1": 0.2, "p2": 0.2, "p3": 0.6},
+      "E_annotation": {"p1": 0.2, "p2": 0.2, "p3": 0.6},
+      "E_qa": {"p1": 0.15, "p2": 0.1, "p3": 0.6, "p4": 0.15}
+    },
+    "core": {"T": ["q1"], "E_raw": ["p1", "p2"], "E_pair": ["p3"], "E_annotation": ["p3"], "E_qa": ["p3", "p4"]},
+    "weights_compare": {"T_50_25_25": {"q1": 0.5, "q2": 0.25, "q5": 0.25}},
+    "caps": {"core_le2": "C", "core_eq3": "B", "explanation_le1": "C"},
+    "episode": {"step": 0.7, "goal_progress": 0.2, "coherence": 0.1, "fail_unrecovered_cap": "C", "q3_le2_cap": "C", "q3_eq3_cap": "B"},
+    "window": {"max_steps": 12, "overlap": 2},
+    "budget": {"obs_chars": 6000, "request_chars": 60000, "output_chars": 3000},
+    "max_tokens": {"base": 600, "per_unit": 260, "max": 12000}
+  },
+  "selection_preview": {
+    "_설명": "다양성 비교의 '필터 후' 미리 보기용 가정. 실제 채택 · sampling weight 는 별도 결정 (이 값으로 아무것도 지우지 않는다)",
+    "rule_keep": ["A", "B"],
+    "judge_keep": ["A", "B"],
+    "keep_unjudged": true
+  }
+}

@@ -111,7 +111,7 @@ def input_spec(ds: str) -> dict:
 
 
 def route(ds: str, has_adapter: bool) -> tuple[str, str]:
-    """Stage 2 경로: (path, 이유). path = traj (B · G) | generic (N) | generic_s (N, N6 뺌) | skip_x | skip_pending
+    """Stage 2 경로: (path, 이유). path = traj (B · G) | generic (N) | generic_s (N, N6 뺌) | skip_x | skip_pending | hold_adapter (T, adapter 없음)
     미분류는 예전처럼: adapter 가 있으면 traj, 없으면 호출한 쪽이 정한다 ("auto")."""
     t = type_of(ds)
     if t == "X":
@@ -123,7 +123,8 @@ def route(ds: str, has_adapter: bool) -> tuple[str, str]:
     if t == "S":
         return "generic_s", "S (보조): N 규칙 중 무결성만 (N6 환경 없음 감점 안 씀)"
     if t == "T":
-        return ("traj", "T: adapter") if has_adapter else ("generic", "T 인데 adapter 없음 → N 규칙으로 무결성만, adapter 필요")
+        # 12/28 Phase 2 (RULE_V2): 미지원 T 에 N 등급을 대신 주지 않는다 → 평가 보류 (adapter 필요). 품질 drop 아님
+        return ("traj", "T: adapter") if has_adapter else ("hold_adapter", "T 인데 adapter 없음 → 평가 보류 (adapter 필요). N 규칙으로 대신 채점하지 않음")
     return ("traj", "미분류: adapter 있음") if has_adapter else ("auto", "미분류: 예전 경로 (자동 추정)")
 
 

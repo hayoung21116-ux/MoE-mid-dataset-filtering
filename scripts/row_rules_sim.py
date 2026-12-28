@@ -282,6 +282,20 @@ class Vocab:
 
 def adapt(ds: str, rows: list[dict]) -> list[dict]:
     out = []
+    cfg = ADAPTERS.get(ds) if ds not in DATASETS else None
+    if cfg and cfg.get("reader"):   # 12/28 Phase 2: 범용 reader (step_readers.GENERIC) — 설정 한 줄로 같은 꼴의 데이터셋을 붙인다
+        f = sr.GENERIC[cfg["reader"]]
+        for i, r in enumerate(rows):
+            base = dict(ds=ds, idx=i, id=str(i), instruction="", obs="", obs_kind=cfg.get("obs_kind", "text"), target="", history=[],
+                        raw_output="", prev_obs=[], targets=[], extra=r, cfg=cfg, meta={})
+            got = f(r, cfg)
+            if isinstance(got, list):
+                out += [{**base, "id": str(k), **g} for k, g in enumerate(got)]
+            elif got:
+                out.append({**base, **got})
+            else:
+                out.append(base)   # 못 읽음 → build_steps 가 "추출된 근거 없음" 보류로
+        return out
     if ds in ADAPTERS and ds not in DATASETS:
         rows = sa.expand_rows(ADAPTERS[ds], rows)   # "expand" 설정이 있는 데이터셋만 turn × action 으로 펼침
     for i, r in enumerate(rows):
@@ -312,7 +326,11 @@ def adapt(ds: str, rows: list[dict]) -> list[dict]:
             s["instruction"] = m.group(1) if m else ""
             s["history"] = re.findall(r"^(do\(action=.*?\)|exit\(.*?\))\s*$", u, re.M)
             s["prev_obs"] = re.findall(r"<\|end_header_id\|>\n(\*\* Simplified html \*\*)", u)
-            s["obs"] = u.rsplit("<|end_header_id|>", 1)[-1]
+            # 12/28 Phase 2: user 글 끝에 다음 차례 머리 (`<|start_header_id|>assistant<|end_header_id|>`) 가 붙어 있어
+            # 예전 rsplit 은 빈 글을 관찰로 읽었다 (adapter-check-1228 obs 0%). 마지막 user 차례의 본문을 읽는다
+            turns = re.findall(r"user<\|end_header_id\|>\s*(.*?)(?:<\|eot_id\|>|$)", u, re.S)
+            turns = [t.strip() for t in turns if t.strip() and not PLACEHOLDER.match(t.strip())]
+            s["obs"] = turns[-1] if turns else u.rsplit("<|end_header_id|>", 1)[-1]
             s["user_full"] = u
             s["raw_output"] = a
         elif ds == "CognitiveKernel/WebEvolver":

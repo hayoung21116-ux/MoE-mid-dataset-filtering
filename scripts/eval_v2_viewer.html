@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Eval v2 — coverage · cross-table · diversity</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#fbfbfa;--fg:#1d1d1b;--mut:#6b6b66;--line:#e3e2de;--card:#fff;--a:#2f7d4f;--b:#4a77b4;--c:#c08a2b;--d:#b4473f;--h:#8a8a85}
+@media (prefers-color-scheme:dark){:root{--bg:#191918;--fg:#ecebe8;--mut:#9d9c97;--line:#33332f;--card:#222220}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg)}
+header{padding:20px 28px 8px}h1{font-size:20px;margin:0 0 4px}p.sub{margin:0;color:var(--mut)}
+nav{display:flex;gap:4px;padding:8px 28px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+nav button{border:0;background:none;padding:8px 12px;border-radius:6px;cursor:pointer;color:var(--mut);font:inherit}
+nav button.on{background:var(--card);color:var(--fg);box-shadow:0 0 0 1px var(--line)}
+main{padding:20px 28px 60px;max-width:1280px}section{display:none}section.on{display:block}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:18px}.tile{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;min-width:150px}
+.tile b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.tile span{color:var(--mut);font-size:12px}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums;background:var(--card)}th,td{border:1px solid var(--line);padding:5px 9px;text-align:right}
+th{font-weight:600;background:var(--bg)}td.l,th.l{text-align:left}h2{font-size:16px;margin:24px 0 8px}h3{font-size:14px;margin:18px 0 6px}
+.note{color:var(--mut);font-size:12px;margin:6px 0}select,input{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--fg)}
+.bar{display:inline-block;height:9px;border-radius:2px;vertical-align:middle}.lost{color:var(--d);font-weight:600}
+.g-A{color:var(--a)}.g-B{color:var(--b)}.g-C{color:var(--c)}.g-drop{color:var(--d)}code{font-size:12px}
+.scroll{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:6px}
+</style>
+</head>
+<body>
+<header><h1>Eval v2 — Rule × Judge</h1><p class="sub" id="meta"></p></header>
+<nav id="nav"></nav>
+<main>
+<section id="cov"></section>
+<section id="cross"></section>
+<section id="div"></section>
+<section id="drill"></section>
+</main>
+<script>
+const D=/*__DATA__*/null;
+const R=D.report,G=["A","B","C","drop"];
+const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pct=x=>x==null?"–":(100*x).toFixed(1)+"%",num=x=>x==null?"–":(+x).toLocaleString();
+$("#meta").textContent=`config ${R.config_hash} · 경계 A≥${R.grade_bounds.A} B≥${R.grade_bounds.B} · ${R.note}`;
+const tabs=[["cov","Evaluation Coverage"],["cross","Quality Cross-table"],["div","Diversity Preservation"],["drill","Drill-down"]];
+$("#nav").innerHTML=tabs.map(([k,t],i)=>`<button data-k="${k}" class="${i?"":"on"}">${t}</button>`).join("");
+document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#nav button,section").forEach(x=>x.classList.remove("on"));b.classList.add("on");$("#"+b.dataset.k).classList.add("on")});
+$("#cov").classList.add("on");
+
+// ---- coverage
+(()=>{const c=R.coverage,keys=Object.keys(c).filter(k=>k!=="units");
+const tile=(v,t)=>`<div class="tile"><b>${num(v)}</b><span>${esc(t)}</span></div>`;
+let h=`<div class="row">${tile(c.units,"평가 대상 단위 (분모)")}${tile(c.both_graded||0,"Rule · Judge 둘 다 등급")}${tile(c["rule:graded"]||0,"Rule 등급")}${tile(c["rule:hold"]||0,"Rule 보류")}${tile(c["judge:graded"]||0,"Judge 등급")}${tile((c["judge:parser_error"]||0),"Judge parser 오류")}</div>`;
+h+=`<p class="note">보류 · 미평가 · parser 오류는 등급이 아니다. 아래 표는 데이터셋별 분모와 상태 수.</p>`;
+const ks=[...new Set(Object.values(R.coverage_by_dataset).flatMap(Object.keys))].filter(k=>k!=="units").sort();
+h+=`<div class="scroll"><table><tr><th class="l">dataset</th><th>units</th>${ks.map(k=>`<th>${esc(k)}</th>`).join("")}</tr>`;
+for(const [d,v] of Object.entries(R.coverage_by_dataset))h+=`<tr><td class="l">${esc(d)}</td><td>${num(v.units)}</td>${ks.map(k=>`<td>${v[k]?num(v[k]):""}</td>`).join("")}</tr>`;
+h+=`</table></div>`;
+if(Object.keys(R.eligibility||{}).length)h+=`<h3>Eligibility (품질과 별개, 자동 승인 없음)</h3><table>${Object.entries(R.eligibility).map(([k,v])=>`<tr><td class="l">${esc(k)}</td><td>${num(v)}</td></tr>`).join("")}</table>`;
+$("#cov").innerHTML=h})();
+
+// ---- cross
+function tbl(t){let h=`<table><tr><th class="l">Rule ↓ / Judge →</th>${G.map(g=>`<th class="g-${g}">${g}</th>`).join("")}</tr>`;
+for(const r of G)h+=`<tr><th class="l g-${r}">${r}</th>${G.map(j=>{const v=t.table[r][j];const sev=Math.abs(G.indexOf(r)-G.indexOf(j))>=2;return `<td style="${r===j?"font-weight:600":""}${sev&&v?";color:var(--d)":""}">${v||""}</td>`}).join("")}</tr>`;
+return h+`</table><p class="note">둘 다 등급 ${num(t.n_both)} / ${num(t.n_total)} · 일치 ${pct(t.agreement)} · 인접 ${pct(t.adjacent)} · κw ${t.kappa_w??"–"} · Spearman ${t.spearman??"–"} · 심한 불일치 ${t.severe} · Rule 만 낮음 ${t.rule_only_flags} · Judge 만 낮음 ${t.judge_only_flags}</p>`}
+(()=>{const groups={by_kind:"type",by_unit:"step / episode",by_dataset:"dataset",by_obs:"input (observation) format",by_action:"output (action) format",by_platform:"platform"};
+let h=`<h2>전체</h2>${tbl(R.overall)}`;
+const st=R.overall.states;if(Object.keys(st).length)h+=`<h3>등급 밖 상태 (Rule 등급을 Judge 대신 쓰지 않음)</h3><table>${Object.entries(st).map(([k,v])=>`<tr><td class="l"><code>${esc(k)}</code></td><td>${num(v)}</td></tr>`).join("")}</table>`;
+h+=`<h2>묶음별</h2><select id="grp">${Object.entries(groups).map(([k,t])=>`<option value="${k}">${t}</option>`).join("")}</select><div id="grpo"></div>`;
+h+=`<h2>Aspect 비교 (같은 결함을 둘 다 볼 수 있는 곳만)</h2><table><tr><th class="l">aspect</th><th class="l">Judge 문항 · code</th><th>비교 가능</th><th>둘 다</th><th>Rule 만</th><th>Judge 만</th></tr>${Object.entries(R.aspects).map(([a,v])=>`<tr><td class="l">${a}</td><td class="l">${v.judge_questions.join(", ")} · ${v.judge_codes.join(", ")||"–"}</td><td>${num(v.comparable)}</td><td>${v.both}</td><td>${v.rule_only}</td><td>${v.judge_only}</td></tr>`).join("")}</table>`;
+h+=`<h3>Judge q4 (학습 가치, 품질 점수와 별도) 평균 by Judge 등급</h3><table>${G.map(g=>`<tr><td class="l g-${g}">${g}</td><td>${R.q4_by_judge_grade[g].mean??"–"}</td><td>${num(R.q4_by_judge_grade[g].n)}</td></tr>`).join("")}</table>`;
+h+=`<h2>심한 불일치 (2칸 이상) — ${num(R.n_severe)}</h2><div class="scroll"><table><tr><th class="l">unit</th><th class="l">dataset</th><th>Rule</th><th>Judge</th><th class="l">Rule issue</th><th class="l">Judge code</th></tr>${R.severe.map(s=>`<tr><td class="l"><code>${esc(s.step_uid)}</code></td><td class="l">${esc(s.dataset)}</td><td class="g-${s.rule}">${s.rule}</td><td class="g-${s.judge}">${s.judge}</td><td class="l">${esc(s.rule_issues.join(", "))}</td><td class="l">${esc(s.judge_issue_codes.join(", "))}</td></tr>`).join("")}</table></div>`;
+$("#cross").innerHTML=h;
+const show=()=>{const g=R[$("#grp").value];$("#grpo").innerHTML=Object.entries(g).map(([k,t])=>`<h3>${esc(k)}</h3>${tbl(t)}`).join("")};$("#grp").onchange=show;show()})();
+
+// ---- diversity
+(()=>{const names={platform:"platform",obs:"observation 표현",action:"action 표현",reasoning:"reasoning 유무 · 형태",layout:"single / multi-step",task:"task 종류 (type:target)",recovery:"recovery",unknown_format:"미지원 · 새 형식"};
+let h=`<p class="note">selection_preview (Rule ${esc(R.selection_preview.rule_keep)} · Judge ${esc(R.selection_preview.judge_keep)} · 미평가 유지 ${R.selection_preview.keep_unjudged}) 를 적용했을 때의 비교. 희소성은 품질과 별개 · 실제 제거 없음. token: ${esc(R.token_method)}</p>`;
+for(const [a,rows] of Object.entries(R.diversity)){const mx=Math.max(1,...rows.map(r=>r.before));
+h+=`<h3>${names[a]||a}</h3><table><tr><th class="l">값</th><th>before</th><th>after</th><th>유지율</th><th>비중 before → after</th><th>tokens before → after</th><th class="l"></th></tr>`+rows.map(r=>`<tr><td class="l">${esc(r.value)}</td><td>${num(r.before)}</td><td>${num(r.after)}</td><td>${pct(r.kept)}</td><td>${pct(r.share_before)} → ${pct(r.share_after)}</td><td>${num(r.tokens_before)} → ${num(r.tokens_after)}</td><td class="l"><span class="bar" style="width:${120*r.before/mx}px;background:var(--h)"></span><span class="bar" style="width:${120*r.after/mx}px;background:var(--b);margin-left:-${120*r.before/mx}px"></span>${r.lost?' <span class="lost">사라짐</span>':""}</td></tr>`).join("")+`</table>`}
+$("#div").innerHTML=h})();
+
+// ---- drill
+(()=>{const ds=[...new Set(D.rows.map(r=>r.d))].sort();
+$("#drill").innerHTML=`<div class="row"><select id="fd"><option value="">모든 dataset</option>${ds.map(d=>`<option>${esc(d)}</option>`).join("")}</select><select id="fr"><option value="">Rule 전부</option>${G.map(g=>`<option>${g}</option>`).join("")}<option value="hold">보류</option></select><select id="fj"><option value="">Judge 전부</option>${G.map(g=>`<option>${g}</option>`).join("")}<option value="_none">등급 없음</option></select><input id="fq" placeholder="uid · issue 검색"></div><div class="scroll" id="dro"></div>`;
+const go=()=>{const d=$("#fd").value,r=$("#fr").value,j=$("#fj").value,q=$("#fq").value.toLowerCase();
+const L=D.rows.filter(x=>(!d||x.d===d)&&(!r||(r==="hold"?x.rs==="hold":x.rg===r))&&(!j||(j==="_none"?!x.jg:x.jg===j))&&(!q||(x.u+x.ri.join()+x.jc.join()+x.h).toLowerCase().includes(q)));
+$("#dro").innerHTML=`<table><tr><th class="l">unit</th><th>kind</th><th>Rule</th><th>Judge</th><th class="l">obs / action</th><th class="l">Rule issue · 보류 사유</th><th class="l">Judge code</th></tr>${L.slice(0,800).map(x=>`<tr><td class="l"><code>${esc(x.u)}</code></td><td>${x.k}</td><td class="g-${x.rg}">${x.rg||esc(x.rs)}</td><td class="g-${x.jg}">${x.jg||esc(x.js)}</td><td class="l">${esc(x.o)} / ${esc(x.a)}</td><td class="l">${esc(x.ri.join(", "))} ${esc(x.h)}</td><td class="l">${esc(x.jc.join(", "))}</td></tr>`).join("")}</table><p class="note">${num(L.length)}개${L.length>800?" (앞 800개만 표시)":""}. 원문은 cross_rows.jsonl · units.jsonl 의 source_uid 로.</p>`};
+["#fd","#fr","#fj","#fq"].forEach(s=>$(s).oninput=go);go()})();
+</script>
+</body>
+</html>

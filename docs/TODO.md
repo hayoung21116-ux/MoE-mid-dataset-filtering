@@ -191,10 +191,20 @@
 - [ ] 정밀도 확인: 사람이 `verify_samples.csv` 의 `check` 열을 채우면 `stage2_row_scores.py precision` 이 `precision.md` 를 쓴다. precision < 80% 면 규칙을 고친다.
 - [ ] 자동 추정 `ok` 로 점수 매겨진 데이터셋의 케이스 예시를 사람이 확인한다 (viewer 의 "자동" 표시). 맞게 읽혔으면 항목을 `adapters.json` 으로 옮긴다.
 
+## Phase 2–4 뒤 (12/28, `docs/phase2-4-eval-v2.md`)
+- [ ] **사내: `pytest -q` (62) → `adapter_validate.py --candidates -k 200` → `rules_v2.py score --sample 200` → `judge_v2.py prepare` + `mock` + `score` → `cross_v2.py`**, 로그 · `rule_summary.jsonl` · `prepare_coverage.jsonl` · `adapter_validation.md` 붙여 넣기.
+- [ ] 후보 adapter 16개 (AitZ · webchain · mind2web-utg · computer-use-psai · betterwright · rmems · Skyler215 · Trelis · isaiahbjork 2 · Reduced-A11y-CUA · AgentBank · miniwob · checklist · Workarena · thuml · LangAGI 2) 표본 대조 → valid 면 정식으로.
+- [ ] 5-2 남은 확인: WebEvolver obs 17% (원본에 관찰 없는 행?), webarena-world-model-cot 출력 열, neulab 보류 수, browser-use-text · Workarena `action_formats`.
+- [ ] lamshiu: tar 안 이미지 + npy → reader 필요 (지금 adapter 없음 → hold_adapter).
+- [ ] **하영님 결정:** evaluation 데이터셋 `value_scale` (LangAGI value 등, 없으면 Rule V1 hold). `obs_complete` 를 줄 데이터셋 (전체 화면이 보장되는 곳만 대상 부재 major).
+- [ ] **하영님 결정:** 오염 검사 벤치마크 목록 (지금 `contamination: not_checked`). selection_preview 기본값 (Rule A/B · Judge A/B · 미평가 유지).
+- [ ] **하영님 승인 뒤:** Judge v2 calibration (`stage3_judge.py call --limit 20`) → 사람 대조 → pilot → batch. 경계 세트 90/70 · 85/65 · 80/60, 가중치 .6/.2/.2 vs 50/25/25 비교.
+- [ ] 사내 tokenizer 경로로 `cross_v2.py --tokenizer` (지금은 글자 수 / 4).
+
 ## Phase 1 뒤 (12/28, `docs/phase1-types-adapters.md`)
 - [ ] **사내에서 `python -m pytest -q tests` 와 `adapter_validate.py --candidates --auto ...` 실행**, 결과 (`adapter_validation.md`) 를 붙여 넣기.
-- [ ] 후보 adapter 4개 (oumi-web-agent · RICO-SCA · AitZ · neulab) 를 표본 대조로 확인 → valid 면 `status` 를 지우고 정식으로.
-- [ ] webchain · mind2web-utg adapter: 표본을 보고 만든다 (webchain 은 관찰이 URL 뿐일 수 있어 partial 예상).
+- [x] 후보 adapter 4개 → oumi 정식 (12/28, 사내 100% 추출 + 의미 확인), RICO-SCA 는 action 규칙 제거 · 메타만, AitZ 는 reader 후보로 (Phase 2–4 로 이어짐).
+- [x] webchain · mind2web-utg adapter 후보 만듦 (12/28). 사내 검증은 Phase 2–4 뒤 항목.
 - [ ] T 인데 adapter 없는 데이터셋 (보고서 10절 표) 의 자동 adapter 검증 후 `adapters.json` 으로 옮기기.
 - [ ] **하영님 결정:** target_type 이 evaluation · next_state 인 T (web-value-sft · WM-webarena-sft · thuml · LangAGI reward/value) 를 무엇으로 평가할지.
 - [ ] **하영님 결정:** `dataset_types.csv` 의 proposed 를 확인해 checked 로. 분류 보류 12개의 파일 확보 · 분리.
@@ -202,6 +212,7 @@
 - [ ] stage3_viewer · cross_viewer 에 평가 보류 (grade None) 표시.
 
 ## 끝남
+- **Phase 2–4 (12/28):** Rule v2 (`rules_v2.py`), Judge v2 (`judge_v2.py`, mock), 교차표 · 다양성 · viewer (`cross_v2.py`), 공통 단위 · parser, 설정 `eval_config.json`, validator 형식 편향 수정, matbee 관찰 0% 수정, T adapter 없음 → hold_adapter, AitZ train 만, pytest 62.
 - **Phase 1 (12/28):** 유형 설정 · 파일 선택 · step 매핑 수정 · 평가 보류 · 공통 reader · adapter 검증 도구 · pytest 18개. `adapters.json` 중복 키 (MT-Mind2Web · AgentTrek) 정리.
 - 2026-12-15 발표용 규칙 설명 `docs/rules-explained.md` (B1–B9 · B13, 판별 방법 포함)
 - 2026-12-15 사내 전체 실행 `s2-20261215-122528` 이 끝까지 돎 (약 15분, 느린 것은 Mind2Web-HTML-with-tao 106초). 12/13 의심 사항을 정리했다.

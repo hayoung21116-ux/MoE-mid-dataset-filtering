@@ -847,9 +847,9 @@ def cmd_score(args):
             rt, why = ("traj", "") if rr.supported(e["id"]) else ("auto", "")
         route_c[rt] += 1
         typ = rr.dty.type_of(e["id"])
-        if rt in ("skip_x", "skip_pending"):
+        if rt in ("skip_x", "skip_pending", "hold_adapter"):
             skipped.append(dict(type="dataset", run_id=run_id, dataset=e["id"], domain=_dom(e), dataset_type=typ, route=rt,
-                                decision="범위 밖 (X)" if rt == "skip_x" else "분류 보류", hold_reasons=[why]))
+                                decision={"skip_x": "범위 밖 (X)", "skip_pending": "분류 보류"}.get(rt, "adapter 필요 (평가 보류)"), hold_reasons=[why]))
             continue
         if rt in ("generic", "generic_s"):
             if not e.get("path"):

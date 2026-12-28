@@ -1,0 +1,286 @@
+"""형식 중립 action parser (Phase 2, 12/28 RULE_V2 B1/G1).
+
+같은 행동이 JSON · 함수 호출 · bracket · Mind2Web 표기 · 좌표 · bbox · 자연어 · tool call 어느 것으로 와도
+같은 모양으로 읽는다. 모르는 표기는 감점 사유가 아니라 status="unknown_format" (Rule 은 보류, Judge 가 의미를 본다).
+
+parse(text, declared=None) → dict
+  status   parsed | unknown_format | empty
+  format   json | tool_call | function | pyautogui | bracket | mind2web | coords | bbox | nl | android_func
+  verb     click | type | select | hover | press | scroll | goto | back | forward | tab | wait | stop | swipe |
+           long_press | drag | open_app | key | other
+  args     dict (value · text · direction · url · key …)
+  target   {"id": …, "text": …, "role": …}  (있는 것만)
+  coords   [x, y] 또는 [x1, y1, x2, y2] (있으면)
+  coord_system  pixel | normalized | unknown (좌표가 있을 때)
+declared = adapters.json "action_format" (선택). 주면 그 parser 를 먼저 쓰고, 실패하면 나머지도 시도한다.
+"""
+from __future__ import annotations
+
+import ast
+import json
+import re
+
+VERB_ALIAS = {
+    "click": "click", "tap": "click", "dblclick": "click", "double_click": "click", "doubleclick": "click", "left_click": "click",
+    "right_click": "click", "rightclick": "click", "mouse_click": "click", "click_element": "click", "press_button": "click",
+    "type": "type", "fill": "type", "input": "type", "input_text": "type", "type_text": "type", "write": "type", "typewrite": "type",
+    "enter_text": "type", "set_text": "type", "search": "type",
+    "select": "select", "select_option": "select", "selectoption": "select", "select dropdown option": "select", "choose": "select",
+    "hover": "hover", "move": "hover", "moveto": "hover", "mouse_move": "hover",
+    "press": "press", "hotkey": "key", "key": "key", "keypress": "key", "key_press": "key", "keyboard": "key", "press_key": "key",
+    "scroll": "scroll", "scroll_up": "scroll", "scroll_down": "scroll", "vscroll": "scroll", "hscroll": "scroll",
+    "goto": "goto", "go_to": "goto", "navigate": "goto", "open_url": "goto", "visit": "goto", "open": "goto", "browse": "goto",
+    "go_back": "back", "goback": "back", "back": "back", "go_backward": "back", "navigate_back": "back", "navigate_back_page": "back",
+    "go_forward": "forward", "forward": "forward",
+    "new_tab": "tab", "tab_focus": "tab", "close_tab": "tab", "switch_tab": "tab",
+    "wait": "wait", "noop": "wait", "sleep": "wait",
+    "stop": "stop", "answer": "stop", "finish": "stop", "done": "stop", "exit": "stop", "terminate": "stop", "complete": "stop",
+    "send_msg_to_user": "stop", "report_infeasible": "stop", "status": "stop", "final_answer": "stop", "respond": "stop",
+    "swipe": "swipe", "fling": "swipe", "long_press": "long_press", "longpress": "long_press", "drag": "drag",
+    "drag_and_drop": "drag", "dragto": "drag", "open_app": "open_app", "launch_app": "open_app", "navigate_home": "key",
+}
+TARGETLESS = {"stop", "wait", "goto", "back", "forward", "tab", "key", "open_app", "scroll"}  # 대상 연결 검사를 건너뛰는 verb
+ID_KEYS = ("bid", "element_id", "element", "id", "index", "ref", "backend_node_id", "node_id", "target_id", "selector", "uid", "xpath")
+TEXT_KEYS = ("text", "value", "content", "query", "keys", "message", "answer", "argument")
+CODE_BLOCK = re.compile(r"```(?:[a-zA-Z]+[ \t]*\n)?\s*(.+?)\s*```", re.S)
+FUNC = re.compile(r"^\s*(?:[\w]+\.)?([A-Za-z_][\w]*)\s*\((.*)\)\s*;?\s*$", re.S)
+BRACKET = re.compile(r"^\s*([a-z_ ]+?)\s*\[\s*([^\]]+?)\s*\](?:\s*\[\s*(.*?)\s*\])?(?:\s*\[\s*(.*?)\s*\])?\s*$", re.I | re.S)
+M2W = re.compile(r"^\s*\[(\w+)\]\s*(.*?)\s*->\s*([A-Z][A-Z_ ]*)(?::\s*(.*))?\s*$", re.S)
+NL = re.compile(r"^\s*(click|tap|type|enter|input|select|choose|hover|press|scroll|go back|go forward|navigate|open|swipe|long press|wait|stop|answer)\b(.*)$", re.I | re.S)
+NUM = r"-?\d+(?:\.\d+)?"
+COORDS = re.compile(rf"^\s*[\(\[]\s*({NUM})\s*,\s*({NUM})\s*[\)\]]\s*$")
+BBOX = re.compile(rf"^\s*[\(\[]\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*[\)\]]\s*$")
+
+
+def _verb(v) -> str:
+    v = str(v or "").strip().lower().replace("-", "_")
+    v = re.sub(r"^(?:browser|mobile|computer|page|web|playwright|ui|android)_(?=\w)", "", v)
+    return VERB_ALIAS.get(v) or VERB_ALIAS.get(v.replace("_", " ")) or VERB_ALIAS.get(v.replace(" ", "_")) or ("other" if v else "")
+
+
+def _coord_system(c: list[float]) -> str:
+    if not c:
+        return ""
+    return "normalized" if all(0 <= x <= 1 for x in c) else "pixel" if all(x >= 0 for x in c) else "unknown"
+
+
+def _out(fmt, verb, args=None, target=None, coords=None, raw=""):
+    target = {k: v for k, v in (target or {}).items() if v not in (None, "")}
+    o = dict(status="parsed", format=fmt, verb=verb or "other", args=args or {}, target=target, raw=raw)
+    if coords:
+        o["coords"] = [float(x) for x in coords]
+        o["coord_system"] = _coord_system(o["coords"])
+    return o
+
+
+def _from_dict(d: dict, raw: str, fmt="json"):
+    if "function" in d and isinstance(d["function"], dict):   # OpenAI tool call {"function": {"name", "arguments"}}
+        f = d["function"]
+        args = f.get("arguments")
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except ValueError:
+                args = {"_raw": args}
+        return _from_dict({"name": f.get("name"), **(args if isinstance(args, dict) else {})}, raw, "tool_call")
+    name = next((d[k] for k in ("action", "action_type", "name", "type", "op", "operation", "function", "command") if isinstance(d.get(k), str)), None)
+    if name is None and isinstance(d.get("action"), dict):
+        return _from_dict(d["action"], raw, fmt)
+    if name is None:
+        return None
+    for ak in ("arguments", "parameters", "params", "args", "input", "action_input"):   # {"name": "click", "arguments": {...}}
+        v = d.get(ak)
+        if isinstance(v, str) and v[:1] == "{":
+            try:
+                v = json.loads(v)
+            except ValueError:
+                v = None
+        if isinstance(v, dict):
+            d = {**{k: x for k, x in d.items() if k != ak}, **v}
+    tid = next((d[k] for k in ID_KEYS if d.get(k) not in (None, "")), None)
+    txt = next((d[k] for k in TEXT_KEYS if isinstance(d.get(k), (str, int, float)) and str(d.get(k)) != ""), None)
+    coords = None
+    for k in ("coordinate", "coordinates", "point", "position", "touch_point", "xy", "loc"):
+        if isinstance(d.get(k), (list, tuple)) and len(d[k]) in (2, 4):
+            coords = d[k]
+            break
+    if coords is None and all(isinstance(d.get(k), (int, float)) for k in ("x", "y")):
+        coords = [d["x"], d["y"]]
+    if coords is None and isinstance(d.get("bbox"), (list, tuple)) and len(d["bbox"]) == 4:
+        coords = d["bbox"]
+    args = {k: v for k, v in d.items() if k not in ("action", "action_type", "name", "type", "op", "operation", "function", "command")}
+    if txt is not None:
+        args.setdefault("text", txt)
+    return _out(fmt, _verb(name), args, {"id": str(tid) if tid is not None else None}, coords, raw)
+
+
+def _py_args(s: str):
+    """함수 인자 문자열 → (위치 인자, 키워드 인자). 파이썬 문법이 아니면 쉼표로 자른다."""
+    try:
+        node = ast.parse(f"f({s})", mode="eval").body
+        pos = [ast.literal_eval(a) if not isinstance(a, ast.Name) else a.id for a in node.args]
+        kw = {k.arg: (ast.literal_eval(k.value) if not isinstance(k.value, ast.Name) else k.value.id) for k in node.keywords if k.arg}
+        return pos, kw
+    except Exception:
+        parts = [p.strip().strip("'\"") for p in s.split(",") if p.strip()]
+        return parts, {}
+
+
+def _from_func(name: str, argstr: str, raw: str):
+    pos, kw = _py_args(argstr)
+    n = name.lower()
+    if n == "do" and "action" in kw:   # WebArena-Lite: do(action="Click", element="12", argument="...")
+        return _out("function", _verb(kw["action"]), {"text": kw.get("argument")} if kw.get("argument") else {},
+                    {"id": str(kw["element"]) if kw.get("element") is not None else None}, None, raw)
+    fmt = "pyautogui" if raw.lstrip().startswith("pyautogui.") else "function"
+    verb = _verb(n)
+    coords, tid, args = None, kw.get("bid") or kw.get("element_id") or kw.get("element") or kw.get("ref") or kw.get("index"), dict(kw)
+    nums = [p for p in pos if isinstance(p, (int, float)) and not isinstance(p, bool)]
+    if all(isinstance(kw.get(k), (int, float)) for k in ("x", "y")):
+        coords = [kw["x"], kw["y"]]
+    elif len(nums) >= 2 and len(pos) >= 2 and isinstance(pos[0], (int, float)) and isinstance(pos[1], (int, float)):
+        coords = nums[:4] if len(nums) >= 4 and verb in ("swipe", "drag") else nums[:2]
+    elif pos and tid is None and isinstance(pos[0], (str, int)) and verb in ("click", "type", "select", "hover", "long_press") \
+            and not (verb == "type" and len(pos) == 1):
+        tid = pos[0]
+    strs = [p for p in pos if isinstance(p, str)]
+    if verb == "type" and strs:
+        args.setdefault("text", strs[-1])
+    elif verb in ("goto",) and strs:
+        args.setdefault("url", strs[0])
+    elif verb in ("stop",) and strs:
+        args.setdefault("text", strs[0])
+    elif verb in ("press", "key") and strs:
+        args.setdefault("key", "+".join(strs))
+    elif verb == "scroll" and pos:
+        args.setdefault("amount", pos)
+    if verb == "select" and len(strs) >= 2:
+        args.setdefault("value", strs[-1])
+    return _out(fmt, verb, args, {"id": str(tid) if tid is not None else None}, coords, raw)
+
+
+def _try_json(s: str):
+    s2 = s.strip()
+    if s2.startswith("!FUNCTIONCALL"):
+        s2 = s2[len("!FUNCTIONCALL"):]
+    if not s2[:1] in ("{", "["):
+        m = re.search(r"\{.*\}", s2, re.S)
+        if not m:
+            return None
+        s2 = m.group(0)
+    try:
+        d = json.loads(s2)
+    except ValueError:
+        try:
+            d = ast.literal_eval(s2)
+        except Exception:
+            return None
+    if isinstance(d, list) and d and isinstance(d[0], dict):
+        d = d[-1]
+    if isinstance(d, dict):
+        return _from_dict(d, s, "android_func" if s.strip().startswith("!FUNCTIONCALL") else "json")
+    if isinstance(d, list) and len(d) in (2, 4) and all(isinstance(x, (int, float)) for x in d):
+        return _out("bbox" if len(d) == 4 else "coords", "click", {}, {}, d, s)
+    return None
+
+
+def _single(s: str, declared: str | None = None):
+    s = s.strip()
+    if not s:
+        return None
+    m = M2W.match(s)
+    if m:   # Mind2Web: "[span]  Foo -> CLICK" / "[textbox] Search -> TYPE: shoes"
+        op = m.group(3).strip().lower()
+        verb = {"click": "click", "type": "type", "select": "select", "hover": "hover", "enter": "press"}.get(op, _verb(op))
+        args = {"text": m.group(4).strip()} if m.group(4) else {}
+        return _out("mind2web", verb, args, {"role": m.group(1), "text": m.group(2).strip()}, None, s)
+    m = BBOX.match(s)
+    if m:
+        return _out("bbox", "click", {}, {}, [m.group(i) for i in range(1, 5)], s)
+    m = COORDS.match(s)
+    if m:
+        return _out("coords", "click", {}, {}, [m.group(1), m.group(2)], s)
+    if s[:1] in "{[" or s.startswith("!FUNCTIONCALL"):
+        got = _try_json(s)
+        if got:
+            return got
+    lines = [x for x in s.splitlines() if x.strip()]
+    if len(lines) > 1 and all(FUNC.match(x) for x in lines):   # 여러 줄 = 행동 여러 개 (fill(...) 다음 keyboard_press(...)): 첫 행동 + 순서
+        first = _single(lines[0], declared)
+        if first:
+            first["sequence"] = [(_single(x) or {}).get("verb") for x in lines]
+            first["raw"] = s
+            return first
+    m = FUNC.match(s)
+    if m and m.group(1).lower() not in ("print",):
+        return _from_func(m.group(1), m.group(2), s)
+    m = BRACKET.match(s)
+    if m and _verb(m.group(1)):
+        verb = _verb(m.group(1))
+        a2, a3 = m.group(3), m.group(4)
+        tgt = m.group(2)
+        args = {}
+        if verb in TARGETLESS and verb != "scroll":
+            args = {"value": tgt}
+            tgt = None
+        elif verb == "scroll":
+            args = {"direction": tgt}
+            tgt = None
+        if a2 is not None:
+            args["text"] = a2
+        if a3 is not None:
+            args["enter"] = a3
+        return _out("bracket", verb, args, {"id": tgt}, None, s)
+    m = NL.match(s)
+    if m and len(s) < 400:
+        v = m.group(1).lower()
+        verb = {"enter": "type", "input": "type", "choose": "select", "go back": "back", "go forward": "forward",
+                "navigate": "goto", "open": "goto", "long press": "long_press"}.get(v, _verb(v))
+        rest = m.group(2).strip(" .:")
+        q = re.findall(r"[\"'“‘]([^\"'”’]+)[\"'”’]", rest)
+        args = {"text": q[-1]} if verb == "type" and q else {}
+        return _out("nl", verb, args, {"text": (q[0] if q else rest)[:120]}, None, s)
+    return None
+
+
+def candidates(text: str) -> list[str]:
+    """출력 글에서 action 후보 조각: 전체 · ``` 블록 · 'Action:' 뒤 · 마지막 줄."""
+    t = (text or "").strip()
+    out = [t]
+    out += [b.strip() for b in CODE_BLOCK.findall(t)][::-1]
+    m = re.findall(r"(?im)^\s*(?:final\s+)?action\s*[:：]\s*(.+)$", t)
+    out += [x.strip() for x in m][::-1]
+    lines = [x.strip() for x in t.splitlines() if x.strip()]
+    if lines:
+        out.append(lines[-1])
+    seen, res = set(), []
+    for x in out:
+        if x and x not in seen:
+            seen.add(x)
+            res.append(x)
+    return res
+
+
+def parse(text, declared: str | None = None) -> dict:
+    if isinstance(text, (dict, list)):
+        got = _from_dict(text, json.dumps(text, ensure_ascii=False)) if isinstance(text, dict) else _try_json(json.dumps(text))
+        return got or dict(status="unknown_format", raw=str(text)[:300])
+    t = str(text or "").strip()
+    if not t:
+        return dict(status="empty", raw="")
+    for c in candidates(t):
+        got = _single(c, declared)
+        if got:
+            return got
+    return dict(status="unknown_format", raw=t[:300])
+
+
+def norm_key(p: dict) -> tuple:
+    """반복 비교용: (verb, 대상 id, 대상 글, 정규화된 인자). 같은 표기라도 대상 id 가 다르면 다른 행동이다."""
+    if p.get("status") != "parsed":
+        return ("?", (p.get("raw") or "")[:80])
+    t = p.get("target") or {}
+    a = p.get("args") or {}
+    val = str(a.get("text") or a.get("value") or a.get("url") or a.get("key") or a.get("direction") or "").strip().lower()
+    co = tuple(round(x, 3) for x in p.get("coords") or [])
+    return (p["verb"], str(t.get("id") or ""), re.sub(r"\s+", " ", str(t.get("text") or "")).strip().lower(), val, co)

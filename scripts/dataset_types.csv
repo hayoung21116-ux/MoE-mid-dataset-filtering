@@ -47,7 +47,7 @@ bevaya/RICO-SCA,T,proposed,행동,action,,,,,click 지시와 bbox 확인. 화면
 isaiahbjork/web-agent-mind2web,T,proposed,행동,action,,,,,action과 coordinates는 확인. 화면 누락 시 S,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 isaiahbjork/webagent-dom,T,proposed,행동,action,,,,,current page 문구와 도구 호출. 실제 DOM 포함 검증,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 lamshiu/gui-world-model-data,T,proposed,행동,action,,,,file:*settings*|*paint*=T; *=pending,ttt_all/img-000.tar + clicks.npy. 게임과 settings·paint 분리,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
-leosltl/Android-in-the-Zoo-mirror,T,proposed,행동,action,**/*train*.zip,,archive:.json,,"train/install ZIP에서 PNG와 JSON 확인. episode_id, step_id, result_touch_yx, image_path 사용",관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+leosltl/Android-in-the-Zoo-mirror,T,proposed,행동,action,**/android_in_the_zoo.zip;**/*train*.zip,,archive:.json@**/train/**,,"train/install ZIP에서 PNG와 JSON 확인. episode_id, step_id, result_touch_yx, image_path 사용",관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 mlfoundations-utg-dev/mind2web-utg-crawl-outputs,T,proposed,행동,action,**/execution_trace.jsonl,,has:format_version,,execution_trace.jsonl 첫 헤더 제외. from_state_id/action_type/to_state_id와 페이지 연결,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 neulab/agent-data-collection,T,proposed,행동,action,**/*webshop*,,,file:*webshop*=T; *=pending,webshop_0~2에서 text_observation과 message_action 확인. 다른 과제 별도 분리,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 rmems/browser-tool-use-episodes,T,proposed,행동,action,,,,,navigate 호출과 Observation 표식. 실제 응답과 연결,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경

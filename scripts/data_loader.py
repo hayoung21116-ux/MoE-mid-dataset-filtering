@@ -407,8 +407,13 @@ def iter_rows_loc(files: list[Path], limit: int | None = None, root: Path | None
             return
         rel = f.relative_to(root).as_posix() if root and f.is_relative_to(root) else f.name
         if row_filter.startswith("archive:") and f.is_file():
-            exts = tuple(x.strip() for x in row_filter.split(":", 1)[1].split(","))
+            # `archive:.json` 또는 `archive:.json@**/train/**` (12/28: 압축 안 파일 이름 glob — AitZ 는 한 ZIP 안에 train · test 가 있다)
+            ext_part, _, member = row_filter.split(":", 1)[1].partition("@")
+            exts = tuple(x.strip() for x in ext_part.split(","))
+            import dataset_types as _dty
             for name, r in iter_archive_named(f, exts):
+                if member and not any(_dty.match(name, g.strip()) for g in member.split(";")):
+                    continue
                 txt = next(iter(r.values()), "")
                 try:
                     v = json.loads(txt)

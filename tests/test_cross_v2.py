@@ -1,0 +1,70 @@
+"""Phase 4: 교차표 합계 · join 규칙 · Rule 등급 대체 금지 · mock end-to-end."""
+import json
+
+import cross_v2 as cx
+import rules_v2 as rv
+from test_rules_v2 import U, run
+
+CFG = rv.load_config()
+
+
+def write(d, name, rows):
+    (d / name).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+
+
+def test_metrics():
+    assert cx.weighted_kappa([("A", "A"), ("B", "B"), ("C", "C")]) == 1.0
+    assert cx.spearman([1, 2, 3, 4], [1, 2, 3, 4]) == 1.0
+
+
+def test_cross_totals_join_and_no_substitution(tmp_path):
+    units = [U(i, ep=None, instruction=f"goal {i}") for i in range(4)]
+    recs, eps = run(units)
+    rd = tmp_path / "rule"
+    rd.mkdir()
+    write(rd, "units.jsonl", units)
+    write(rd, "rule_steps.jsonl", recs)
+    write(rd, "rule_episodes.jsonl", eps)
+    jd = tmp_path / "judge"
+    jd.mkdir()
+    J = [dict(step_uid=recs[0]["step_uid"], input_hash=recs[0]["input_hash"], status="graded", grade="C", score=60, q4=3, issues=[]),
+         dict(step_uid=recs[1]["step_uid"], input_hash="OTHER", status="graded", grade="A", score=100, issues=[]),   # 다른 입력
+         dict(step_uid=recs[2]["step_uid"], input_hash=recs[2]["input_hash"], status="parser_error", grade=None, score=None, issues=[])]
+    write(jd, "judge_units.jsonl", J)
+    write(jd, "judge_episodes.jsonl", [])
+    write(jd, "targets.jsonl", [])
+    res = cx.build(rd, jd, CFG)
+    o = res["report"]["overall"]
+    assert o["n_total"] == 4 and o["n_both"] == 1 and o["table"]["A"]["C"] == 1
+    assert sum(sum(r.values()) for r in o["table"].values()) + sum(o["states"].values()) == 4
+    st = {r["step_uid"]: r["judge_status"] for r in res["rows"]}
+    assert st[recs[1]["step_uid"]] == "join_hash_mismatch" and st[recs[3]["step_uid"]] == "not_requested"
+    assert all(r["judge_grade"] is None for r in res["rows"][1:])      # Rule 등급으로 채우지 않음
+    assert res["report"]["n_severe"] == 1
+    div = res["report"]["diversity"]["platform"]
+    assert div[0]["before"] == 4 and div[0]["after"] == 3            # C 하나만 미리보기에서 빠짐
+
+
+def test_mock_end_to_end(tmp_path):
+    import judge_v2 as jv
+    units = [U(i, instruction="buy", obs=f"[1] RootWebArea 'x'\n[13] button 'Go'\n[{20+i}] link 'p{i}'") for i in range(3)]
+    recs, eps = run(units)
+    reqs = []
+    for rq in [jv.t_request([dict(u, _scale=None) for u in units], [], True, CFG, {})]:
+        rq = jv.finish(rq, CFG)
+        rq["dataset"] = "x/web"
+        rq["episode_uid"] = "ep1"
+        reqs.append(rq)
+    jd = tmp_path / "j"
+    jd.mkdir()
+    write(jd, "requests.jsonl", reqs)
+    write(jd, "targets.jsonl", [dict(step_uid=u["step_uid"], dataset="x/web", state="ok") for u in units])
+    msg = json.dumps(reqs[0]["messages"], ensure_ascii=False)
+    assert "x/web" not in msg and all(k not in msg for k in ("rule_", "grade\": \"", "B2", "issue_id", "eligibility"))   # Rule 결과 · 데이터셋 이름 숨김
+    jv.main(["mock", "--judge", str(jd)])
+    jv.main(["score", "--judge", str(jd)])
+    ju = [json.loads(x) for x in (jd / "judge_units.jsonl").read_text().splitlines()]
+    je = [json.loads(x) for x in (jd / "judge_episodes.jsonl").read_text().splitlines()]
+    assert [j["grade"] for j in ju] == ["A", "A", "A"] and je[0]["status"] == "graded"
+    jv.main(["mock", "--judge", str(jd)])                          # 같은 uid 는 다시 만들지 않음 (중복 과금 없음)
+    assert len((jd / "responses.jsonl").read_text().splitlines()) == 1
