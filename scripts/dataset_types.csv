@@ -1,0 +1,114 @@
+dataset,type,status,role,target_type,input_files,input_exclude,row_filter,units,basis,check,next_step
+williambrach/html-boilerplate-labeled,E,checked,웹 구조,transformation,,,,,"html, clean_text, labeled_html. B에서 E로 변경 | 12/28 adapter_audit: auto adapter 가 target 0 · raw_output 0 (action 없음) → B 규칙이 볼 action 이 없다. E 확정 후보","원문과 변환 결과의 대응, 구조 및 보존 확인",경로 변경
+Jiraya/html_to_json_information_extraction_dataset,E,proposed,웹 구조,transformation,,,,,웹 구조·변환,"원문과 변환 결과의 대응, 구조 및 보존 확인",유지 후보
+MHkhan50/a11ybridge-web-agents,E,proposed,UI 이해,annotation,,,,,UI 이해·주석,화면·요소·주석 연결 확인. 지시와 행동이 함께 있으면 T 분리,유지 후보
+Mozilla/smart-form-fill-e2e,E,proposed,UI 이해,annotation,,,,,UI 이해·주석,화면·요소·주석 연결 확인. 지시와 행동이 함께 있으면 T 분리,유지 후보
+Mozilla/smart-form-fill-field-detection,E,proposed,UI 이해,annotation,,,,,UI 이해·주석,화면·요소·주석 연결 확인. 지시와 행동이 함께 있으면 T 분리,유지 후보
+Mozilla/smart-form-fill-forms_en-GB,E,proposed,UI 이해,annotation,,,,,UI 이해·주석,화면·요소·주석 연결 확인. 지시와 행동이 함께 있으면 T 분리,유지 후보
+Mozilla/smart-form-fill-non-standard-field-detection,E,proposed,UI 이해,annotation,,,,,UI 이해·주석,화면·요소·주석 연결 확인. 지시와 행동이 함께 있으면 T 분리,유지 후보
+Mozilla/smart-form-fill-relevant-tabs,E,proposed,UI 이해,annotation,,,,,UI 이해·주석,화면·요소·주석 연결 확인. 지시와 행동이 함께 있으면 T 분리,유지 후보
+VeduisWeb/wcag-2-2-html-fail-pass-pairs,E,proposed,웹 구조,transformation,,,,,웹 구조·변환,"원문과 변환 결과의 대응, 구조 및 보존 확인",유지 후보
+X-LANCE/WebSRC_v1.0,E,proposed,웹 구조,transformation,,*test*,,,train+dev와 test ZIP 분리. train만 검토,"원문과 변환 결과의 대응, 구조 및 보존 확인",유지 후보
+bevaya/RICO-Screen2Words,E,proposed,UI 이해,annotation,,,,,UI 이해·주석,화면·요소·주석 연결 확인. 지시와 행동이 함께 있으면 T 분리,유지 후보
+bevaya/RICO-ScreenAnnotation,E,proposed,UI 이해,annotation,,,,,UI 이해·주석,화면·요소·주석 연결 확인. 지시와 행동이 함께 있으면 T 분리,유지 후보
+bevaya/RICO-WidgetCaptioning,E,proposed,UI 이해,annotation,,,,,UI 이해·주석,화면·요소·주석 연결 확인. 지시와 행동이 함께 있으면 T 분리,유지 후보
+cowWhySo/selenium-finetuning-dataset,E,proposed,웹 구조,transformation,,,,,테스트 코드 생성,"원문과 변환 결과의 대응, 구조 및 보존 확인",유지 후보
+creative-graphic-design/Rico,E,proposed,UI 이해,annotation,**/ui-screenshots-and-view-hierarchies/**,,,,data 인덱스 대신 ui-screenshots-and-view-hierarchies parquet의 screenshot/activity 확인,화면·요소·주석 연결 확인. 지시와 행동이 함께 있으면 T 분리,유지 후보
+espsluar/crawlerlm-html-to-json,E,proposed,웹 구조,transformation,,,,,웹 구조·변환,"원문과 변환 결과의 대응, 구조 및 보존 확인",유지 후보
+franktheglock/html-to-markdown-10000-pairs,E,proposed,웹 구조,transformation,,,,,웹 구조·변환,"원문과 변환 결과의 대응, 구조 및 보존 확인",유지 후보
+kgmyh/html_to_content_1240_sft_trainset,E,proposed,웹 구조,transformation,,,,,웹 구조·변환,"원문과 변환 결과의 대응, 구조 및 보존 확인",유지 후보
+macpaw-research/Screen2AX-Tree,E,proposed,UI 이해,annotation,,,,,UI 이해·주석,화면·요소·주석 연결 확인. 지시와 행동이 함께 있으면 T 분리,유지 후보
+zstanjj/HtmlRAG-train,E,proposed,웹 구조,transformation,,,,,웹 QA·조사,"원문과 변환 결과의 대응, 구조 및 보존 확인",유지 후보
+DataCreatorAI/tool-calling-browser-agent-tasks,S,proposed,호출·계획,none,,,,,행동·도구 호출,도구 인자와 절차의 타당성. 관찰이 복원되면 T,간소화
+Nanbeige/ToolMind-Web-QA,S,proposed,조사,none,,,,,검색 및 HTML 표식. 실제 페이지 기반 구간만 E/T 재검토,"검색·탐색 과정이 남은 행만 유지. 일반 QA는 X, 화면과 행동이 연결되면 T",간소화
+OpenResearcher/OpenResearcher-Dataset,S,proposed,조사,none,,,,,검색 및 브라우저 표식. 최종 QA 단독 제외,"검색·탐색 과정이 남은 행만 유지. 일반 QA는 X, 화면과 행동이 연결되면 T",간소화
+QuantumNGP/NL-E2E-Cypress-Playwright,S,proposed,자동화,none,,,,,테스트 코드 생성,브라우저 조작 절차가 구체적인 테스트만 유지,간소화
+QuantumNGP/user-story-playwright,S,proposed,자동화,none,,,,,테스트 코드 생성,브라우저 조작 절차가 구체적인 테스트만 유지,간소화
+WootzappLab/browser-agent-tasks,S,proposed,과제,none,,,,,과제 정의,실제 사이트 또는 UI 조작 조건이 명확한 지시만 유지. 평가셋 대조,간소화
+ai2lumos/lumos_web_agent_ground_iterative,S,proposed,호출·계획,none,,,,,"CLICK(Env, Query) 형식. 실제 화면 연결 여부 미확인",도구 인자와 절차의 타당성. 관찰이 복원되면 T,간소화
+ai2lumos/lumos_web_agent_plan_iterative,S,proposed,호출·계획,none,,,,,계획·절차,도구 인자와 절차의 타당성. 관찰이 복원되면 T,간소화
+allenai/molmoweb2-rl-tasks,S,proposed,과제,none,,,,,과제 정의,실제 사이트 또는 UI 조작 조건이 명확한 지시만 유지. 평가셋 대조,간소화
+data-for-agents/insta-150k-v3,S,proposed,호출·계획,none,,,,,계획·절차,도구 인자와 절차의 타당성. 관찰이 복원되면 T,간소화
+hqsandbox/webgym_task_3k,S,proposed,과제,none,**/subsets/r4_train/tasks.jsonl,,,,상품 CSV 대신 subsets/r4_train/tasks.jsonl의 instruction/start_url 사용. evaluator 분리,실제 사이트 또는 UI 조작 조건이 명확한 지시만 유지. 평가셋 대조,간소화
+iMeanAI/Mind2Web-Live,S,proposed,과제,none,,,,,평가 필드 포함. 벤치마크 격리,실제 사이트 또는 UI 조작 조건이 명확한 지시만 유지. 평가셋 대조,간소화
+jdaddyalbs/playwright-mcp-toolcalling,S,proposed,호출·계획,none,,,,,행동·도구 호출,도구 인자와 절차의 타당성. 관찰이 복원되면 T,간소화
+merve/browser-tasks,S,proposed,과제,none,**/dataset.jsonl,**/candidates.jsonl,,,"candidates.jsonl 대신 dataset.jsonl. rejection_reason, split, label_confidence 확인",실제 사이트 또는 UI 조작 조건이 명확한 지시만 유지. 평가셋 대조,간소화
+microsoft/webgym_tasks,S,proposed,과제,none,,,,,evaluator_reference 제외 및 평가셋 대조,실제 사이트 또는 UI 조작 조건이 명확한 지시만 유지. 평가셋 대조,간소화
+osanseviero/browser-actions,S,proposed,호출·계획,none,,,,,행동·도구 호출,도구 인자와 절차의 타당성. 관찰이 복원되면 T,간소화
+ranjith035/mcp-browser-toolcall-dataset,S,proposed,호출·계획,none,,,,,행동·도구 호출,도구 인자와 절차의 타당성. 관찰이 복원되면 T,간소화
+xlangai/CUA-Gym,S,proposed,과제,none,,,,,setup 파일·reward_member와 instruction 분리,실제 사이트 또는 UI 조작 조건이 명확한 지시만 유지. 평가셋 대조,간소화
+zwright/hermes-flight-recorder-browser-tool-calling-trajectories,S,proposed,호출·계획,none,,,,,"episode_id, action, label, reward. 음성 예시 분리",도구 인자와 절차의 타당성. 관찰이 복원되면 T,간소화
+ProCreations/betterwright-agent-traces,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+Skyler215/webshop-agent-cot,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+Trelis/qwen-web-agent,T,checked,행동,action,,,,,화면 기반 행동 후보 | 12/24 가짜 데이터 · 사내 표본: messages 안 tool call trajectory (no-action judge 초안에서 kind=trajectory 로 나온 예),관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+anaisleila/computer-use-data-psai,T,proposed,행동,action,,,,,"events, dom_snaps_file, screenshots 참조 연결",관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+berkeley-hci/Reduced-A11y-CUA,T,proposed,행동,action,,,,,window·focus·cursor와 입력 이벤트 시간 정렬,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+bevaya/RICO-SCA,T,proposed,행동,action,,,,,click 지시와 bbox 확인. 화면 연결 시 단일 grounding,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+isaiahbjork/web-agent-mind2web,T,proposed,행동,action,,,,,action과 coordinates는 확인. 화면 누락 시 S,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+isaiahbjork/webagent-dom,T,proposed,행동,action,,,,,current page 문구와 도구 호출. 실제 DOM 포함 검증,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+lamshiu/gui-world-model-data,T,proposed,행동,action,,,,file:*settings*|*paint*=T; *=pending,ttt_all/img-000.tar + clicks.npy. 게임과 settings·paint 분리,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+leosltl/Android-in-the-Zoo-mirror,T,proposed,행동,action,**/*train*.zip,,archive:.json,,"train/install ZIP에서 PNG와 JSON 확인. episode_id, step_id, result_touch_yx, image_path 사용",관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+mlfoundations-utg-dev/mind2web-utg-crawl-outputs,T,proposed,행동,action,**/execution_trace.jsonl,,has:format_version,,execution_trace.jsonl 첫 헤더 제외. from_state_id/action_type/to_state_id와 페이지 연결,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+neulab/agent-data-collection,T,proposed,행동,action,**/*webshop*,,,file:*webshop*=T; *=pending,webshop_0~2에서 text_observation과 message_action 확인. 다른 과제 별도 분리,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+rmems/browser-tool-use-episodes,T,proposed,행동,action,,,,,navigate 호출과 Observation 표식. 실제 응답과 연결,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+shanghong/oumi-web-agent,T,proposed,행동,action,,,,,"axtree, screenshot, next_action, action_history",관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+webagentlab/webchain,T,proposed,행동,action,,,,,"trace_uid, source_step_index, action_type, 좌표. included_in_sft와 제외 사유 확인",관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+Anish13/web-agent-graph-dataset,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+AutoSurfer/WebArenaSFT_V4_Refined,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+BlitherBoom/AutoDroid-V2-Dataset,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+CognitiveKernel/WebCoT,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+CognitiveKernel/WebEvolver,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+Dheeraj46329/Workarena_SFT_version_1,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+LangAGI-Lab/Mind2Web-HTML-cleaned-lite-with-tao,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+LangAGI-Lab/Mind2Web-axtree-cleaned,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+LangAGI-Lab/webagent_policy_rationale_formatted,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+Marquis03/G-Skill_WebShop_SFT_Data,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+Solaris99/AgentBank,T,proposed,행동,action,,,,field:id~(?i)mind2web|webshop|webarena|miniwob=T; *=pending,HTML 선택 예시 확인. AgentBank 내 비웹 과제 분리,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+TIGER-Lab/BrowserAgent-Data,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+WPRM/checklist_dataset_sharegpt_for_offline_ppo_axtree,T,proposed,행동,action,,,,,checklist와 실행 행동 구분,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+agent-eto/eto-sft-trajectory,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+apurvaga/go-browse-wa,T,proposed,행동,action,,,,,화면 기반 행동 후보 | adapter_audit: builtin 이 페이지를 못 읽고 Stage 3 만 gobrowse_step 로 읽음 → 12/28 공통 reader 로 옮김,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+ckg/AndroidControlParsed-20k,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+cloot2/browser-use-text,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+explcre/tcod-webshop-action-only-sft,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+explcre/tcod-webshop-rollouts,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+gui-wm/agentnet-success-v1,T,proposed,행동,action,,,,,화면 기반 행동 후보 | adapter_audit: builtin adapter 가 instruction · obs · target 0 (B3 라벨만 씀) → 12/28 부터 근거 없음 = 평가 보류 (A 아님),관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+johannhartmann/nnetnav-exploration-browseruse,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+magicgh/MT-Mind2Web,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+matbee/web_policy_sft,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+oottyy/Synatra,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+osunlp/Mind2Web,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+patrickamadeus/srr-webshop-memo-train,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+patrickamadeus/srr-webshop-memosim-invfix-train,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+patrickamadeus/srr-webshop-srrel-train,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+patrickamadeus/srr-webshop-train,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+saital/browser-agent-phase1-sft-action-only,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+saital/browser-agent-phase1-sft-reasoning-action,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+stanfordnlp/nnetnav-live,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+stanfordnlp/nnetnav-wa,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+vulture/miniwob-sft-data,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+vyokky/GUI-360,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+weizhepei/WebArena-Lite-SFT,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+xlangai/AgentTrek,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+yczhuang/webagent-r1-distill,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+LangAGI-Lab/Mind2Web-cleaned-lite-reward-model,T,proposed,행동 평가,evaluation,,,,,가치·상태 예측,후보·점수의 일치 검증. 후보를 정답 행동으로 간주 금지,전용 검증
+LangAGI-Lab/Mind2Web-cleaned-lite-value-model,T,proposed,행동 평가,evaluation,,,,,가치·상태 예측,후보·점수의 일치 검증. 후보를 정답 행동으로 간주 금지,전용 검증
+jadeleiyu/WM-webarena-sft,T,proposed,상태 전이,next_state,,,,,"가치·상태 예측 | auto adapter 의 target 이 다음 화면 → target_type=next_state, B1 · Q1 안 씀",현재 상태 및 행동과 다음 화면의 연결 확인,전용 검증
+jadeleiyu/web-value-sft,T,proposed,행동 평가,evaluation,,,,,"가치·상태 예측 | auto adapter 가 마지막 줄(가치 점수)을 target 으로 읽음 → target_type=evaluation, B1 · Q1 안 씀",후보·점수의 일치 검증. 후보를 정답 행동으로 간주 금지,전용 검증
+thuml/webarena-world-model-cot,T,proposed,상태 전이,next_state,,,,,가치·상태 예측,현재 상태 및 행동과 다음 화면의 연결 확인,전용 검증
+Alibaba-NLP/WebShaper,X,proposed,일반 QA,none,,,,,"question, answer, urls. 링크만으로 화면 근거 부족","답이 웹에서 왔다는 사실만으로는 부족. 원문 구조가 필수면 E, 탐색 기록은 재분류",제외 후보
+CognitiveKernel/WebAggregatorQA,X,proposed,일반 QA,none,,,,,일반 스포츠 질문 표본. context 안의 페이지 구조 확인,"답이 웹에서 왔다는 사실만으로는 부족. 원문 구조가 필수면 E, 탐색 기록은 재분류",제외 후보
+Lemaqwq/AndroidWorldAvd,X,proposed,환경 파일,none,,,,,AndroidWorldAvd.avd.zip,가상 장치 자체는 학습 텍스트에서 제외. 환경 자산으로 보존,제외 후보
+callanwu/WebWalkerQA,X,proposed,일반 QA,none,,,,,일반 사실 질문과 root_url. 벤치마크 분리,"답이 웹에서 왔다는 사실만으로는 부족. 원문 구조가 필수면 E, 탐색 기록은 재분류",제외 후보
+OS-Copilot/OS-Genesis-web-data,pending,proposed,파일 확보,none,,,,,README만 확인,로컬에 본문 미확인. 데이터 확보 후 재판정,보류
+OpenHandsCommunity/eval-output-miniwob,pending,proposed,내용 분리,none,,,,,MiniWoB 평가 출력. 벤치마크 격리 후 history 확인,실제 학습 단위를 확인하고 재분류,보류
+ST-WebAgentBench/st-webagentbench,pending,proposed,파일 확보,none,,,,,browsergym 하위 파일 없음,로컬에 본문 미확인. 데이터 확보 후 재판정,보류
+convergence-ai/webgames,pending,proposed,내용 분리,none,,,,,test.jsonl만 확인. 평가용 격리,실제 학습 단위를 확인하고 재분류,보류
+earakely-scale/CuaDriverBench-AgentEnv,pending,proposed,내용 분리,none,,,,field:replay~.=T; *=X,"passed 등 집계만 있으면 X, replay로 화면과 행동 복원 가능하면 T",실제 학습 단위를 확인하고 재분류,보류
+hkust-nlp/WebExplorer-QA,pending,proposed,파일 확보,none,,,,,QA 후보,로컬에 본문 미확인. 데이터 확보 후 재판정,보류
+hyungjoochae/webagent-gym-sites,pending,proposed,내용 분리,none,,,,field:.html~.=E; *=X,"websites-all.tar.gz의 실제 페이지는 E, 실행 코드만 있으면 X",실제 학습 단위를 확인하고 재분류,보류
+lclan/webshop_expert_trajectories,pending,proposed,내용 분리,none,,,,field:info~[Ww]eb[Ss]hop=T; *=X,"표본은 방에서 물체 이동. WebShop 행만 T, 일반 시뮬레이션은 X 후보 | 12/24 에는 ""실제 trajectory, adapter 필요"" 로 봤으나 TESX 표본은 방 안 물체 이동 (ALFWorld 꼴) → 섞인 데이터. 행 단위 분리 전 보류",실제 학습 단위를 확인하고 재분류,보류
+lukakuma/web-agent-rollouts,pending,proposed,파일 확보,none,,,,,rollout 후보,로컬에 본문 미확인. 데이터 확보 후 재판정,보류
+lukakuma/web-trajectories-dpo,pending,proposed,파일 확보,none,,,,,선호쌍 후보,로컬에 본문 미확인. 데이터 확보 후 재판정,보류
+lukakuma/web-trajectories-recovery-sft,pending,proposed,파일 확보,none,,,,,복구 행동 후보,로컬에 본문 미확인. 데이터 확보 후 재판정,보류
+lukakuma/web-trajectories-sft,pending,proposed,파일 확보,none,,,,,행동 SFT 후보,로컬에 본문 미확인. 데이터 확보 후 재판정,보류

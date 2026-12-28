@@ -25,6 +25,14 @@ adapters.json 형식 (데이터셋 id → 설정)::
 선택 항목: "expand": {"outer": "turns", "inner": "actions"} 를 주면 한 행 안에 중첩된 turn · action 마다 step 하나로 펼친 뒤 읽는다 (MT-Mind2Web 꼴).
   펼친 행의 경로: `turn.<turn 의 열>`, `act.<action 의 열>`, `aligned.<turn 안에서 action 과 길이가 같은 list 열의 해당 원소>`, `prev_reprs`(앞선 action 들, 줄바꿈으로 이어 붙임 — history 용).
 선택 항목: "rules": ["B2", "B6", ...] 를 주면 그 규칙만 건다. 없으면 obs_kind 로 기본 규칙을 고른다.
+
+12/28 메타데이터 (선택, 평가 경로만 바꾸고 원본 학습 데이터 형식과는 무관):
+  "target_type": action | evaluation | next_state | transformation | annotation | none
+                 (없으면 dataset_types.csv 의 값. action 이 아니면 B1 · B2 · B4 · LLM Q1 을 걸지 않는다)
+  "layout":      single_step | episode_rows | episode_nested | conversation | cumulative_history
+  "observation_type": html | dom | axtree | view_hierarchy | screenshot | markdown | natural_language | tool_response | mixed | unknown
+  "status":      candidate (검증 전, Stage 2 · 3 에 안 씀. `adapter_validate.py` 로 확인 뒤 지운다) | 없음 = 정식
+  "verified":    검증한 날짜 · 표본 (adapter_validate.py 결과) — 기록용
 """
 from __future__ import annotations
 
@@ -32,16 +40,23 @@ import json
 import re
 from pathlib import Path
 
-DEFAULT_RULES = ["B1", "B2", "B4", "B6", "B7", "B8", "B9"]   # B1 은 "action" 설정이 있을 때만 의미가 있다
+DEFAULT_RULES = ["B1", "B2", "B4", "B6", "B7", "B8", "B9"]
+ACTION_RULES = ("B1", "B2", "B4")   # action 을 읽는 규칙. target 이 action 이 아니면 (가치 점수 · 다음 화면 …) 안 건다
+LAYOUTS = ("single_step", "episode_rows", "episode_nested", "conversation", "cumulative_history")
+OBS_TYPES = ("html", "dom", "axtree", "view_hierarchy", "screenshot", "markdown", "natural_language", "tool_response", "mixed", "unknown")
+TARGET_TYPES = ("action", "evaluation", "next_state", "transformation", "annotation", "none")   # B1 은 "action" 설정이 있을 때만 의미가 있다
 OBS_KINDS = ("ax", "html", "text")   # text: WebShop [SEP] · Playwright aria 같은 텍스트 관찰. 노드를 못 읽어 B2 는 안 걸리고 B8 은 길이만 본다
 ROLE_MAP = {"human": "user", "gpt": "assistant", "bot": "assistant", "model": "assistant"}
 ROLE_KEYS, CONTENT_KEYS = ("role", "from"), ("content", "value")
 FLAGS = {"s": re.S, "m": re.M, "i": re.I}
 
 
-def load(path: Path) -> dict:
+def load(path: Path, candidates: bool = False) -> dict:
+    """adapters.json → {데이터셋: 설정}. status=candidate (검증 전) 항목은 candidates=True 일 때만 (adapter_validate 가 쓴다)."""
     cfg = json.loads(Path(path).read_text(encoding="utf-8"))
     cfg = {k: v for k, v in cfg.items() if not k.startswith("_")}  # "_설명" 같은 주석 항목은 뺌
+    if not candidates:
+        cfg = {k: v for k, v in cfg.items() if v.get("status") != "candidate"}
     for ds, c in cfg.items():
         problems = validate(c)
         if problems:
@@ -67,6 +82,9 @@ def validate(c: dict) -> list[str]:
                 re.compile(sp.get("regex", ""))
             except re.error as e:
                 bad.append(f"{f}: regex 오류 {e}")
+    for k, allowed in (("target_type", TARGET_TYPES), ("layout", LAYOUTS), ("observation_type", OBS_TYPES)):
+        if c.get(k) is not None and c[k] not in allowed:
+            bad.append(f"{k} 는 {allowed} 중 하나")
     ex = c.get("expand")
     if ex is not None and not (isinstance(ex, dict) and ex.get("outer") and ex.get("inner")):
         bad.append("expand 는 {\"outer\": ..., \"inner\": ...} 꼴")
@@ -100,8 +118,12 @@ def messages_of(row: dict, key: str) -> list[tuple[str, str]]:
     out = []
     for m in get_path(row, key) or []:
         role = next((m[k] for k in ROLE_KEYS if k in m), "")
-        content = next((m[k] for k in CONTENT_KEYS if k in m), "")
-        out.append((ROLE_MAP.get(str(role).lower(), str(role).lower()), _text(content)))
+        content = _text(next((m[k] for k in CONTENT_KEYS if k in m), ""))
+        # 12/28: content 밖의 tool call 도 버리지 않는다 (OpenAI 꼴 assistant 메시지는 content 가 비고 tool_calls 에 action 이 있다)
+        tc = m.get("tool_calls") or m.get("function_call")
+        if tc:
+            content = (content + "\n" if content else "") + json.dumps(tc, ensure_ascii=False, default=str)
+        out.append((ROLE_MAP.get(str(role).lower(), str(role).lower()), content))
     return out
 
 
@@ -177,8 +199,10 @@ def adapt_row(ds: str, cfg: dict, i: int, r: dict) -> dict:
                 target = (m.group(1) if m and m.groups() else m.group(0)).strip() if m else ""
                 loose = bool(target)
     else:
+        # 12/28: action 설정이 없으면 action 을 추정하지 않는다 (예전: 마지막 ``` 블록 · 마지막 줄 → 가치 점수 · 다음 화면의
+        # 마지막 줄을 action 으로 읽었다, jadeleiyu/web-value-sft 등). 출력 원문은 raw_output 으로 남겨 LLM 판정이 본다
         raw = pick_msg(msgs, "last_assistant") if msgs else ""
-        target = last_block_or_line(raw)
+        target = ""
     return dict(ds=ds, idx=i, id=str(i), instruction=instr.strip(), obs=obs, obs_kind=cfg.get("obs_kind", "ax"),
                 target=target, history=hist, raw_output=raw, prev_obs=[], targets=[], extra=r, cfg=cfg, r1_loose=loose)
 
@@ -203,9 +227,12 @@ def expand_rows(cfg: dict, rows: list[dict]) -> list[dict]:
     return out
 
 
-def rules_of(cfg: dict) -> list[str]:
+def rules_of(cfg: dict, target_type: str = "") -> list[str]:
     rules = cfg.get("rules") or DEFAULT_RULES
-    return [x for x in rules if x != "B1" or cfg.get("action")]   # action 설정이 없으면 B1 은 판단할 근거가 없다
+    tt = cfg.get("target_type") or target_type
+    if tt and tt != "action":   # 12/28: 가치 점수 · 다음 화면 · 변환 결과는 action 이 아니다
+        rules = [x for x in rules if x not in ACTION_RULES]
+    return [x for x in rules if x not in ACTION_RULES or cfg.get("action")]   # action 설정이 없으면 action 규칙은 판단할 근거가 없다
 
 
 def preview(step: dict, width: int = 300) -> str:

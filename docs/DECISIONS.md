@@ -231,3 +231,12 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 - **규칙 이름 R → B (browser-use), 12/28 하영님.** R · G · N 을 B · G · N 으로 (B = 'b'rowser-use). 코드 · viewer · 지금 쓰는 문서 (SCORE-RULES · score sheet · rule-case-scoring 등) 의 R1–R13 (케이스 R1-a … 포함) 을 B1–B13 으로 바꿈. **이 DECISIONS.md 의 12/27 까지 기록은 R 그대로 둔다 (그때 이름).** 예전 결과 파일 (stage2_rows · summary · judgments) 은 다시 돌리지 않아도 읽힌다: viewer 3개와 Stage 3 (`stage3_pick` · `stage3_judge.read_jsonl`) 가 읽을 때 `"R1-a"` 꼴을 `"B1-a"` 로 바꾼다. 가짜 데이터 Stage 2 재실행: 점수 · 등급 diff 0 (한 행 안 케이스 순서만 B 가 G 앞으로). summary 에 `rule_set` (B · G · B+G · N) 을 더함. 데이터셋 이름 안의 R1 (예: DeepSeek-R1 계열) 은 안 바꿈 (download_datasets.py 는 그대로).
 - **N 데이터셋도 B · G 와 같은 데이터셋 판정 (12/28, 하영님 결정).** 하영님: summary 에 "보류 (trajectory 아님 후보)" 가 남아 있다 — N 규칙으로 걸러야 하지 않나. 확인: 그 데이터셋들은 이미 N 규칙 (12/24 실행은 N1–N5) 으로 행마다 채점됐지만 데이터셋 판정만 점수와 상관없이 늘 "보류 (trajectory 아님 후보)" 로 적혔다. 이제 `decision()` (A+B 30% · drop 률 · 남은 평균) 으로 사용 / 사용 (A · B 만) / LLM 검사 뒤 결정 / 보류. "보류 (trajectory 아님 후보)" 는 N 채점을 못 한 데이터셋 (압축 · 읽기 실패 등) 에만 남는다. 가짜 데이터: insta-150k · Trelis 가 "사용 (A · B 만, 비중 상한)".
 - **Stage 2 viewer 데이터셋 표에 trajectory 칸 (12/28, 하영님 요청).** 종류 (browser-use · gui-agent) 옆에 trajectory / 아님 (추정) / 모름, 필터 선택도. trajectory = adapter (수작업 · 내장 · 자동) 로 B · G 채점, 아님 (추정) = 자동 추정이 관찰 열을 못 찾아 N 채점 (실제 trajectory 면 adapter 필요), 모름 = adapter 없음 (자동 추정 "확인 필요") 이라 채점 안 됨. `rule_set` 이 없는 예전 summary 는 adapter_source · decision 으로 본다.
+- **Phase 1: 데이터셋 유형 · 원본 파일 선택 · adapter · step 매핑 (12/28, 하영님 요청 `docs/dataset-review-1228/PHASE1_PROMPT.md`).** 보고서 `docs/phase1-types-adapters.md`.
+  - 공식 유형은 `scripts/dataset_types.csv` (TESX 113개). T → B · G (adapter), T 인데 adapter 없음 → N + "adapter 필요", E → N, S → N (N6 뺌), X · 분류 보류 → 점수 없음 (품질 drop 아님), 미분류 → 예전 경로. 도메인 (browser-use · gui-agent) 과 유형은 따로.
+  - 이유: 형식 편향 없이 recall 위주로 거르려면 "trajectory 인가" 를 adapter 유무로 추정하지 않고 사람이 정한 유형으로 경로를 고른다.
+  - MT-Mind2Web 매핑 버그 수정: step 위치를 원본 행 번호로 쓰던 것을 step 레코드 (원본 행 · turn · action · source_uid · step_uid) 로. Stage 3 는 같은 파일 · 위치에서 원본을 다시 읽고 `src_sub` 로 step 을 고른다.
+  - adapter 오류 · 근거 없음 · 빈 확장 = **평가 보류** (grade None, 분모 밖). drop 이 아니다. 예전엔 adapter 오류 = CRIT, 근거 없음 = 100점.
+  - action 설정이 없으면 target 을 비운다 (출력 마지막 줄 fallback 제거). target_type 이 action 이 아니면 B1 · B2 · B4 와 Stage 3 v4 판정을 뺀다 — 가치 점수 · 다음 화면을 action 으로 보지 않기 위해.
+  - 후보 adapter (`status: candidate`) 는 Stage 2 · 3 에서 쓰지 않고 `adapter_validate.py` 로 확인한 뒤 올린다. 자동 adapter 도 같은 절차.
+  - 규칙 점수 · 임계값 · Q/P 기준 · 가중치 · cross table 정책은 바꾸지 않았다 (범위 밖).
+

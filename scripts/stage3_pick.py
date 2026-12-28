@@ -88,6 +88,8 @@ def slim(rec: dict) -> dict:
     cases = [c for c in rec.get("rules", []) if c.get("critical") or c.get("review") or (c.get("points") or 0) != 0]
     return dict(uid=rec["uid"], dataset=rec["dataset"], split=rec.get("split"), row_idx=rec.get("row_idx"),
                 episode_id=rec.get("episode_id"), step=rec.get("step"), grade=rec["grade"], score=rec.get("score"),
+                src_sub=rec.get("src_sub"), src_n_sub=rec.get("src_n_sub"), step_uid=rec.get("step_uid"), source_uid=rec.get("source_uid"),
+                hold_reasons=rec.get("hold_reasons"),
                 cases=[dict(case=c["case"], points=c.get("points"), critical=c.get("critical", False),
                             review=c.get("review", False), confidence=c.get("confidence")) for c in cases])
 

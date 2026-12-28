@@ -212,6 +212,12 @@ def _archive_cfg(f: Path):
 
 def iter_archive_rows(f: Path, exts: tuple[str, ...], limit: int | None = None):
     """압축(zip · tar 계열) 안의 텍스트 파일을 앞에서부터 {확장자: 텍스트} 로. node_modules · .git · __MACOSX 는 건너뜀. 압축은 풀어 저장하지 않는다."""
+    for _name, row in iter_archive_named(f, exts, limit):
+        yield row
+
+
+def iter_archive_named(f: Path, exts: tuple[str, ...], limit: int | None = None):
+    """iter_archive_rows 와 같고 (압축 안 파일 이름, 행) 을 돌려준다 (12/28: 원본 위치 기록용)."""
     def ok(name: str) -> bool:
         return Path(name).suffix.lower() in exts and "node_modules/" not in name and "/.git/" not in name and "__MACOSX" not in name
     n = 0
@@ -222,7 +228,7 @@ def iter_archive_rows(f: Path, exts: tuple[str, ...], limit: int | None = None):
                 if i.is_dir() or not ok(i.filename):
                     continue
                 with z.open(i) as fh:
-                    yield {Path(i.filename).suffix.lower(): fh.read(ARCHIVE_READ_BYTES).decode("utf-8", errors="replace")}
+                    yield i.filename, {Path(i.filename).suffix.lower(): fh.read(ARCHIVE_READ_BYTES).decode("utf-8", errors="replace")}
                 n += 1
                 if limit is not None and n >= limit:
                     return
@@ -235,7 +241,7 @@ def iter_archive_rows(f: Path, exts: tuple[str, ...], limit: int | None = None):
             fh = tf.extractfile(m)
             if fh is None:
                 continue
-            yield {Path(m.name).suffix.lower(): fh.read(ARCHIVE_READ_BYTES).decode("utf-8", errors="replace")}
+            yield m.name, {Path(m.name).suffix.lower(): fh.read(ARCHIVE_READ_BYTES).decode("utf-8", errors="replace")}
             n += 1
             if limit is not None and n >= limit:
                 return
@@ -345,10 +351,105 @@ def read_alt_rows(files: list[Path], per_file: int = 5, max_rows: int = 15, text
 
 def choose_split(entry: dict, sp: dict) -> str | None:
     """Stage 1 이 적어 둔 split(entry["split"])을 쓰되, 압축으로만 읽는 데이터셋(ARCHIVE_ROWS)은 무시한다 —
-    Stage 1 이 폴더의 *_test_answers.json 을 읽어 'test' 로 적은 것이라 압축에는 그 split 이 없다."""
+    Stage 1 이 폴더의 *_test_answers.json 을 읽어 'test' 로 적은 것이라 압축에는 그 split 이 없다.
+    12/28: 그 split 이 파일 목록에 없으면 (입력 파일을 dataset_types.csv 로 바꾼 경우) train 우선으로 다시 고른다."""
     if Path(entry.get("path") or "").name in ARCHIVE_ROWS:
         return pick_split(sp)
-    return entry.get("split") or pick_split(sp)
+    want = entry.get("split")
+    return want if want in sp else pick_split(sp)
+
+
+# --------------------------------------------------------------------------- 입력 파일 · 원본 위치 (12/28)
+# Stage 2 (규칙) · Stage 3 (LLM 판정) · adapter 검증이 모두 이 함수로 파일을 고른다 → 같은 파일 · split · 행 번호.
+DATA_EXTS = (".parquet", ".arrow", ".jsonl", ".json", ".csv", ".tsv", ".zip", ".tar", ".tgz", ".gz")
+
+
+def data_files(entry: dict, adapter_files: list[str] | None = None) -> tuple[dict[str, list[Path]], str | None, dict]:
+    """(split → 파일 목록, 고른 split, 입력 지정). 입력 지정 = dataset_types.csv 의 input_files · input_exclude · row_filter,
+    없으면 adapters.json 의 "files" (예전 방식). 지정한 파일도 이름으로 split 을 나눠 train · test 가 섞이지 않게 한다."""
+    import dataset_types as dty
+    path = Path(entry["path"])
+    spec = dty.input_spec(entry["id"]) if entry.get("id") else dict(include=[], exclude=[], row_filter="")
+    inc = spec["include"] or list(adapter_files or [])
+    spec = dict(spec, include=inc, source="dataset_types.csv" if spec["include"] else "adapters.json files" if inc else "자동")
+    if not inc and not spec["exclude"]:
+        sp = splits(path)
+    else:
+        rel = lambda f: f.relative_to(path).as_posix()
+        if inc:
+            fs = [f for f in path.rglob("*") if f.is_file() and ".cache" not in f.parts and not f.name.startswith(".")
+                  and any(dty.match(rel(f), g) for g in inc)]
+            fs = [f for f in fs if f.suffix.lower() in DATA_EXTS or f.name.lower().endswith((".tar.gz",))]
+        else:
+            fs = [f for v in splits(path).values() for f in v]
+        fs = [f for f in fs if not any(dty.match(rel(f), g) for g in spec["exclude"])]
+        sp = {}
+        for f in sorted(fs):
+            sp.setdefault(_split_of(f), []).append(f)
+    return sp, choose_split(entry, sp), spec
+
+
+def _row_skip(rf: str):
+    m = re.match(r"has:(.+)$", rf or "")
+    if not m:
+        return lambda r: False
+    cols = [c.strip() for c in m.group(1).split(",")]
+    return lambda r: isinstance(r, dict) and any(c in r for c in cols)
+
+
+def iter_rows_loc(files: list[Path], limit: int | None = None, root: Path | None = None, row_filter: str = ""):
+    """(상대 파일 이름, 파일 안 위치, 행). iter_rows 와 같은 순서 · 같은 행 (row_filter 로 뺀 행은 빼고 셈).
+    압축 안 json (row_filter `archive:.json`) 은 json 을 풀어 list 면 원소마다 한 행, 위치는 `<압축 안 파일>#<원소>`."""
+    skip = _row_skip(row_filter)
+    n = 0
+    for f in files:
+        if limit is not None and n >= limit:
+            return
+        rel = f.relative_to(root).as_posix() if root and f.is_relative_to(root) else f.name
+        if row_filter.startswith("archive:") and f.is_file():
+            exts = tuple(x.strip() for x in row_filter.split(":", 1)[1].split(","))
+            for name, r in iter_archive_named(f, exts):
+                txt = next(iter(r.values()), "")
+                try:
+                    v = json.loads(txt)
+                except ValueError:
+                    v = r
+                items = v if isinstance(v, list) else [v]
+                for j, x in enumerate(items):
+                    yield f"{rel}!{name}", (f"#{j}" if isinstance(v, list) else 0), (x if isinstance(x, dict) else {"value": x})
+                    n += 1
+                    if limit is not None and n >= limit:
+                        return
+            continue
+        k = 0
+        for r in iter_rows([f], None if (limit is None or row_filter) else limit - n):   # 행을 빼는 설정이 있으면 끝까지 (그 파일 안에서)
+            pos = k
+            k += 1
+            if skip(r):
+                continue
+            yield rel, pos, r
+            n += 1
+            if limit is not None and n >= limit:
+                return
+
+
+def rows_at(entry: dict, split: str, wanted: set[int], adapter_files: list[str] | None = None) -> dict[int, tuple]:
+    """Stage 2 의 row_idx (고른 파일 순서의 행 위치) → (상대 파일, 파일 안 위치, 행). Stage 3 · viewer 가 Stage 2 와 같은 행을 다시 읽을 때."""
+    sp, _, spec = data_files(entry, adapter_files)
+    if split not in sp:
+        raise RuntimeError(f"split {split} 이 없음 ({', '.join(sp)})")
+    out, top = {}, max(wanted) if wanted else -1
+    for i, (rel, pos, r) in enumerate(iter_rows_loc(sp[split], top + 1, Path(entry["path"]), spec.get("row_filter", ""))):
+        if i in wanted:
+            out[i] = (rel, pos, r)
+        if i >= top:
+            break
+    return out
+
+
+def source_uid(ds: str, split: str | None, rel: str, pos) -> str:
+    """원본 행 하나의 id: 데이터셋 | split | 데이터셋 폴더 기준 파일 (config 폴더 포함) | 파일 안 위치."""
+    return f"{ds}|{split or ''}|{rel}|{pos}"
 
 
 def pick_split(sp: dict, want: str | None = None) -> str | None:
