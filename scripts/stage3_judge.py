@@ -251,7 +251,8 @@ def build_request(rr, c: dict, row, prompt: str = "v3") -> dict:
     except Exception as e:
         err = f"{type(e).__name__}: {e}"[:200]
     if steps:
-        s = steps[-1]                       # 펼쳐지는 데이터셋은 행 하나가 여러 step: 마지막 step 을 본다
+        sub = c.get("src_sub")             # 12/28: 펼쳐지는 데이터셋은 후보의 그 step (예전: 마지막 step → 다른 step 의 규칙 결과와 짝이 틀림)
+        s = steps[sub] if isinstance(sub, int) and (c.get("src_n_sub") or 1) > 1 and sub < len(steps) else steps[-1]
         aid = act_target_id(rr, s)
         page, note = trim_page(s.get("obs") or "", aid)
         hist = [str(h) for h in (s.get("history") or [])][-5:]
@@ -319,29 +320,20 @@ def cmd_prepare(a):
         for ds, L in by_ds.items():
             t0, st = time.time(), collections.Counter()
             try:
-                p = Path(L[0]["path"] or "")
-                sp = dl.splits(p)
-                only = (rr.ADAPTERS.get(ds) or {}).get("files")
-                if only:
-                    sp = {"train": [p / x for x in only]}
                 want = collections.defaultdict(list)
                 for c in L:
                     want[c["split"]].append(c)
+                ent = dict(id=ds, path=L[0]["path"] or "")
                 for split, cs in want.items():
-                    if split not in sp:
-                        raise RuntimeError(f"split {split} 이 없음 ({', '.join(sp)})")
-                    need = {c["row_idx"]: c for c in cs}
-                    top = max(need)
-                    for i, row in enumerate(dl.iter_rows(sp[split], limit=top + 1)):   # Stage 2 와 같은 순서 → row_idx 가 같은 행
-                        c = need.get(i)
-                        if c is None:
+                    # 12/28: Stage 2 와 같은 파일 선택 (dl.data_files) · 같은 행 순서. 행 하나가 여러 step 이면 후보마다 그 step
+                    got = dl.rows_at(ent, split, {c["row_idx"] for c in cs}, (rr.ADAPTERS.get(ds) or {}).get("files"))
+                    for c in cs:
+                        if c["row_idx"] not in got:
                             continue
-                        req = build_request(rr, c, row, a.prompt)
+                        req = build_request(rr, c, got[c["row_idx"]][2], a.prompt)
                         f.write(json.dumps(req, ensure_ascii=False) + "\n")
                         st[req["mode"]] += 1
                         st["chars"] += req["chars"]
-                        if i >= top:
-                            break
             except Exception as e:
                 log.warning("[%s] 못 읽음: %s: %s", ds, type(e).__name__, e)
                 st["error"] = 1

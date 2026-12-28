@@ -147,15 +147,10 @@ def read_row(path: str, ds: str, split: str, idx: int, n: int) -> dict:
     p = Path(os.path.expanduser(path))
     if not p.is_dir() or idx < 0:
         raise ValueError(f"path 가 폴더가 아니거나 idx 가 없음: {path} {idx}")
-    sp = dl.splits(p)
-    only = (rr.ADAPTERS.get(ds) or {}).get("files")
-    if only:
-        sp = {"train": [p / f for f in only]}
-    if split not in sp:
-        raise ValueError(f"split {split!r} 이 없음 (있는 것: {', '.join(sp)})")
-    r = next(itertools.islice(dl.iter_rows(sp[split], limit=idx + 1), idx, None), None)
-    if r is None:
+    got = dl.rows_at(dict(id=ds, path=str(p)), split, {idx}, (rr.ADAPTERS.get(ds) or {}).get("files"))   # 12/28: Stage 2 와 같은 파일 선택
+    if idx not in got:
         raise ValueError(f"{split} 에 {idx} 번째 행이 없음")
+    rel, pos, r = got[idx]
     steps, err = [], None
     try:
         for s in rr.adapt(ds, [r]):
@@ -164,7 +159,7 @@ def read_row(path: str, ds: str, split: str, idx: int, n: int) -> dict:
                 steps.append(_cut(d, n))
     except Exception as e:
         err = f"{type(e).__name__}: {e}"
-    return dict(dataset=ds, split=split, row_idx=idx, steps=steps, adapt_error=err, raw=_cut(r, 3000))
+    return dict(dataset=ds, split=split, row_idx=idx, source_uid=dl.source_uid(ds, split, rel, pos), steps=steps, adapt_error=err, raw=_cut(r, 3000))
 
 
 if __name__ == "__main__":

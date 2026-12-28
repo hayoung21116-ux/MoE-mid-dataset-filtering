@@ -1,4 +1,4 @@
-# 할 일 (마지막 갱신: 2026-12-15)
+# 할 일 (마지막 갱신: 2026-12-28)
 
 끝낸 일은 지우지 말고 맨 아래 "끝남" 으로 옮기고 날짜를 적는다. 우선순위 순.
 
@@ -191,7 +191,18 @@
 - [ ] 정밀도 확인: 사람이 `verify_samples.csv` 의 `check` 열을 채우면 `stage2_row_scores.py precision` 이 `precision.md` 를 쓴다. precision < 80% 면 규칙을 고친다.
 - [ ] 자동 추정 `ok` 로 점수 매겨진 데이터셋의 케이스 예시를 사람이 확인한다 (viewer 의 "자동" 표시). 맞게 읽혔으면 항목을 `adapters.json` 으로 옮긴다.
 
+## Phase 1 뒤 (12/28, `docs/phase1-types-adapters.md`)
+- [ ] **사내에서 `python -m pytest -q tests` 와 `adapter_validate.py --candidates --auto ...` 실행**, 결과 (`adapter_validation.md`) 를 붙여 넣기.
+- [ ] 후보 adapter 4개 (oumi-web-agent · RICO-SCA · AitZ · neulab) 를 표본 대조로 확인 → valid 면 `status` 를 지우고 정식으로.
+- [ ] webchain · mind2web-utg adapter: 표본을 보고 만든다 (webchain 은 관찰이 URL 뿐일 수 있어 partial 예상).
+- [ ] T 인데 adapter 없는 데이터셋 (보고서 10절 표) 의 자동 adapter 검증 후 `adapters.json` 으로 옮기기.
+- [ ] **하영님 결정:** target_type 이 evaluation · next_state 인 T (web-value-sft · WM-webarena-sft · thuml · LangAGI reward/value) 를 무엇으로 평가할지.
+- [ ] **하영님 결정:** `dataset_types.csv` 의 proposed 를 확인해 checked 로. 분류 보류 12개의 파일 확보 · 분리.
+- [ ] **하영님 결정:** MT-Mind2Web Stage 3 재판정 (예전 판정은 잘못 매핑된 step 기준, 유료 호출).
+- [ ] stage3_viewer · cross_viewer 에 평가 보류 (grade None) 표시.
+
 ## 끝남
+- **Phase 1 (12/28):** 유형 설정 · 파일 선택 · step 매핑 수정 · 평가 보류 · 공통 reader · adapter 검증 도구 · pytest 18개. `adapters.json` 중복 키 (MT-Mind2Web · AgentTrek) 정리.
 - 2026-12-15 발표용 규칙 설명 `docs/rules-explained.md` (B1–B9 · B13, 판별 방법 포함)
 - 2026-12-15 사내 전체 실행 `s2-20261215-122528` 이 끝까지 돎 (약 15분, 느린 것은 Mind2Web-HTML-with-tao 106초). 12/13 의심 사항을 정리했다.
   - nnetnav-exploration: built-in 으로 300행 점수, ADAPT-ERR 없음

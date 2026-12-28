@@ -29,7 +29,7 @@
   .gb { display:flex; height:12px; width:150px; border-radius:3px; overflow:hidden; background:#eee; }
   .gb i { display:block; height:100%; } .gA{background:var(--A)} .gB{background:var(--B)} .gC{background:var(--C)} .gdrop{background:var(--drop)} .greview{background:var(--review)}
   .tag { display:inline-block; padding:0 6px; border-radius:4px; color:#fff; font-weight:600; } .tag.A{background:var(--A)} .tag.B{background:var(--B)} .tag.C{background:var(--C);color:#1f2328} .tag.drop{background:var(--drop)} .tag.review{background:var(--review)}
-  .tj.not{color:#8a5a00} .tj.unk{color:#999} .dec { font-weight:700; } .dec.사용{color:var(--A)} .dec.보류,.dec.adapter{color:#8a5a00} .dec.LLM{color:var(--B)}
+  .tj.not,.tj.E{color:#8a5a00} .tj.unk,.tj.X,.tj.pending,.tj.unclassified{color:#999} .tj.S{color:#5a6a8a} .dec { font-weight:700; } .dec.사용{color:var(--A)} .dec.보류,.dec.adapter{color:#8a5a00} .dec.LLM{color:var(--B)}
   .crit { color:var(--drop); font-weight:700; } .muted { color:var(--mut); }
   pre { background:var(--bg); padding:8px; overflow:auto; max-height:240px; white-space:pre-wrap; word-break:break-word; font:12px ui-monospace,Menlo,monospace; }
   code { font:12px ui-monospace,Menlo,monospace; }
@@ -185,12 +185,12 @@ function gradeBar(g, n) {
   if (!n) return "";
   return `<div class="gb" title="${gkeys(g).map(k => k + " " + (g[k] || 0)).join(" · ")}">` + gkeys(g).map(k => `<i class="g${k}" style="width:${(g[k] || 0) / n * 100}%"></i>`).join("") + "</div>";
 }
-const decCls = d => d.startsWith("adapter") ? "adapter" : d.startsWith("LLM") ? "LLM" : d.startsWith("사용") ? "사용" : "보류";
+const decCls = d => d.startsWith("범위 밖") || d.startsWith("분류 보류") ? "adapter" : d.startsWith("adapter") ? "adapter" : d.startsWith("LLM") ? "LLM" : d.startsWith("사용") ? "사용" : "보류";
 function th(k, t, cur, dir) { return `<th data-k="${k}">${t}${cur === k ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`; }
 
 function controls() {
   const c = $("#ctl");
-  if (tab === "ds") c.innerHTML = `<input type="search" id="q" placeholder="데이터셋 검색"> <span class="muted">종류</span> <select id="domsel"><option value="">전체</option><option value="browser">browser-use</option><option value="gui">gui-agent</option></select> <span class="muted">trajectory</span> <select id="trajsel"><option value="">전체</option><option value="traj">trajectory</option><option value="not">아님 (추정)</option><option value="unk">모름</option></select> <span class="muted">판정</span> <select id="dsel"><option value="">전체</option>${[...new Set(DS.map(d => d.decision))].map(x => `<option>${esc(x)}</option>`).join("")}</select> <span class="muted" id="cnt"></span>`;
+  if (tab === "ds") c.innerHTML = `<input type="search" id="q" placeholder="데이터셋 검색"> <span class="muted">종류</span> <select id="domsel"><option value="">전체</option><option value="browser">browser-use</option><option value="gui">gui-agent</option></select> <span class="muted">유형</span> <select id="trajsel"><option value="">전체</option><option value="T">T</option><option value="E">E</option><option value="S">S</option><option value="X">X</option><option value="pending">분류 보류</option><option value="unclassified">미분류</option><option value="traj">trajectory (추정, 예전 결과)</option><option value="not">아님 (추정, 예전 결과)</option><option value="unk">모름 (예전 결과)</option></select> <span class="muted">판정</span> <select id="dsel"><option value="">전체</option>${[...new Set(DS.map(d => d.decision))].map(x => `<option>${esc(x)}</option>`).join("")}</select> <span class="muted" id="cnt"></span>`;
   else if (tab === "cases") c.innerHTML = `<input type="search" id="q" placeholder="케이스 · 데이터셋 검색 (예: B9, nnetnav)"> <label><input type="checkbox" id="onlycrit"> 치명만</label> <label><input type="checkbox" id="hidea" checked> 정상(-a, 0점) 숨김</label> <span class="muted">비율 ≥</span> <input type="number" id="minr" value="0" min="0" max="100" style="width:60px">% <span class="muted" id="cnt"></span>`;
   else if (tab === "rows") c.innerHTML = ROWSFILE ? `<select id="rds"><option value="">모든 데이터셋</option>${DS.map(d => `<option>${esc(d.dataset)}</option>`).join("")}</select> <select id="rgr"><option value="">모든 등급</option><option>A</option><option>B</option><option>C</option><option>drop</option></select> <input type="search" id="rcase" placeholder="케이스 (예: B9-f)" style="width:130px"> <input type="search" id="ruid" placeholder="uid 일부" style="width:150px"> <button id="go">찾기 (최대 200줄)</button> <span class="muted" id="cnt"></span>` : `<span class="muted">stage2_rows.jsonl 을 같이 올리면 행을 찾을 수 있습니다.</span>`;
   else c.innerHTML = `<span class="muted" id="cnt"></span>`;
@@ -207,9 +207,14 @@ function render(keep) {
 // ---------- 데이터셋
 // trajectory 인가 (12/28 하영님: 종류 옆에). adapter 로 action 을 읽음 → trajectory, N 규칙 → 아님 (자동 추정이 관찰 열을 못 찾음),
 // adapter 없음 (자동 추정 "확인 필요" 등) → 모름. 예전 summary 는 rule_set 이 없어 adapter_source · decision 으로 본다
-const TRAJKO = {traj: "trajectory", not: "아님 (추정)", unk: "모름"};
-const TRAJTIP = {traj: "adapter 로 instruction · 관찰 · action 을 읽어 B · G 규칙으로 채점", not: "관찰 열(HTML · AX tree)을 못 찾아 N 규칙(action 없는 데이터)으로 채점. 실제 trajectory 면 adapter 가 필요", unk: "adapter 가 없고 자동 추정도 확신 못 함 (확인 필요) → 채점 안 됨"};
+// 12/28: 공식 유형 (scripts/dataset_types.csv) 이 summary 에 있으면 그것 (T · E · S · X · 분류 보류 · 미분류). 없으면 (예전 결과) 추정값
+const TRAJKO = {T: "T", E: "E", S: "S", X: "X", pending: "분류 보류", unclassified: "미분류", traj: "trajectory (추정)", not: "아님 (추정)", unk: "모름"};
+const TRAJTIP = {T: "Trajectory: 환경 + 행동 (B · G 규칙, adapter 필요)", E: "Environment: 환경 자체 (HTML · AX tree · 화면 주석 · 변환) → N 규칙",
+  S: "Supplementary: 보조 (tool call · 계획 · 과제) → N 규칙 중 무결성만 (N6 안 씀)", X: "범위 밖: 점수 안 매김 (품질 drop 아님, 원본은 그대로)",
+  pending: "분류 보류: 파일 미확보 · 내용 분리 필요. 점수 안 매김", unclassified: "dataset_types.csv 에 없음 → 예전 경로 (adapter 유무)",
+  traj: "adapter 로 instruction · 관찰 · action 을 읽어 B · G 규칙으로 채점", not: "관찰 열(HTML · AX tree)을 못 찾아 N 규칙(action 없는 데이터)으로 채점. 실제 trajectory 면 adapter 가 필요", unk: "adapter 가 없고 자동 추정도 확신 못 함 (확인 필요) → 채점 안 됨"};
 function trajOf(d) {
+  if (d.dataset_type) return d.dataset_type;
   if (d.rule_set === "N" || d.adapter_source === "generic" || (d.decision || "").includes("trajectory 아님")) return "not";
   if (d.rule_set || (d.adapter_source && d.rows_scored)) return "traj";
   if (d.decision === "adapter 없음") return "unk";
@@ -219,11 +224,11 @@ function renderDS() {
   const q = ($("#q")?.value || "").toLowerCase(), dsel = $("#dsel")?.value || "";
   const dom = $("#domsel")?.value || "", tj = $("#trajsel")?.value || "";
   let L = DS.filter(d => d.dataset.toLowerCase().includes(q) && (!dsel || d.decision === dsel) && (!dom || d.domain === dom) && (!tj || trajOf(d) === tj));
-  L.sort((a, b) => { const f = d => sortKey === "dataset" ? d.dataset : sortKey === "decision" ? d.decision : sortKey === "domain" ? (d.domain || "") : sortKey === "traj" ? ({traj: 0, not: 1, unk: 2}[trajOf(d)] ?? 3) : sortKey === "rows" ? (d.rows_scored ?? -1) : sortKey === "drop" ? (d.drop_rate ?? -1) : sortKey === "mean" ? (d.mean_score_kept ?? -1) : d.dataset; const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
+  L.sort((a, b) => { const f = d => sortKey === "dataset" ? d.dataset : sortKey === "decision" ? d.decision : sortKey === "domain" ? (d.domain || "") : sortKey === "traj" ? ({T: 0, traj: 0, E: 1, not: 1, S: 2, X: 3, pending: 4, unk: 4, unclassified: 5}[trajOf(d)] ?? 6) : sortKey === "rows" ? (d.rows_scored ?? -1) : sortKey === "drop" ? (d.drop_rate ?? -1) : sortKey === "mean" ? (d.mean_score_kept ?? -1) : d.dataset; const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
   $("#cnt").textContent = `${L.length} / ${DS.length}`;
-  $("#list").innerHTML = `<table><thead><tr>${th("dataset", "데이터셋", sortKey, sortDir)}${th("domain", "종류", sortKey, sortDir)}${th("traj", "trajectory", sortKey, sortDir)}${th("decision", "판정", sortKey, sortDir)}${th("rows", "행", sortKey, sortDir)}<th>등급 (A B C drop)</th>${th("drop", "drop", sortKey, sortDir)}${th("mean", "평균(남은 행)", sortKey, sortDir)}<th>adapter</th><th>오류</th></tr></thead><tbody>` +
+  $("#list").innerHTML = `<table><thead><tr>${th("dataset", "데이터셋", sortKey, sortDir)}${th("domain", "종류", sortKey, sortDir)}${th("traj", "유형", sortKey, sortDir)}${th("decision", "판정", sortKey, sortDir)}${th("rows", "행", sortKey, sortDir)}<th>등급 (A B C drop)</th>${th("drop", "drop", sortKey, sortDir)}${th("mean", "평균(남은 행)", sortKey, sortDir)}<th>adapter</th><th>오류</th></tr></thead><tbody>` +
     L.map(d => { const n = d.rows_scored || 0, er = Object.values(d.errors || {}).reduce((a, b) => a + b, 0);
-      return `<tr class="row ${sel === d.dataset ? "sel" : ""}" data-id="${esc(d.dataset)}"><td class="id">${esc(d.dataset)}</td><td class="nw"><span class="dom ${esc(d.domain)}">${DOMKO[d.domain] || ""}</span></td><td class="nw tj ${trajOf(d)}" title="${TRAJTIP[trajOf(d)] || ""}">${TRAJKO[trajOf(d)] || ""}${d.rule_set ? ` <span class="muted">${esc(d.rule_set)}</span>` : ""}</td><td class="dec ${decCls(d.decision)}">${esc(d.decision)}</td><td class="nw">${n || ""}</td><td>${n ? gradeBar(d.grades, n) : ""}</td><td class="nw">${n ? pct(d.drop_rate) : ""}</td><td class="nw">${d.mean_score_kept ?? ""}</td><td class="nw">${d.adapter_source === "auto" ? '<span class="tag C" title="열 이름 · 값 모양으로 자동 추정한 adapter">자동</span>' : esc(d.adapter_source || (d.auto_status ? "추정 " + d.auto_status : ""))}</td><td class="nw ${er ? "crit" : ""}">${er || ""}</td></tr>`; }).join("") + "</tbody></table>";
+      return `<tr class="row ${sel === d.dataset ? "sel" : ""}" data-id="${esc(d.dataset)}"><td class="id">${esc(d.dataset)}</td><td class="nw"><span class="dom ${esc(d.domain)}">${DOMKO[d.domain] || ""}</span></td><td class="nw tj ${trajOf(d)}" title="${TRAJTIP[trajOf(d)] || ""}">${TRAJKO[trajOf(d)] || ""}${d.rule_set ? ` <span class="muted">${esc(d.rule_set)}</span>` : ""}</td><td class="dec ${decCls(d.decision)}">${esc(d.decision)}</td><td class="nw">${n || ""}</td><td>${n ? gradeBar(d.grades, n) : ""}${d.units_held ? ` <span class="muted" title="평가 보류 (adapter 오류 · 근거 없음 · 빈 확장) — 등급 분모 밖. ${esc(JSON.stringify(d.held_reasons || {}))}">보류 ${d.units_held}</span>` : ""}${d.unit === "step" ? ` <span class="muted" title="원본 행 ${d.source_rows} → step ${d.units}">step</span>` : ""}</td><td class="nw">${n ? pct(d.drop_rate) : ""}</td><td class="nw">${d.mean_score_kept ?? ""}</td><td class="nw">${d.adapter_source === "auto" ? '<span class="tag C" title="열 이름 · 값 모양으로 자동 추정한 adapter">자동</span>' : esc(d.adapter_source || (d.auto_status ? "추정 " + d.auto_status : ""))}</td><td class="nw ${er ? "crit" : ""}">${er || ""}</td></tr>`; }).join("") + "</tbody></table>";
   $("#list").querySelectorAll("th[data-k]").forEach(h => h.onclick = () => { sortDir = sortKey === h.dataset.k ? -sortDir : 1; sortKey = h.dataset.k; renderDS(); });
   $("#list").querySelectorAll("tr.row").forEach(t => t.onclick = () => { sel = t.dataset.id; renderDS(); dsDetail(); });
 }

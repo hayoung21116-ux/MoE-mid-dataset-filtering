@@ -143,16 +143,28 @@ def jaccard(a: set, b: set) -> float:
 # --------------------------------------------------------------------------- 설정 기반 adapter (adapters.json)
 import stage2_adapters as sa  # noqa: E402
 import gui_rules as gr  # noqa: E402
+import dataset_types as dty  # noqa: E402
+import step_readers as sr  # noqa: E402
 
 ADAPTERS: dict[str, dict] = {}
 
 
-def load_adapters(path: Path | None = None) -> int:
-    """adapters.json 을 읽어 등록한다. 기본 위치는 이 파일 옆. 등록한 개수를 돌려준다."""
+USE_CANDIDATES = False   # 12/28: 검증 전 후보 adapter (adapters.json status=candidate · step_readers.CANDIDATES) 는 adapter_validate 만 쓴다
+
+
+def load_adapters(path: Path | None = None, candidates: bool = False) -> int:
+    """adapters.json 을 읽어 등록한다. 기본 위치는 이 파일 옆. 등록한 개수를 돌려준다.
+    candidates=True 면 검증 전 후보 (status=candidate) 도 등록한다 (adapter_validate.py 전용)."""
+    global USE_CANDIDATES
+    USE_CANDIDATES = candidates
     path = Path(path) if path else Path(__file__).with_name("adapters.json")
     ADAPTERS.clear()
+    ADAPTER_SOURCE.clear()
     if path.exists():
-        ADAPTERS.update(sa.load(path))
+        ADAPTERS.update(sa.load(path, candidates=candidates))
+        for ds, c in ADAPTERS.items():
+            if c.get("status") == "candidate":
+                ADAPTER_SOURCE[ds] = "candidate"
     for ds, c in ADAPTERS.items():  # B9 사전은 관찰 앞부분으로 만든다
         if ds not in VOCAB_DATASETS:
             VOCAB_DATASETS.append(ds)
@@ -171,7 +183,13 @@ ADAPTER_SOURCE: dict[str, str] = {}
 
 
 def adapter_source(ds: str) -> str:
-    return "builtin" if ds in DATASETS else ADAPTER_SOURCE.get(ds, "config") if ds in ADAPTERS else ""
+    if ds in DATASETS:
+        return "builtin"
+    if ds in ADAPTERS:
+        return ADAPTER_SOURCE.get(ds, "config")
+    if ds in sr.READERS and (ds not in sr.CANDIDATES or USE_CANDIDATES):
+        return "builtin-candidate" if ds in sr.CANDIDATES else "builtin"
+    return ""
 
 
 NOT_JUDGED = {  # 규칙은 돌았지만 모든 행이 판단 대상이 아니어서 케이스가 하나도 안 나온 이유
@@ -313,6 +331,16 @@ def adapt(ds: str, rows: list[dict]) -> list[dict]:
             s["obs"] = r["observation"]
             s["instruction"] = r["objective"]
             s["raw_output"] = r["executed"] or ""
+        elif ds in sr.READERS and (ds not in sr.CANDIDATES or USE_CANDIDATES):
+            # 12/28: Stage 3 와 같은 reader (go-browse · agentnet …). 못 읽으면 빈 step → 평가 보류.
+            # reader 가 list 를 돌려주면 행 하나 = 여러 step (episode 를 한 행에 담은 데이터셋)
+            got = sr.READERS[ds](r)
+            if isinstance(got, list):
+                for k, g in enumerate(got):
+                    out.append({**s, "id": str(k), "cfg": {"reader": ds}, **g})   # cfg: B1 이 설정 기반처럼 (target 이 있으면 정상)
+                continue
+            if got:
+                s.update(got)
         elif ds in DESKTOP_DATASETS:
             s.update(gr.adapt_gui360(r))
             s["extra"] = {}
@@ -885,7 +913,7 @@ def slim_row(ds: str, r):
 
 def supported(ds: str) -> bool:
     """이 스크립트에 그 데이터셋을 읽는 adapter · 규칙이 있나."""
-    return ds in DATASETS or ds in ADAPTERS
+    return ds in DATASETS or ds in ADAPTERS or (ds in sr.READERS and (ds not in sr.CANDIDATES or USE_CANDIDATES))
 
 
 def _safe(rule, f, *a):
@@ -896,41 +924,80 @@ def _safe(rule, f, *a):
         return f"{rule}-ERR", 0, f"규칙 오류 {type(e).__name__}: {e}"[:200]
 
 
-def score_dataset(ds: str, rows: list[dict], vocab: Vocab, r10=None) -> dict:
-    """데이터셋 하나에 걸리는 규칙을 모두 돌린다. rule -> list[(idx, id, case, score, note)]"""
-    if ds in DESKTOP_DATASETS:   # 12/23: GUI 는 G 규칙만
-        rows = [slim_row(ds, r) for r in rows]
-        return {g: [(i, str(i)) + tuple(t) for i, *t in L] for g, L in gr.desktop_rules(rows, vocab, sys.modules[__name__]).items()}
+HOLD = "보류"   # 평가 보류 (12/28): 품질 등급이 아니다. Stage 2 가 grade=null + 사유로 적는다 (adapter 오류 · 근거 부족 · 빈 확장)
+
+
+def build_steps(ds: str, rows: list[dict]) -> list[dict]:
+    """원본 행 → 평가 step 목록. 12/28: step 마다 원본 위치를 붙인다 (예전 버그: 행 하나가 여러 step 으로 펼쳐지면
+    마지막 step 만 원본 행 번호를 받고 나머지는 0, 1, … 을 그대로 가져 다른 행에 귀속되거나 범위를 벗어났다 — MT-Mind2Web).
+      idx   이 목록 안 위치 (규칙 결과의 첫 값)
+      src   원본 행 번호 (rows 안 위치)     sub / n_sub   원본 행 안의 step 순번 / 개수
+      turn_idx · act_idx   expand 로 펼친 경우 원본 안 turn · action 위치
+      hold  평가 보류 사유 (빈 확장 · 추출된 근거 없음). adapt_error 는 adapter 오류"""
     steps = []
-    for i, r in enumerate(rows):  # adapter 가 못 읽는 행은 빈 step 으로 두고 ADAPT-ERR 로 남긴다
+    for i, r in enumerate(rows):
         try:
-            steps += adapt(ds, [r])
-            steps[-1]["idx"] = i
-            if steps[-1]["id"] == "0":
-                steps[-1]["id"] = str(i)
+            got = adapt(ds, [r])
         except Exception as e:
-            steps.append(dict(ds=ds, idx=i, id=str(i), instruction="", obs="", obs_kind="ax", target="", history=[],
-                              raw_output="", prev_obs=[], targets=[], extra=r, adapt_error=f"{type(e).__name__}: {e}"[:200]))
+            got = [dict(ds=ds, idx=0, id="0", instruction="", obs="", obs_kind="ax", target="", history=[],
+                        raw_output="", prev_obs=[], targets=[], extra=r, adapt_error=f"{type(e).__name__}: {e}"[:200])]
+        if not got:   # expand 결과가 비었음 (turn · action 이 없는 행): 버리지 않고 보류로 남긴다
+            got = [dict(ds=ds, idx=0, id="0", instruction="", obs="", obs_kind="ax", target="", history=[],
+                        raw_output="", prev_obs=[], targets=[], extra=r, hold="빈 확장: 펼칠 turn · action 이 없는 행")]
+        n = len(got)
+        for k, st in enumerate(got):
+            ex = st.get("extra") if isinstance(st.get("extra"), dict) else {}
+            if st.get("id") in ("0", str(k)):
+                st["id"] = str(i) if n == 1 else f"{i}.{k}"
+            st.update(idx=len(steps), src=i, sub=k, n_sub=n, turn_idx=ex.get("turn_idx"), act_idx=ex.get("act_idx"))
+            if not st.get("adapt_error") and not st.get("hold") and not (st.get("instruction") or st.get("obs") or st.get("target") or st.get("raw_output")) \
+                    and ds not in NO_EVIDENCE_OK:
+                st["hold"] = "추출된 근거 없음: adapter 가 instruction · 관찰 · 출력 어느 것도 못 읽음"
+            steps.append(st)
+    return steps
+
+
+NO_EVIDENCE_OK: set[str] = set()   # 근거 없음 보류에서 뺄 데이터셋 (지금은 없음)
+
+
+def score_dataset(ds: str, rows: list[dict], vocab: Vocab, r10=None) -> dict:
+    """데이터셋 하나에 걸리는 규칙을 모두 돌린다. rule -> list[(step idx, id, case, score, note)]. step 의 원본은 score_steps 로."""
+    return score_steps(ds, rows, vocab, r10)[0]
+
+
+def score_steps(ds: str, rows: list[dict], vocab: Vocab, r10=None) -> tuple[dict, list[dict]]:
+    """(규칙 결과, step 목록). 규칙 결과의 첫 값은 step 목록 안 위치 (step["src"] 가 원본 행)."""
+    if ds in DESKTOP_DATASETS:   # 12/23: GUI 는 G 규칙만. 행 하나 = step 하나
+        rows = [slim_row(ds, r) for r in rows]
+        steps = [dict(idx=i, id=str(i), src=i, sub=0, n_sub=1, turn_idx=None, act_idx=None) for i in range(len(rows))]
+        return {g: [(i, str(i)) + tuple(t) for i, *t in L] for g, L in gr.desktop_rules(rows, vocab, sys.modules[__name__]).items()}, steps
+    steps = build_steps(ds, rows)
+    first = {}
+    for st in steps:
+        first.setdefault(st["src"], st["idx"])
+    one_to_one = len(steps) == len(rows)
     fn = {"B1": r1, "B2": r2, "B4": r4, "B6": r6, "B7": r7, "B8": r8, "B9": lambda s: r9(s, vocab),
           "B10": r10, "B11": r11}
     result = {}
-    cfg_rules = sa.rules_of(ADAPTERS[ds]) if ds in ADAPTERS and ds not in DATASETS else []
+    cfg_rules = sa.rules_of(ADAPTERS[ds], dty.target_type(ds)) if ds in ADAPTERS and ds not in DATASETS else \
+        sa.rules_of({"rules": sr.RULES[ds], "action": True}, dty.target_type(ds)) if ds in sr.RULES and ds not in DATASETS and supported(ds) else []
     for rule in sorted(set(PLAN) | set(cfg_rules)):
         if (ds not in PLAN.get(rule, [])) and rule not in cfg_rules:
             continue
         out = []
         if rule == "B12":
             for s in steps:
+                if s.get("hold") or s.get("adapt_error"):
+                    continue
                 txt = s["obs"] + "\n" + s.get("system", "") + "\n" + s["instruction"]
                 out.append((s["idx"], s["id"]) + r12(txt))
         elif rule == "B13":
-            m = r13(steps, ds)
-            out = [(s["idx"], s["id"]) + m[s["idx"]] for s in steps]
+            live = [s for s in steps if not s.get("hold")]
+            m = r13(live, ds)
+            out = [(s["idx"], s["id"]) + m[s["idx"]] for s in live]
         else:
             for s in steps:
-                if s.get("adapt_error"):
-                    # 못 읽은 행을 0점(=A)으로 두면 읽지도 못한 행이 통과한다 → 치명으로 두어 drop 으로 센다
-                    out.append((s["idx"], s["id"], "ADAPT-ERR", CRIT, "adapter 오류 " + s["adapt_error"]))
+                if s.get("adapt_error") or s.get("hold"):   # 평가 보류 step: 규칙을 안 건다 (아래 "ADAPT" 에 한 번만 적음)
                     continue
                 v = _safe(rule, fn[rule], s)
                 if v:
@@ -942,19 +1009,27 @@ def score_dataset(ds: str, rows: list[dict], vocab: Vocab, r10=None) -> dict:
             return f()
         except Exception as e:
             msg = f"규칙 {rule} 오류 {type(e).__name__}: {e}"[:200]
-            return [(i, str(i), f"{rule}-ERR", CRIT, msg) for i in range(len(rows))]
+            return [(i, str(i), f"{rule}-ERR", HOLD, msg) for i in range(len(rows))]   # 12/28: 규칙 오류는 drop 이 아니라 보류
 
+    # 12/28: adapter 가 못 읽은 step · 근거 없는 step · 빈 확장 → 평가 보류 (drop 아님, grade=null). 걸린 규칙이 없어도 항상 적는다
+    hold = [(s["idx"], s["id"], "ADAPT-ERR", HOLD, "adapter 오류 " + s["adapt_error"]) if s.get("adapt_error") else
+            (s["idx"], s["id"], "ADAPT-HOLD", HOLD, s["hold"]) for s in steps if s.get("adapt_error") or s.get("hold")]
+    if hold:
+        result["ADAPT"] = hold
+    # 행 단위 규칙 (B3 · B5 · Android G): 결과의 행 번호를 그 행의 첫 step 위치로 옮긴다. 이 데이터셋들은 행 하나 = step 하나라
+    # 실제로는 같은 값이다. 행 하나가 여러 step 이면 trajectory 라벨 (B3) 을 모든 step 에 복제하지 않고 첫 step 에만 둔다.
+    to_step = (lambda L: L) if one_to_one else (lambda L: [(first[x[0]],) + tuple(x[1:]) for x in L if x[0] in first])
     if ds in B3_DATASETS:
-        result["B3"] = _guard("B3", lambda: [(i, str(i)) + tuple(t) for i, *t in r3_rows(ds, rows)])
+        result["B3"] = to_step(_guard("B3", lambda: [(i, str(i)) + tuple(t) for i, *t in r3_rows(ds, rows)]))
     if ds in B5_DATASETS:
-        result["B5"] = _guard("B5", lambda: [(i, rows[i]["id"]) + tuple(t) for i, *t in r5_rows(rows)])
+        result["B5"] = to_step(_guard("B5", lambda: [(i, rows[i]["id"]) + tuple(t) for i, *t in r5_rows(rows)]))
     if ds in GUI_DATASETS:
         try:
             for g, L in gr.android_rename(g_rules(rows)).items():   # 12/23: 예전 G1–G4 → 새 G2–G7
-                result[g] = [(i, str(i)) + tuple(t) for i, *t in L]
+                result[g] = to_step([(i, str(i)) + tuple(t) for i, *t in L])
         except Exception as e:
-            result["G2"] = _guard("G", lambda: (_ for _ in ()).throw(e))
-    return result
+            result["G2"] = to_step(_guard("G", lambda: (_ for _ in ()).throw(e)))
+    return result, steps
 
 
 def build_vocab(rows_by_ds: dict[str, list[dict]], max_rows: int | None = None) -> Vocab:

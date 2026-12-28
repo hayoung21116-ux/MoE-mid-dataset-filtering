@@ -55,6 +55,11 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `cross_viewer.html` | ~260 | 규칙 등급 × LLM 점수 등급 cross table (12/24). step · trajectory 단위, 데이터셋별, 칸을 누르면 표본 목록 (무작위 · 점수 순 · 찾기), 표본을 누르면 규칙 케이스 · q 점수와 이유 · 점수 계산 · 같은 trajectory 의 step · LLM 이 본 원문 (`viewer_server.py` 의 `/traj`) |
 | `stage3_cell_check.py` | ~60 | cross table 한 칸의 step 을 데이터셋마다 센다 (raw 모드 · AGENT OUTPUT 없음 · action 안 보임 · q1 ≤ 1 · 추론 없음 · problem) + 표본 (12/24) |
 | `docs/gui-image-datasets-survey.md` | — | 이미지 있는 GUI agent 데이터셋 조사 (12/24), 지금 목록과 겹치지 않는 것 |
+| `dataset_types.csv` · `dataset_types.py` | — | 공식 유형 T/E/S/X · target_type · 입력 파일 · 행 필터 · 혼합 단위 (12/28) |
+| `step_readers.py` | ~110 | Stage 2 · 3 공통 reader (go-browse · agentnet · neulab 후보) (12/28) |
+| `adapter_validate.py` | ~300 | adapter 검증: 추출률 · valid/partial/failed · 원문 ↔ 추출 표본 (12/28) |
+| `tests/` | — | pytest 18개: step 매핑 · Stage 2↔3 정렬 · 파일 선택 · adapter (12/28) |
+| `docs/phase1-types-adapters.md` | — | Phase 1 보고서 (12/28) |
 | `docs/dataset-kinds-draft.md` | — | 데이터셋 종류 초안 (traj · action 없음 · 제외), 하영님 검토 대기 (12/24) |
 
 ### 2.1 `data_loader.py`
@@ -103,6 +108,8 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 ## 3. 지금 상태 (2026-12-28)
 
 - **이미지 GUI 데이터를 `download_datasets.py` 에 넣음 (12/28, 하영님 결정).** `gui-image-traj` 19개 · `gui-image-ground` 24개, 이미지 포함, `--category gui-image` 로만 받음. 계획 합계 8,540GB. 사내에서 아직 안 받음. Stage 1 · 2 adapter 없음. `DECISIONS.md` 12/28.
+
+- **Phase 1 (12/28 하영님 요청): 유형 T/E/S/X · 파일 선택 · adapter · step 매핑.** 보고서 `docs/phase1-types-adapters.md`. 유형 설정 `scripts/dataset_types.csv` (113개) 로 Stage 2 경로를 고른다. MT-Mind2Web step 귀속 버그를 고쳤고 Stage 2 레코드는 step 단위 (source_uid · step_uid · turn · action). adapter 오류 · 근거 없음은 평가 보류 (등급 아님). Stage 3 는 같은 파일 · 위치 · adapter 로 같은 step 을 읽는다. 사내 실데이터 확인 전 (TODO "Phase 1 뒤").
 
 - **viewer 데이터셋 표에 trajectory 칸 (12/28 하영님):** trajectory / 아님 (추정) / 모름 + 필터.
 - **규칙 이름 R → B (browser-use) · N 데이터셋 판정 (12/28 하영님).** 규칙 묶음은 B · G · N. 예전 결과의 R 이름은 viewer · Stage 3 가 읽을 때 B 로 바꾼다. N 데이터셋도 사용 / 보류 판정을 받는다 (예전엔 늘 "보류 (trajectory 아님 후보)"). summary 에 `rule_set`.

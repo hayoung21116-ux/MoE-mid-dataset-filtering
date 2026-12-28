@@ -46,8 +46,8 @@ sys.path.insert(0, str(HERE))
 import stage3_judge as sj  # noqa: E402
 
 log = logging.getLogger("stage3_traj")
-SCHEMA_SAMPLE, SCHEMA_REQ, SCHEMA_JUDGE = "stage3_traj_sample.v1", "stage3_traj_request.v1", "stage3_traj_judgment.v1"
-GRADE_RANK = {"drop": 0, "review": 1, "C": 2, "B": 3, "A": 4}
+SCHEMA_SAMPLE, SCHEMA_REQ, SCHEMA_JUDGE = "stage3_traj_sample.v2", "stage3_traj_request.v2", "stage3_traj_judgment.v1"   # v2 (12/28): step_uid · src_sub · split 경계 · 변형
+GRADE_RANK = {"drop": 0, "review": 1, "C": 2, "B": 3, "A": 4, "hold": -1}   # hold: step 이 모두 평가 보류 (등급 아님)
 DEFAULTS = dict(frac=0.05, min_traj=30, max_traj=2000, min_per_grade=5)
 PAGE_WINDOW = 30            # action 요소 주변 ±줄 (마지막 step 이 아닌 step)
 LAST_PAGE_CHARS = 24_000    # 마지막 step 전체 페이지 상한 (≈6K token)
@@ -137,10 +137,13 @@ def setup_logging(path: Path):
 def traj_keys(rows: list[dict]) -> dict:
     """행 → trajectory 키. episode_id 가 있으면 그것, step 만 있으면 step 이 0 이 되거나 줄어들 때 새 trajectory (go-browse),
     둘 다 없으면 행 하나가 trajectory 하나."""
-    keys, n, prev = {}, 0, None
-    for r in sorted(rows, key=lambda r: (r.get("split") or "", r.get("row_idx") or 0)):
+    keys, n, prev, prev_split = {}, 0, None, None
+    for r in sorted(rows, key=lambda r: (r.get("split") or "", r.get("row_idx") or 0, r.get("src_sub") or 0)):
+        sp = r.get("split") or ""
+        if sp != prev_split:   # 12/28: split 경계에서 trajectory 를 끊는다 (train · test episode 가 한 묶음이 되지 않게)
+            prev, prev_split = None, sp
         if r.get("episode_id") is not None:
-            keys[r["uid"]] = f"ep:{r['episode_id']}"
+            keys[r["uid"]] = f"ep:{sp}:{r['episode_id']}"
             continue
         st = r.get("step")
         if st is not None:
@@ -166,19 +169,28 @@ def group_trajs(ds: str, rows: list[dict]) -> list[dict]:
     out = []
     for k, L in by.items():
         L.sort(key=lambda r: (int(r["step"]) if str(r.get("step") or "").lstrip("-").isdigit() else 0, r.get("row_idx") or 0))
-        steps, dup = {}, 0
-        for r in L:                         # 같은 step 이 여러 행이면 (nnetnav-exploration 의 prefix 변형) 마지막 것만
+        # 12/28: 같은 step 번호가 여러 행이면 (nnetnav-exploration 의 prefix 변형 등) 덮지 않고 변형마다 따로 묶는다
+        # (예전: 마지막 행만 남기고 나머지를 버렸다). n 번째로 나온 같은 step 은 변형 n 에 들어간다
+        seen, variants = collections.Counter(), collections.defaultdict(list)
+        for r in L:
             s = r.get("step")
-            if s is not None and s in steps:
-                dup += 1
-            steps[s if s is not None else ("row", r["uid"])] = r
-        L = list(steps.values())
-        nums = [int(r["step"]) for r in L if str(r.get("step") or "").lstrip("-").isdigit()]
-        gap = bool(nums) and (min(nums) > 1 or max(nums) - min(nums) + 1 != len(nums))
-        worst = min((r["grade"] for r in L), key=lambda g: GRADE_RANK.get(g, 0))
-        out.append(dict(traj_uid=f"{ds}:{k}", dataset=ds, key=k, n_rows=len(L), worst_grade=worst, incomplete=gap, dup_steps=dup,
-                        rows=[dict(uid=r["uid"], split=r.get("split"), row_idx=r.get("row_idx"), step=r.get("step"), grade=r["grade"],
-                                   score=r.get("score"), cases=r["cases"]) for r in L]))
+            v = seen[s] if s is not None else 0
+            if s is not None:
+                seen[s] += 1
+            variants[v].append(r)
+        dup = sum(len(x) for v, x in variants.items() if v > 0)
+        for v, LV in sorted(variants.items()):
+            kk = k if v == 0 else f"{k}:v{v}"
+            nums = [int(r["step"]) for r in LV if str(r.get("step") or "").lstrip("-").isdigit()]
+            gap = bool(nums) and (min(nums) > 1 or max(nums) - min(nums) + 1 != len(nums))
+            graded = [r["grade"] for r in LV if r.get("grade")]
+            worst = min(graded, key=lambda g: GRADE_RANK.get(g, 0)) if graded else "hold"   # 12/28: 평가 보류 step 은 등급 비교에서 뺌
+            out.append(dict(traj_uid=f"{ds}:{kk}", dataset=ds, key=kk, n_rows=len(LV), worst_grade=worst, incomplete=gap,
+                            dup_steps=dup if v == 0 else 0, variant=v,
+                            rows=[dict(uid=r["uid"], split=r.get("split"), row_idx=r.get("row_idx"), step=r.get("step"), grade=r.get("grade"),
+                                       score=r.get("score"), cases=r["cases"], src_sub=r.get("src_sub"), src_n_sub=r.get("src_n_sub"),
+                                       step_uid=r.get("step_uid"), source_uid=r.get("source_uid"), hold=r.get("hold_reasons"))
+                                  for r in LV]))
     return out
 
 
@@ -342,31 +354,9 @@ def outcome_of(k: str, v) -> str | None:
     return OUTCOME_WORDS.get(s) if OUTCOME_KEYS.match(k.split(".")[-1]) else None
 
 
-def gobrowse_step(row) -> dict | None:
-    """go-browse-wa 행 → step (Stage 2 adapter 는 이 데이터셋의 페이지를 안 읽는다). 긴 '# Action Space' 설명은 뺀다."""
-    sd = row.get("step_data") if isinstance(row, dict) else None
-    if isinstance(sd, str):
-        try:
-            sd = json.loads(sd)
-        except Exception:
-            return None
-    try:
-        u = next(m["content"] for m in sd["prompt"] if m.get("role") == "user")
-        out = sd["completion"][0]["content"]
-    except Exception:
-        return None
-    sec = {m.group(1).strip(): m.end() for m in re.finditer(r"^# (.+)$", u, re.M)}
-    def part(name):
-        if name not in sec:
-            return ""
-        a = sec[name]
-        b = min([v - len(k) - 3 for k, v in sec.items() if v > a] or [len(u)])
-        return u[a:b].strip()
-    return dict(instruction=part("Goal"), obs=part("Current page Accessibility Tree"), obs_kind="ax", raw_output=out,
-                history=[h for h in part("History of past actions").split("\n\n") if h.strip()])
-
-
-JUDGE_READERS = {"apurvaga/go-browse-wa": gobrowse_step}   # 판정 쪽에서만 쓰는 읽기 (Stage 2 점수에는 영향 없음)
+import step_readers as _sr  # noqa: E402
+gobrowse_step = _sr.gobrowse_step   # 12/28: step_readers.py 로 옮김. Stage 2 adapt() 도 같은 reader 를 쓴다
+JUDGE_READERS: dict = {}   # 12/28: 비움 — 판정 전용 reader 를 두지 않는다 (Rule 과 Judge 가 같은 adapter)
 
 
 def label_fields(row) -> dict:
@@ -387,18 +377,31 @@ def label_fields(row) -> dict:
 def build_traj_request(rr, t: dict, raw_rows: list, window: int) -> dict:
     """trajectory 하나 → 요청. adapter 로 풀리면 step 마다 짧은 페이지, 아니면 원본 레코드 (라벨 뺌)."""
     steps, err = [], None
-    reader = JUDGE_READERS.get(t["dataset"])
-    for r in raw_rows:
+    recs = t.get("rows") or [{}] * len(raw_rows)
+    cache = {}
+    for rec, r in zip(recs, raw_rows):
         try:
-            st = [x for x in [reader(r)] if x] if reader else \
-                [s for s in rr.adapt(t["dataset"], [r]) if s.get("instruction") or s.get("obs") or s.get("raw_output")]
+            key = (rec.get("split"), rec.get("row_idx"))
+            if key not in cache or key == (None, None):   # 같은 원본 행에서 여러 step 을 고를 때 한 번만 푼다
+                cache[key] = rr.adapt(t["dataset"], [r])
+            allst = cache[key]
+            st = [s for s in allst if s.get("instruction") or s.get("obs") or s.get("raw_output")]
         except Exception as e:
-            st, err = [], f"{type(e).__name__}: {e}"[:200]
+            st, allst, err = [], [], f"{type(e).__name__}: {e}"[:200]
         if not st:
             steps = None
             break
-        # 행 하나 = step 하나면 그 행의 마지막 step. 행 하나가 trajectory 전체면 (adapter 가 여러 step 으로 펼침) 전부
-        steps += st if len(raw_rows) == 1 else st[-1:]
+        sub = rec.get("src_sub")
+        if isinstance(sub, int) and (rec.get("src_n_sub") or 1) > 1:
+            # 12/28: Stage 2 가 원본 행을 여러 step 으로 펼친 데이터셋 — Stage 2 의 그 step (같은 step_uid). 예전에는 행마다 마지막 step 만 써서
+            # 다른 step 의 Rule 결과와 엉뚱하게 짝지어졌다
+            if sub >= len(allst) or not (allst[sub].get("instruction") or allst[sub].get("obs") or allst[sub].get("raw_output")):
+                steps = None
+                break
+            steps.append(allst[sub])
+        else:
+            # 행 하나 = step 하나면 그 행의 마지막 step. 행 하나가 trajectory 전체면 (adapter 가 여러 step 으로 펼침) 전부
+            steps += st if len(raw_rows) == 1 else st[-1:]
     meta = dict(n_steps=0, missing_steps=0, cut_steps=0)
     if steps:
         n = len(steps)
@@ -445,6 +448,7 @@ def build_traj_request(rr, t: dict, raw_rows: list, window: int) -> dict:
         meta["adapt_error"] = err
     n_out = max(meta.get("n_steps") or 0, len(raw_rows), 1)
     return dict(uid=t["traj_uid"], dataset=t["dataset"], mode=mode, prompt_version=VERSION, schema=SCHEMA_REQ,
+                step_uids=[r.get("step_uid") for r in recs] if mode == "steps" else None,   # 12/28: Rule 과 같은 step (STEP i = rows[i])
                 messages=[dict(role="system", content=SYSTEM_V4), dict(role="user", content=user)],
                 chars=len(SYSTEM_V4) + len(user), max_tokens=min(16000, 1500 + 250 * n_out), **meta)
 
@@ -471,6 +475,8 @@ def cmd_prepare(a):
         by_ds[t["dataset"]].append(t)
     log.info("prepare (v4 trajectory): %s (trajectory %d개, 데이터셋 %d개)", td, len(T), len(by_ds))
     log.info("adapter 등록: %s (Stage 2 와 같은 adapter 로 step 을 푼다)", sj.load_stage2_adapters(rr, T[0].get("stage2_dir") if T else None))
+    for ds in sorted({t["dataset"] for t in T} - {d for d in by_ds if rr.dty.action_target(d)}):
+        log.warning("[%s] target_type=%s (dataset_types.csv): action 이 아니라 v4 판정 (Q1) 을 보류합니다", ds, rr.dty.target_type(ds))
     gen = set()   # Stage 2 에서 N 규칙 (action 없는 데이터) 으로 채점한 데이터셋
     s2d = Path(T[0]["stage2_dir"]) if T and T[0].get("stage2_dir") else None
     if s2d and (s2d / "stage2_summary.jsonl").exists():
@@ -483,29 +489,32 @@ def cmd_prepare(a):
             t0, st = time.time(), collections.Counter()
             lab = collections.defaultdict(lambda: dict(values=collections.Counter(), trajs=0, varies=0))
             try:
-                p = Path(L[0]["path"] or "")
-                sp = dl.splits(p)
-                only = (rr.ADAPTERS.get(ds) or {}).get("files")
-                if only:
-                    sp = {"train": [p / x for x in only]}
                 need = collections.defaultdict(set)
                 for t in L:
                     for r in t["rows"]:
                         need[r["split"]].add(r["row_idx"])
-                got = {}
+                got, src = {}, {}
+                ent = dict(id=ds, path=L[0]["path"] or "")
                 for split, idx in need.items():
-                    if split not in sp:
-                        raise RuntimeError(f"split {split} 이 없음 ({', '.join(sp)})")
-                    top = max(idx)
-                    for i, row in enumerate(dl.iter_rows(sp[split], limit=top + 1)):   # Stage 2 와 같은 순서 → row_idx 가 같은 행
-                        if i in idx:
-                            got[(split, i)] = row
-                        if i >= top:
-                            break
+                    # 12/28: Stage 2 와 같은 파일 선택 (dl.data_files: dataset_types.csv → adapters.json files → 자동) · 같은 행 순서
+                    for i, (rel, pos, row) in dl.rows_at(ent, split, idx, (rr.ADAPTERS.get(ds) or {}).get("files")).items():
+                        got[(split, i)] = row
+                        src[(split, i)] = dl.source_uid(ds, split, rel, pos)
                 for t in L:
                     raw = [got.get((r["split"], r["row_idx"])) for r in t["rows"]]
                     if any(x is None for x in raw):
                         st["missing"] += 1
+                        continue
+                    if all(r.get("hold") and any("빈 확장" in h for h in r["hold"]) for r in t["rows"]):
+                        st["empty"] += 1   # 12/28: 펼칠 step 이 없는 원본 (빈 turn) — 판정할 내용이 없어 보류
+                        continue
+                    moved = [r["uid"] for r in t["rows"] if r.get("source_uid") and src.get((r["split"], r["row_idx"])) != r["source_uid"]]
+                    if moved:   # Stage 2 이후 입력 파일 · 순서가 바뀜 → 다른 행을 판정하게 되므로 이 trajectory 는 보류
+                        st["moved"] += 1
+                        log.warning("[%s] %s: Stage 2 와 원본 위치가 다름 (%s …) → 보류", ds, t["traj_uid"], moved[0])
+                        continue
+                    if not rr.dty.action_target(ds) and not (a.noaction and ds in gen):
+                        st["not_action"] += 1   # 12/28: 가치 점수 · 다음 화면 데이터는 Q1 (action 정확성) 을 못 쓴다 → 판정 보류
                         continue
                     req = build_noaction_request(t, raw) if a.noaction and ds in gen else build_traj_request(rr, t, raw, a.window)
                     f.write(json.dumps(req, ensure_ascii=False) + "\n")
@@ -533,8 +542,8 @@ def cmd_prepare(a):
                 st["error"] = 1
             st["trajs"] = len(L)
             stats[ds], labels[ds] = st, lab
-            log.info("[%s] trajectory %d: steps 모드 %d · raw 모드 %d · no-action %d · 못 만듦 %d · step %d · 요소 빠진 step %d · 입력 %s자 (%.0fs)", ds, len(L),
-                     st["mode_steps"], st["mode_raw"], st["mode_noaction"], st["missing"], st["steps"], st["missing_steps"], f"{st['chars']:,}", time.time() - t0)
+            log.info("[%s] trajectory %d: steps 모드 %d · raw 모드 %d · no-action %d · 못 만듦 %d · 보류 (원본 위치 바뀜 %d · action 아님 %d · 빈 원본 %d) · step %d · 요소 빠진 step %d · 입력 %s자 (%.0fs)", ds, len(L),
+                     st["mode_steps"], st["mode_raw"], st["mode_noaction"], st["missing"], st["moved"], st["not_action"], st["empty"], st["steps"], st["missing_steps"], f"{st['chars']:,}", time.time() - t0)
     tot = sum((s for s in stats.values()), collections.Counter())
     nst = tot["steps"] or 1
     L = ["# Stage 3 trajectory 판정 준비 (프롬프트 v4)", "",
@@ -822,6 +831,10 @@ def cmd_report(a):
          "- LLM 등급 (step) = Q1 4–5 A · 2–3 B · 0–1 C, Q2 = 0 이면 C (step 판정과 같음, 1절).",
          f"- LLM 점수 (step, 0절 · 0b절) = 값이 있는 q1 · q2 · q5 가중 평균 ×20 + trajectory 보정 (e1 · first_wrong_step 앞/뒤) + 성공 run wasted, "
          f"A ≥ {cfg['cut']['A']} · B ≥ {cfg['cut']['B']} · C, drop = q3 ≤ {cfg['drop']['q3_max']}" + (" 또는 q1 = 0" if cfg['drop']['q1_zero'] else "") + f". 설정 `{(a.score_config or SCORE_CONFIG).name}` ({cfg['version']}).", ""]
+    nh = sum(1 for x in SJ if not x.get("rule_grade"))
+    if nh:   # 12/28: 규칙 평가 보류 step (adapter 오류 · 근거 없음 · 빈 확장) 은 교차표 분모 밖
+        L.append(f"- 규칙 등급이 평가 보류 (grade 없음) 인 step {nh:,}개는 아래 교차표에서 뺐다 (사유는 Stage 2 rows 의 hold_reasons).")
+        L.append("")
     # 0) 규칙 등급 × LLM 점수 등급 (12/23: 하영님이 그릴 cross table)
     R = ["A", "B", "C", "review", "drop"] if any(s["rule_grade"] == "review" for s in SJ) else ["A", "B", "C", "drop"]   # review 는 12/23 없앰, 예전 결과에만
     G3 = ["A", "B", "C"]

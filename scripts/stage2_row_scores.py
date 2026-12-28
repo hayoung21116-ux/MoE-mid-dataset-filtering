@@ -49,7 +49,7 @@ import stage2_generic as sg  # noqa: E402
 import text_fields as tf  # noqa: E402
 
 log = logging.getLogger("stage2")
-SCHEMA_VERSION = "stage2.v2"  # v2 (12/15): 케이스에 confidence, 등급에 review(의심)
+SCHEMA_VERSION = "stage2.v3"  # v2 (12/15): 케이스에 confidence. v3 (12/28): 평가 단위 = step (source_uid · step_uid · src_row), 평가 보류 grade=null + hold_reasons
 GRADE_A, GRADE_B = 90, 70
 WEIGHT = {"A": 1.0, "B": 0.5, "C": 0.0, "review": 0.0, "drop": 0.0}   # review: REVIEW_CASES 가 비어 있으면 안 나옴 (12/23)
 GRADES = ("A", "B", "C", "drop")   # 12/23 review 없앰 (B9-f → −20)
@@ -62,8 +62,11 @@ SOURCE_ID = {"stanfordnlp/nnetnav-live": "id", "johannhartmann/nnetnav-explorati
              "gui-wm/agentnet-success-v1": "task_id", "vyokky/GUI-360": "execution_id"}
 EPISODE = {"stanfordnlp/nnetnav-live": "id", "johannhartmann/nnetnav-exploration-browseruse": "episode",
            "ckg/AndroidControlParsed-20k": "episode_id", "gui-wm/agentnet-partial-and-fail-v1": "task_id",
-           "gui-wm/agentnet-success-v1": "task_id", "vyokky/GUI-360": "execution_id"}
-STEP = {"johannhartmann/nnetnav-exploration-browseruse": "step", "ckg/AndroidControlParsed-20k": "step_id",
+           "gui-wm/agentnet-success-v1": "task_id", "vyokky/GUI-360": "execution_id",
+           "leosltl/Android-in-the-Zoo-mirror": "episode_id", "shanghong/oumi-web-agent": "annotation_id",
+           "webagentlab/webchain": "trace_uid", "zwright/hermes-flight-recorder-browser-tool-calling-trajectories": "episode_id"}
+STEP = {"leosltl/Android-in-the-Zoo-mirror": "step_id", "webagentlab/webchain": "source_step_index",
+        "johannhartmann/nnetnav-exploration-browseruse": "step", "ckg/AndroidControlParsed-20k": "step_id",
         "gui-wm/agentnet-partial-and-fail-v1": "step", "apurvaga/go-browse-wa": "step_number",
         "vyokky/GUI-360": "step_id"}
 
@@ -83,6 +86,17 @@ def git_commit() -> str | None:
         return None
 
 
+def adapter_hash(ds: str) -> str:
+    """이 실행이 쓴 adapter 설정의 지문 (Stage 3 가 같은 adapter 로 읽었는지 확인용). builtin 은 코드 commit 이 기준."""
+    src = rr.adapter_source(ds)
+    if src == "builtin" or ds in rr.DESKTOP_DATASETS:
+        return f"builtin@{git_commit() or '?'}"
+    cfg = rr.ADAPTERS.get(ds)
+    if not cfg:
+        return ""
+    return f"{src}:" + hashlib.sha1(json.dumps(cfg, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:10]
+
+
 def field(r: dict, key: str | None):
     v = r.get(key) if key else None
     return v if isinstance(v, (str, int, float)) else None
@@ -92,8 +106,11 @@ def is_crit(points) -> bool:
     return points == rr.CRIT
 
 
-def grade_of(cases: list[dict]) -> tuple[int, str, list[str]]:
-    """치명(확정) → drop. 나머지는 점수로 A/B/C. (의심 케이스 → review 는 REVIEW_CASES 가 빈 12/23 부터 안 나옴)"""
+def grade_of(cases: list[dict]) -> tuple[int | None, str | None, list[str]]:
+    """치명(확정) → drop. 나머지는 점수로 A/B/C. (의심 케이스 → review 는 REVIEW_CASES 가 빈 12/23 부터 안 나옴)
+    12/28: 평가 보류 케이스 (adapter 오류 · 규칙 오류 · 근거 없음 · 빈 확장) 가 있으면 (None, None, []) — 품질 등급이 아니다."""
+    if any(c.get("hold") for c in cases):
+        return None, None, []
     crit = [c["case"] for c in cases if c["critical"]]
     score = max(0, 100 + sum(c["points"] or 0 for c in cases))
     if crit:
@@ -106,18 +123,23 @@ def grade_of(cases: list[dict]) -> tuple[int, str, list[str]]:
 def case_record(rule: str, case: str, points, note: str) -> dict:
     """규칙 결과 하나 → 행 기록의 케이스. 의심 케이스는 치명을 풀고 review 로 표시한다 (점수 0)."""
     conf = rr.confidence(case)
+    if points == rr.HOLD:   # 12/28: 평가 보류 (drop 아님)
+        return dict(rule=rule, case=case, points=None, critical=False, review=False, hold=True, confidence="보류", note=note)
     if conf == "의심":
         return dict(rule=rule, case=case, points=0, critical=False, review=True, confidence=conf, note=note)
     return dict(rule=rule, case=case, points=None if is_crit(points) else points, critical=is_crit(points),
                 review=False, confidence=conf, note=note)
 
 
-def excerpt(ds: str, r: dict) -> dict:
-    """사람이 확인할 때 볼 짧은 발췌 (instruction · action · 관찰 앞부분)."""
-    try:
-        s = rr.adapt(ds, [r])[0]
-    except Exception:
-        s = {}
+def excerpt(ds: str, r: dict, step: dict | None = None) -> dict:
+    """사람이 확인할 때 볼 짧은 발췌 (instruction · action · 관찰 앞부분). step 을 주면 그 step (행 하나가 여러 step 인 데이터셋)."""
+    if step is not None and ("obs" in step or "raw_output" in step):
+        s = step
+    else:
+        try:
+            s = rr.adapt(ds, [r])[0]
+        except Exception:
+            s = {}
     inst = s.get("instruction") or next((r[k] for k in ("instruction", "objective", "task", "user_task_description",
                                                          "problem", "question") if isinstance(r.get(k), str)), "")
     act = (s.get("raw_output") or "").strip()[-300:]
@@ -130,7 +152,9 @@ def excerpt(ds: str, r: dict) -> dict:
 def decision(d: dict) -> tuple[str, list[str]]:
     """score-sheet 4절 판정."""
     holds = []
-    n = d["rows_scored"] or 1
+    n = sum(d["grades"].get(k, 0) for k in GRADES) or 0   # 12/28: 평가 보류 단위는 분모 밖
+    if not n:
+        return "보류", [f"평가 보류 {d.get('units_held', 0)}개 뿐 (채점된 단위 없음): " + ", ".join(f"{k} {v}" for k, v in (d.get("held_reasons") or {}).items())[:200]]
     kept = d["grades"].get("A", 0) + d["grades"].get("B", 0)
     rv = d["grades"].get("review", 0)
     if kept / n < 0.30:
@@ -163,15 +187,21 @@ NOT_TRAJECTORY_REVIEWED = {
 
 
 def load_dataset_rows(entry: dict, limit: int | None, sample_eps: int | None, seed: int):
+    L = load_rows_loc(entry, limit, sample_eps, seed)
+    return L["split"], L["rows"], L["idx"], L["mode"]
+
+
+def load_rows_loc(entry: dict, limit: int | None, sample_eps: int | None, seed: int) -> dict:
+    """행과 원본 위치. 12/28: 파일 선택은 dl.data_files (dataset_types.csv 의 input_files → adapters.json 의 files → 자동),
+    Stage 3 · adapter 검증도 같은 함수를 쓴다. locs[i] = (데이터셋 폴더 기준 파일, 파일 안 위치)."""
     path = Path(entry["path"])
-    sp = dl.splits(path)
-    only = (rr.ADAPTERS.get(entry["id"]) or {}).get("files")  # adapters.json 의 "files": 폴더 안에 데이터가 아닌 json 이 섞여 있을 때 읽을 파일만 지정
-    if only:
-        sp = {"train": [path / f for f in only]}
-    split = dl.choose_split(entry, sp)
+    sp, split, spec = dl.data_files(entry, (rr.ADAPTERS.get(entry["id"]) or {}).get("files"))
     if not split:
         raise RuntimeError(f"읽을 데이터 파일이 없음: {path}")
-    rows = [rr.slim_row(entry["id"], r) for r in dl.iter_rows(sp[split], limit=limit)]   # 큰 행은 읽는 즉시 줄임 (GUI-360)
+    rows, locs = [], []
+    for rel, pos, r in dl.iter_rows_loc(sp[split], limit, path, spec.get("row_filter", "")):
+        rows.append(rr.slim_row(entry["id"], r))   # 큰 행은 읽는 즉시 줄임 (GUI-360)
+        locs.append((rel, pos))
     idx = list(range(len(rows)))
     mode = f"first {limit}" if limit else "all"
     if sample_eps:
@@ -182,9 +212,9 @@ def load_dataset_rows(entry: dict, limit: int | None, sample_eps: int | None, se
         pick = sorted(eps)
         random.Random(seed).shuffle(pick)
         keep = sorted(i for e in pick[:sample_eps] for i in eps[e])
-        rows, idx = [rows[i] for i in keep], keep
+        rows, idx, locs = [rows[i] for i in keep], keep, [locs[i] for i in keep]
         mode = f"{mode}, episode {min(sample_eps, len(eps))}/{len(eps)} 무작위 (seed {seed})"
-    return split, rows, idx, mode
+    return dict(split=split, rows=rows, idx=idx, mode=mode, locs=locs, spec=spec, files=[f.relative_to(path).as_posix() if f.is_relative_to(path) else f.name for f in sp[split]])
 
 
 def _dom(e):  # 점수를 못 매긴 데이터셋도 viewer 에서 종류를 구분할 수 있게
@@ -194,25 +224,36 @@ def _dom(e):  # 점수를 못 매긴 데이터셋도 viewer 에서 종류를 구
 def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> dict:
     ds = entry["id"]
     t0 = time.time()
-    split, rows, idx, mode = load_dataset_rows(entry, args.limit, args.sample_episodes, args.seed)
-    log.info("[%s] 읽음 split=%s 행=%d (%s) %.1fs", ds, split, len(rows), mode, time.time() - t0)
-    res = rr.score_dataset(ds, rows, vocab)
+    LD = load_rows_loc(entry, args.limit, args.sample_episodes, args.seed)
+    split, rows, idx, mode, locs = LD["split"], LD["rows"], LD["idx"], LD["mode"], LD["locs"]
+    log.info("[%s] 읽음 split=%s 행=%d (%s, 파일 %s) %.1fs", ds, split, len(rows), mode, LD["spec"].get("source"), time.time() - t0)
+    res, steps = rr.score_steps(ds, rows, vocab)
     planned = sorted(res, key=lambda k: (k[0], int(re.sub(r"\D", "", k) or 0)))
-    per_row = collections.defaultdict(list)
+    per_row = collections.defaultdict(list)   # 12/28: 키 = step 위치 (예전: 원본 행 번호라 펼친 step 이 엉뚱한 행에 붙었다)
     for rule, L in res.items():
         for i, _sid, case, points, note in L:
             per_row[i].append(case_record(rule, case, points, note))
+    multi = any(st["n_sub"] > 1 for st in steps)
+    a_hash = adapter_hash(ds)
+    held_c = collections.Counter()
     grades = collections.Counter()
     crit_c, err_c, cases_c = collections.Counter(), collections.Counter(), collections.Counter()
     applied_c, review_c = collections.Counter(), collections.Counter()
     scores_kept = []
     cat = entry.get("category")  # Stage 1 의 폴더 (browser-use / gui-agent). 없으면 adapter 목록으로
     domain = ("gui" if cat == "gui-agent" else "browser") if cat else ("gui" if ds in rr.GUI_DATASETS + rr.DESKTOP_DATASETS else "browser")
-    for i, r in enumerate(rows):
-        cases = sorted(per_row.get(i, []), key=lambda c: planned.index(c["rule"]))
+    for st in steps:
+        p, i = st["idx"], st["src"]
+        r = rows[i]
+        cases = sorted(per_row.get(p, []), key=lambda c: planned.index(c["rule"]))
         score, grade, crit = grade_of(cases)
-        grades[grade] += 1
-        if crit:
+        if grade is None:   # 평가 보류: 분모 밖, 사유별로 센다
+            held_c.update({c["case"] for c in cases if c.get("hold")})
+        else:
+            grades[grade] += 1
+        if grade is None:
+            pass
+        elif crit:
             crit_c[crit[0]] += 1
         elif grade == "review":
             review_c.update({c["case"] for c in cases if c.get("review")})
@@ -225,25 +266,41 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
                 err_c[c["case"]] += 1
                 if err_c[c["case"]] <= 3:
                     log.warning("[%s] row %d %s: %s", ds, idx[i], c["case"], c["note"])
-        uid = f"{ds}:{split}:{idx[i]:08d}"
+        rel, pos = locs[i]
+        suid = dl.source_uid(ds, split, rel, pos)
+        many = st["n_sub"] > 1
+        sub_tag = (f"t{st['turn_idx']}a{st['act_idx']}" if st.get("turn_idx") is not None else f"s{st['sub']}") if many else ""
+        uid = f"{ds}:{split}:{idx[i]:08d}" + (f":{st['sub']:03d}" if many else "")   # 행 하나 = step 하나면 예전과 같은 uid
+        ep = field(r, EPISODE.get(ds))
+        stp = field(r, STEP.get(ds))
+        if many:   # 행 하나 안의 여러 step: 그 행이 episode, 행 안 순번이 step (Stage 3 가 같은 원본 행에서 step 을 고른다)
+            ep, stp = ep if ep is not None else suid, st["sub"]
         rec = dict(uid=uid, dataset=ds, split=split, row_idx=idx[i],
-                   source_id=field(r, SOURCE_ID.get(ds)), episode_id=field(r, EPISODE.get(ds)), step=field(r, STEP.get(ds)),
-                   row_sha1=row_sha1(r), domain=domain, rules=cases,
+                   source_uid=suid, step_uid=suid + ("#" + sub_tag if sub_tag else ""), src_file=rel, src_pos=pos,
+                   src_sub=st["sub"], src_n_sub=st["n_sub"], turn_idx=st.get("turn_idx"), act_idx=st.get("act_idx"),
+                   source_id=field(r, SOURCE_ID.get(ds)), episode_id=ep, step=stp,
+                   row_sha1=row_sha1(r), domain=domain, dataset_type=rr.dty.type_of(ds), unit_type=rr.dty.unit_type(ds, r, rel),
+                   adapter=a_hash, rules=cases,
                    not_applied=[k for k in planned if k not in {c["rule"] for c in cases}],
                    penalty=sum(c["points"] or 0 for c in cases), score=score, grade=grade, critical_cases=crit,
-                   weight=WEIGHT[grade], schema=SCHEMA_VERSION, run_id=run_id)
+                   hold_reasons=[f"{c['case']}: {c['note']}" for c in cases if c.get("hold")] or None,
+                   weight=WEIGHT.get(grade, 0.0), schema=SCHEMA_VERSION, run_id=run_id)
         fout.write(json.dumps(rec, ensure_ascii=False) + "\n")
         for c in cases:
-            case_rows[(ds, c["case"])].append((uid, i, c["note"]))
+            case_rows[(ds, c["case"])].append((uid, p, c["note"]))
         if grade == "A" and all(c["case"].endswith("-a") or c["points"] == 0 for c in cases):
-            case_rows[(ds, "A-sample")].append((uid, i, "규칙에 안 걸린 A 행 (놓친 문제가 있는지)"))
-    n = len(rows)
+            case_rows[(ds, "A-sample")].append((uid, p, "규칙에 안 걸린 A 행 (놓친 문제가 있는지)"))
+    n = sum(grades.values())   # 12/28: 채점된 단위 (평가 보류는 분모 밖)
     n_tgt = sum(v for (rule, *_), v in cases_c.items() if rule == "G2")   # 대상이 있는 click 수 (G2 는 대상마다 한 번)
     n_unnamed = sum(v for (_, case, *_), v in cases_c.items() if case in ("G2-b", "G3-d", "G4-b"))
     d = dict(type="dataset", run_id=run_id, dataset=ds, split=split, domain=domain, path=entry["path"], sample_mode=mode,
              adapter_source=rr.adapter_source(ds),
              rule_set="G" if any(k.startswith("G") for k in planned) and not any(k.startswith("B") for k in planned) else "B" if not any(k.startswith("G") for k in planned) else "B+G",
-             rows_scored=n, rules_applied=planned, rules_not_run=rr.rules_not_run(ds, planned, set(applied_c), domain=domain), grades={k: grades.get(k, 0) for k in GRADES},
+             rows_scored=n, source_rows=len(rows), units=len(steps), unit="step" if multi else "row",
+             units_held=sum(1 for st in steps) - n, held_reasons=dict(held_c), dataset_type=rr.dty.type_of(ds), route="traj",
+             target_type=rr.dty.target_type(ds) or (rr.ADAPTERS.get(ds) or {}).get("target_type"), adapter=a_hash,
+             input=dict(source=LD["spec"].get("source"), files=LD["files"][:20], n_files=len(LD["files"]), row_filter=LD["spec"].get("row_filter") or None),
+             rules_applied=planned, rules_not_run=rr.rules_not_run(ds, planned, set(applied_c), domain=domain), grades={k: grades.get(k, 0) for k in GRADES},
              drop_rate=round(grades["drop"] / n, 4) if n else None,
              review_rate=round(grades.get("review", 0) / n, 4) if n else None, review_cases=dict(review_c),
              mean_score_kept=round(sum(scores_kept) / len(scores_kept), 2) if scores_kept else None,
@@ -258,26 +315,27 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
                               confidence=conf, review=conf == "의심",
                               n=v, rate_in_rule=round(v / applied_c[rule], 4), rate_all=round(v / n, 4) if n else None,
                               example_uids=[u for u, _, _ in ex], example_notes=[t for _, _, t in ex[:3]]))
-    log.info("[%s] A %d · B %d · C %d · drop %d (치명 %.1f%%, 남은 평균 %s) → %s %s", ds, *d["grades"].values(),
-             100 * (d["drop_rate"] or 0), d["mean_score_kept"], d["decision"], "; ".join(d["hold_reasons"]))
+    log.info("[%s] A %d · B %d · C %d · drop %d (치명 %.1f%%, 남은 평균 %s)%s%s → %s %s", ds, *d["grades"].values(),
+             100 * (d["drop_rate"] or 0), d["mean_score_kept"],
+             f" · 평가 보류 {d['units_held']} ({', '.join(f'{k} {v}' for k, v in held_c.items())})" if d["units_held"] else "",
+             f" · 원본 행 {len(rows)} → step {len(steps)}" if multi else "", d["decision"], "; ".join(d["hold_reasons"]))
     for c in cases_out:
         if not c["case"].endswith("-a"):
             log.info("    %-8s %-4s n=%-6d %5.1f%% of %s  예: %s", c["case"], "의심" if c["review"] else "치명" if c["critical"] else c["points"],
                      c["n"], 100 * c["rate_in_rule"], c["rule"], (c["example_notes"] or [""])[0][:80])
-    return dict(dataset=d, cases=cases_out, rows=rows, split=split)
+    return dict(dataset=d, cases=cases_out, rows=rows, steps=steps, split=split)
 
 
 def score_generic(entry: dict, x: dict, args, run_id: str, fout, rng: random.Random):
     """"보류 (trajectory 아님 후보)" 데이터셋에 N 규칙 (N1–N11, action 없는 데이터) 만 걸어 행마다 점수를 매긴다 (stage2_generic.py).
     행은 스트리밍으로 읽고 보관하지 않는다. 돌려주는 값: (dataset 요약, case 요약 목록, verify 표본 목록)."""
     ds, t0 = entry["id"], time.time()
-    sp = dl.splits(Path(entry["path"]))
-    split = dl.choose_split(entry, sp)
+    sp, split, spec = dl.data_files(entry)   # 12/28: Stage 2 traj · Stage 3 와 같은 파일 선택
     if not split or split not in sp:
         raise RuntimeError("읽을 수 있는 데이터 파일이 없음")
-    it = iter(dl.iter_rows(sp[split], limit=args.limit))
+    it = iter(dl.iter_rows_loc(sp[split], args.limit, Path(entry["path"]), spec.get("row_filter", "")))
     head = list(itertools.islice(it, 20))
-    dicts = [r for r in head if isinstance(r, dict)]
+    dicts = [r for _, _, r in head if isinstance(r, dict)]
     if not dicts:
         raise RuntimeError("행이 dict 가 아님")
     plan = tf.plan_auto(dicts)
@@ -289,10 +347,12 @@ def score_generic(entry: dict, x: dict, args, run_id: str, fout, rng: random.Ran
     first_ex, reservoir, res_n = collections.defaultdict(list), collections.defaultdict(list), collections.Counter()
     case_info: dict[str, dict] = {}
     scores_kept, n, K = [], 0, args.verify_k
-    for idx, r in enumerate(itertools.chain(head, it)):
+    skip_rules = set(x.get("skip_rules") or [])   # S (보조): N6 (환경 없음) 을 안 건다 (12/28)
+    for idx, (rel, pos, r) in enumerate(itertools.chain(head, it)):
         fields = tf.texts_of(r, plan) if isinstance(r, dict) else {}
         text = "\n".join(fields.values())
-        cases = [case_record(c["rule"], c["case"], rr.CRIT if c["critical"] else c["points"], c["note"]) for c in sg.check(text, seen, fields, near)]   # N 규칙은 결정적 판정 → confidence "확정"
+        cases = [case_record(c["rule"], c["case"], rr.CRIT if c["critical"] else c["points"], c["note"])
+                 for c in sg.check(text, seen, fields, near) if c["rule"] not in skip_rules]   # N 규칙은 결정적 판정 → confidence "확정"
         score, grade, crit = grade_of(cases)
         grades[grade] += 1
         n += 1
@@ -301,7 +361,10 @@ def score_generic(entry: dict, x: dict, args, run_id: str, fout, rng: random.Ran
         else:
             scores_kept.append(score)
         uid = f"{ds}:{split}:{idx:08d}"
-        fout.write(json.dumps(dict(uid=uid, dataset=ds, split=split, row_idx=idx, source_id=None, episode_id=None, step=None,
+        suid = dl.source_uid(ds, split, rel, pos)
+        fout.write(json.dumps(dict(uid=uid, dataset=ds, split=split, row_idx=idx, source_uid=suid, step_uid=suid, src_file=rel, src_pos=pos,
+                                   source_id=None, episode_id=None, step=None, dataset_type=rr.dty.type_of(ds),
+                                   unit_type=rr.dty.unit_type(ds, r if isinstance(r, dict) else None, rel),
                                    row_sha1=hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()[:16], domain=domain, rules=cases,
                                    not_applied=[], penalty=sum(c["points"] or 0 for c in cases), score=score, grade=grade,
                                    critical_cases=crit, weight=WEIGHT[grade], schema=SCHEMA_VERSION, run_id=run_id,
@@ -343,7 +406,8 @@ def score_generic(entry: dict, x: dict, args, run_id: str, fout, rng: random.Ran
              mean_score_kept=round(sum(scores_kept) / len(scores_kept), 2) if scores_kept else None,
              kept_rows_AB=grades["A"] + grades["B"], top_critical=dict(crit_c.most_common(5)), errors={}, unnamed_click_rate=None,
              seconds=round(time.time() - t0, 1), auto_status=x.get("auto_status"), text_fields=tf.plan_desc(plan), text_plan=plan,
-             rule_set="N")
+             rule_set="N", dataset_type=rr.dty.type_of(ds), route=x.get("route"), rules_skipped=sorted(skip_rules) or None,
+             input=dict(source=spec.get("source"), files=[f.name for f in sp[split]][:20], n_files=len(sp[split]), row_filter=spec.get("row_filter") or None))
     d["decision"], d["hold_reasons"] = decision(d)   # 12/28 하영님: N 데이터셋도 B · G 와 같은 판정 (예전엔 늘 "보류 (trajectory 아님 후보)")
     log.info("[%s] 일반 규칙: A %d · B %d · C %d · drop %d (센 열 %s)", ds, *d["grades"].values(), d["text_fields"] or "없음!")
     for c in cases_out:
@@ -404,7 +468,7 @@ def cmd_check(args):
                 print(f"  {k}: {str(v)[:120]!r}")
         return
     cfg = rr.ADAPTERS.get(ds)
-    print("걸리는 규칙:", ", ".join(sa.rules_of(cfg)) if cfg else "(내장 PLAN)")
+    print("걸리는 규칙:", ", ".join(sa.rules_of(cfg, rr.dty.target_type(ds))) if cfg else "(내장 PLAN)")
     for st in steps:
         print(f"\n[행 {st['idx']}]")
         print(sa.preview(st))
@@ -582,7 +646,7 @@ def _task(t) -> dict:
                     c = next((c for c in r["cases"] if c["case"] == case), {})
                     res["picks"].append(dict(uid=uid, dataset=cds, rule=c.get("rule", "A"), case=case,
                                              points="의심" if c.get("review") else "치명" if c.get("critical") else c.get("points", 0),
-                                             note=note, **excerpt(cds, r["rows"][i])))
+                                             note=note, **excerpt(cds, r["rows"][r["steps"][i]["src"]], r["steps"][i])))
             return res
     except DatasetTimeout as ex:
         log.error("[%s] 시간 초과 (%s) → 건너뜀. --dataset-timeout 을 늘리거나 --limit 을 줄여 이 데이터셋만 다시", ds, ex)
@@ -752,7 +816,8 @@ def cmd_score(args):
         if back:
             log.info("예전 실행이 자동 adapter 로 쓴 %d개를 다시 등록 (B9 사전을 전체 실행과 맞춤)", len(back))
     if not args.no_auto:
-        missing = [e for e in entries if not rr.supported(e["id"]) and e.get("path")]
+        # 12/28: 유형이 정해진 E · S · X · pending 은 자동 추정을 안 한다 (경로가 유형으로 정해짐). 미분류 · T 만
+        missing = [e for e in entries if not rr.supported(e["id"]) and e.get("path") and (args.no_types or rr.dty.type_of(e["id"]) in (rr.dty.UNCLASSIFIED, "T"))]
         if missing:
             import stage2_autoconfig as ac
             log.info("adapter 없는 %d개를 열 이름 · 값 모양으로 자동 추정합니다 (앞 %d행씩, 표본에 실제로 돌려 확인)", len(missing), AUTO_ROWS)
@@ -772,8 +837,30 @@ def cmd_score(args):
             log.warning("자동 adapter: 사용 %d · 확인 필요 %d · 제외 후보 %d → %s (사용된 것은 summary 의 adapter_source=auto)",
                         c["ok"], c["review"], c["skip"], out / "adapters.auto.md")
     todo, skipped = [], []
+    n_types = rr.dty.load(args.types) if args.types else len(rr.dty.load())
+    log.info("데이터셋 유형 (dataset_types.csv): %d개 등록. 경로 = T → B · G (adapter) / E → N / S → N (N6 뺌) / X · 분류 보류 → 점수 안 매김 (품질 drop 아님)",
+             n_types if isinstance(n_types, int) else len(n_types))
+    route_c = collections.Counter()
     for e in entries:
-        if not rr.supported(e["id"]):
+        rt, why = rr.dty.route(e["id"], rr.supported(e["id"]))
+        if args.no_types:
+            rt, why = ("traj", "") if rr.supported(e["id"]) else ("auto", "")
+        route_c[rt] += 1
+        typ = rr.dty.type_of(e["id"])
+        if rt in ("skip_x", "skip_pending"):
+            skipped.append(dict(type="dataset", run_id=run_id, dataset=e["id"], domain=_dom(e), dataset_type=typ, route=rt,
+                                decision="범위 밖 (X)" if rt == "skip_x" else "분류 보류", hold_reasons=[why]))
+            continue
+        if rt in ("generic", "generic_s"):
+            if not e.get("path"):
+                skipped.append(dict(type="dataset", run_id=run_id, dataset=e["id"], domain=_dom(e), decision="폴더 없음", hold_reasons=[]))
+                continue
+            skipped.append(dict(type="dataset", run_id=run_id, dataset=e["id"], domain=_dom(e), dataset_type=typ, route=rt,
+                                decision=HOLD_NOT_TRAJ, skip_rules=["N6"] if rt == "generic_s" else [], hold_reasons=[why]))
+            continue
+        if rt == "traj" and not rr.supported(e["id"]):
+            rt = "auto"
+        if rt == "auto":
             ar = auto_res.get(e["id"])
             # 관찰(AXTree · HTML · 텍스트 표식)이 어느 열에도 없으면 trajectory 가 아닐 가능성이 크다 (QA · 과제 목록 · 변환 쌍).
             # 제외하지 않고 보류로 둔다 (Stage 3 에서 LLM 으로 Mid-Training 에 쓸 만한지 볼 수 있게).
@@ -782,7 +869,7 @@ def cmd_score(args):
             kind = HOLD_NOT_TRAJ if not_traj else "adapter 없음"
             why = [kind] + ([f"자동 추정 {ar['status']}: " + "; ".join(ar["reasons"])] if ar else []) \
                 + (["하영님 확인(12/14): HTML 변환 · 추출 · 정리 작업이라 trajectory 아님"] if e["id"] in NOT_TRAJECTORY_REVIEWED else [])
-            skipped.append(dict(type="dataset", run_id=run_id, dataset=e["id"], domain=_dom(e), decision=kind,
+            skipped.append(dict(type="dataset", run_id=run_id, dataset=e["id"], domain=_dom(e), decision=kind, dataset_type=typ, route="auto",
                                 auto_status=ar["status"] if ar else None, hold_reasons=why))
             log.debug("[%s] adapter 없음", e["id"])
         elif not e.get("path"):
@@ -790,6 +877,7 @@ def cmd_score(args):
             log.warning("[%s] 폴더를 못 찾음", e["id"])
         else:
             todo.append(e)
+    log.info("경로: %s", ", ".join(f"{k} {v}" for k, v in sorted(route_c.items())))
     no_ad = [x for x in skipped if x["decision"] in ("adapter 없음", HOLD_NOT_TRAJ)]
     n_hold = sum(x["decision"] == HOLD_NOT_TRAJ for x in no_ad)
     if no_ad:
@@ -980,6 +1068,8 @@ def main(argv=None):
     s.add_argument("--min-avail-gb", type=float, default=200,
                    help="서버 여유 메모리(MemAvailable)가 이 값(GB)보다 작으면 새 데이터셋을 시작하지 않고 기다림 (기본 200, 0 이면 끔)")
     s.add_argument("--no-generic", action="store_true", help="trajectory 아님 후보에 N 규칙 (N1–N11) 을 걸지 않음")
+    s.add_argument("--types", type=Path, help="데이터셋 유형 설정 (기본: scripts/dataset_types.csv)")
+    s.add_argument("--no-types", action="store_true", help="유형으로 경로를 고르지 않음 (12/27 까지의 경로: adapter 있으면 B · G, 없으면 자동 추정 · N)")
     s.add_argument("--no-auto", action="store_true", help="adapter 없는 데이터셋의 자동 추정을 끔 (기본: 추정해서 ok 인 것만 씀)")
     s.add_argument("--list", type=Path, help="Stage 1 없이 돌릴 때 데이터셋 목록 (data_loader.py 형식)")
     s.add_argument("--data-root", type=Path)
