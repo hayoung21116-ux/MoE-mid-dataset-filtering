@@ -7,6 +7,7 @@ images with `IMAGE_IGNORE`). Now we also need data that comes **with screenshots
 - Metadata comes from the Hugging Face API on 12/24: license tag, gated, total repo size (`treesize`, images included).
 - "no tag" means the HF card has no license tag. Check the card or paper before Stage 1.
 - Nothing here has been downloaded or scored yet.
+- **12/28:** sections 1 and 2 were added to `download_datasets.py` as `gui-image-traj` and `gui-image-ground` (videos stay commented out). Run with `--category gui-image`.
 
 ## 1. Trajectories (screenshot + action per step), main candidates
 

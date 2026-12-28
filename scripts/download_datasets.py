@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """mid-training-dataset-survey.html 의 Table 1(포함 후보) Hugging Face 데이터셋을 받는 스크립트.
 
-- 지금은 browser-use · gui-agent 두 카테고리만 받는다. Search·Tool-use · Code · Math·Reasoning 은 주석 처리했다.
+- 지금은 browser-use · gui-agent 와 이미지 카테고리 gui-image-traj · gui-image-ground (12/28) 를 받는다. Search·Tool-use · Code · Math·Reasoning 은 주석 처리했다.
 - 저장 위치: <root>/browser-use/<owner>__<name>, <root>/gui-agent/<owner>__<name>
 - 이미 받은 데이터셋(ALREADY_DOWNLOADED, 2026-12-10 두 폴더의 ls 기준)은 목록에서 뺐다.
   저장 폴더에 같은 이름의 폴더가 이미 있어도(.complete 표시가 없어도) 건너뛴다. 이어 받으려면 --resume.
@@ -9,6 +9,8 @@
 - 데이터셋 하나가 --max-gb(기본 20GB)를 넘으면 건너뛴다.
   건너뛴 큰 데이터셋은 --big head 로 앞쪽 파일만(--head-gb, 기본 5GB) 받을 수 있다(토큰 수 샘플링용).
 - LLM(텍스트) 전용이라 이미지·영상·음성 파일(IMAGE_IGNORE)은 기본으로 받지 않는다. --with-media 로 해제.
+- gui-image-traj · gui-image-ground 는 이미지가 목적이라 이미지를 받고, --category 나 --only 로 이름을 댔을 때만 받는다.
+  크기가 커서 (대부분 100GB 이상) --max-gb 를 올리거나 --big head 를 쓴다.
 - gated 데이터셋은 HF 에서 접근 신청이 승인되어야 받을 수 있다. 실패해도 다음으로 넘어가고 마지막에 목록을 보여 준다.
 - 중단 후 --resume 으로 다시 실행하면 이어 받는다(완료된 것은 .complete 표시로 건너뜀).
 
@@ -19,6 +21,8 @@
     python download_datasets.py --root ... --run --category gui-agent --max-gb 50
     python download_datasets.py --root ... --run --only spine --big head
     python download_datasets.py --list          # 목록만
+    python download_datasets.py --root ... --category gui-image --list               # 이미지 GUI 목록 (traj + ground)
+    python download_datasets.py --root ... --run --category gui-image-traj --max-gb 200
 """
 import argparse, fnmatch, json, os, sys, time
 from pathlib import Path
@@ -97,6 +101,10 @@ ALREADY_DOWNLOADED = {x.lower() for x in [
 
 # 받지 않는 파일: LLM(텍스트) 전용이라 이미지·영상·음성은 제외
 IMAGE_IGNORE = ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.bmp", "*.mp4", "*.mov", "*.avi", "*.mkv", "*.mp3", "*.wav"]
+# 이미지 데이터셋 카테고리 (12/28). 이 카테고리는 IMAGE_IGNORE 를 쓰지 않고 (이미지가 목적),
+# --category 나 --only 로 이름을 댔을 때만 받는다 (예전처럼 옵션 없이 돌려도 큰 이미지 데이터가 딸려 오지 않게).
+MEDIA_CATEGORIES = ("gui-image-traj", "gui-image-ground")
+ALL_CATEGORIES = ("browser-use", "gui-agent") + MEDIA_CATEGORIES
 
 # (이름, 카테고리(=저장 폴더), repo id, allow_patterns, ignore_patterns, 비고, 예상 GB(이미지·영상 제외))
 # ALREADY_DOWNLOADED 에 있는 항목은 목록에 남아 있어도 건너뛴다.
@@ -242,6 +250,55 @@ DATASETS = [
     ('AITZ', 'gui-agent', 'xwm/AITZ', ["*"], [], '', 0.86),
     ('macosworld_intel', 'gui-agent', 'yangpei-comp/macosworld_intel', ["*"], [], '', 315.11),
     ('AMEX', 'gui-agent', 'Yuxiang007/AMEX', ["*"], [], '', 93.6),
+    # ---- gui-image-traj (12/28 하영님 요청: 이미지 있는 trajectory, docs/gui-image-datasets-survey.md 1절)
+    # 이미지를 기본으로 받는다 (MEDIA_CATEGORIES). 예상 GB 는 이미지 포함 (12/24 HF treesize, ignore 반영).
+    ('GUI-Odyssey', 'gui-image-traj', 'OpenGVLab/GUI-Odyssey', ["*"], ['zips/screenshots_*'], '12/10 에 "스크린샷뿐" 으로 뺐던 것. zips/ 는 screenshots/ 와 같은 것이라 뺌. hflqf88888/GUIOdyssey 와 같은 데이터', 86.5),
+    ('OS-Genesis-mobile-data', 'gui-image-traj', 'OS-Copilot/OS-Genesis-mobile-data', ["*"], [], 'MIT. web 부분은 이미 있음', 2.7),
+    ('GUIAct', 'gui-image-traj', 'yiye2023/GUIAct', ["*"], [], 'apache-2.0. web + Android', 16.5),
+    ('PC-Agent-E', 'gui-image-traj', 'henryhe0123/PC-Agent-E', ["*"], [], 'MIT. Windows 사람 trajectory 312개', 1.6),
+    ('UI-Genie-Agent-16k', 'gui-image-traj', 'HanXiao1999/UI-Genie-Agent-16k', ["*"], [], 'MIT', 6.9),
+    ('Uni-GUI-OpenMobile', 'gui-image-traj', 'UI-MOPD/Uni-GUI-OpenMobile', ["*"], [], 'apache-2.0', 9.4),
+    ('Uni-GUI-Mobile', 'gui-image-traj', 'UI-MOPD/Uni-GUI-Mobile', ["*"], [], 'apache-2.0. AndroidControl 로 만든 것인지 확인', 6.9),
+    ('CMGUI', 'gui-image-traj', 'alibabagroup/CMGUI', ["*"], ['*test*'], 'cc-by-4.0. test (bench) 는 뺌. 스크린샷은 분할 zip', 170.7),
+    ('LearnGUI', 'gui-image-traj', 'lgy0404/LearnGUI', ["*"], ['online/*'], 'apache-2.0. online (bench) 은 뺌. 스크린샷은 분할 zip', 24.8),
+    ('ScaleCUA-Data', 'gui-image-traj', 'OpenGVLab/ScaleCUA-Data', ["*"], [], 'license 태그 없음, 카드 확인', 1068.6),
+    ('ProCUA-SFT', 'gui-image-traj', 'nvidia/ProCUA-SFT', ["*"], [], 'cc-by-4.0. tar 묶음', 916.1),
+    ('MolmoWeb-HumanTrajs', 'gui-image-traj', 'allenai/MolmoWeb-HumanTrajs', ["*"], [], 'license 태그 없음', 183.1),
+    ('MolmoWeb-SyntheticTrajs', 'gui-image-traj', 'allenai/MolmoWeb-SyntheticTrajs', ["*"], [], 'license 태그 없음', 283.8),
+    ('MolmoWebMix2', 'gui-image-traj', 'allenai/MolmoWebMix2', ["*"], [], 'odc-by. 위 MolmoWeb 둘을 담고 있을 수 있음, 확인', 197.2),
+    ('GUI-Net-1M', 'gui-image-traj', 'Bofeee5675/GUI-Net-1M', ["*"], [], 'apache-2.0. TongUI', 569.8),
+    ('aguvis-stage2', 'gui-image-traj', 'xlangai/aguvis-stage2', ["*"], [], 'apache-2.0. re-pack (AitW · AndroidControl · Mind2Web · AMEX · AitZ · GUIAct · GUI-Odyssey)', 167.8),
+    ('Multimodal-Mind2Web', 'gui-image-traj', 'osunlp/Multimodal-Mind2Web', ["*"], ['data/test_*'], 'openrail. osunlp/Mind2Web 과 같은 과제 + 스크린샷. test 뺌', 7.58),
+    ('Hcompany-trajectories', 'gui-image-traj', 'Hcompany/trajectories', ["*"], [], 'apache-2.0. 1K 미만', 2.7),
+    ('MobileAgent-SFT-FullMix', 'gui-image-traj', 'experimentalmachines/MobileAgent-SFT-FullMix', ["*"], [], 'license other. 공개 데이터 re-pack 인지 확인', 19.1),
+    # 영상 데이터 (하영님 결정 대기, survey 5절)
+    # ('VideoCUA', 'gui-image-traj', 'ServiceNow/VideoCUA', ["*"], [], 'MIT. 영상', 26.1),
+    # ('computer-use-large', 'gui-image-traj', 'markov-ai/computer-use-large', ["*"], [], 'cc-by-4.0. 영상', 855.7),
+    # ---- gui-image-ground (12/28 하영님 요청: 이미지 있는 grounding, survey 2절)
+    ('OS-Atlas-data', 'gui-image-ground', 'OS-Copilot/OS-Atlas-data', ["*"], [], 'apache-2.0', 816.1),
+    ('aguvis-stage1', 'gui-image-ground', 'xlangai/aguvis-stage1', ["*"], [], 'apache-2.0. re-pack', 180.3),
+    ('Jedi', 'gui-image-ground', 'xlangai/Jedi', ["*"], [], 'apache-2.0. desktop', 99.2),
+    ('Aria-UI_Data', 'gui-image-ground', 'Aria-UI/Aria-UI_Data', ["*"], [], 'apache-2.0', 174.3),
+    ('GroundCUA', 'gui-image-ground', 'ServiceNow/GroundCUA', ["*"], [], 'MIT. desktop', 22.5),
+    ('DeskForge-1M', 'gui-image-ground', 'docling-project/DeskForge-1M', ["*"], [], 'MIT. desktop', 1143.1),
+    ('AutoGUI-v1-702k', 'gui-image-ground', 'AutoGUI/AutoGUI-v1-702k', ["*"], [], 'cc-by-4.0', 136.8),
+    ('MultiUI', 'gui-image-ground', 'neulab/MultiUI', ["*"], [], 'odc-by. gated auto', 954.7),
+    ('MolmoWeb-SyntheticGround', 'gui-image-ground', 'allenai/MolmoWeb-SyntheticGround', ["*"], [], 'odc-by', 87.8),
+    ('MolmoWebMix2-Grounding', 'gui-image-ground', 'allenai/MolmoWebMix2-Grounding', ["*"], [], 'odc-by', 20.2),
+    ('DragOn', 'gui-image-ground', 'Hcompany/DragOn', ["*"], [], 'apache-2.0. drag', 61.5),
+    ('GUI-Drag-dataset', 'gui-image-ground', 'osunlp/GUI-Drag-dataset', ["*"], [], 'apache-2.0. drag', 26.8),
+    ('breakpoint-grounding-5m', 'gui-image-ground', 'BreakpointAI/breakpoint-grounding-5m', ["*"], [], 'cc-by-4.0', 8.6),
+    ('GUIEnv', 'gui-image-ground', 'yiye2023/GUIEnv', ["*"], [], 'apache-2.0', 22.6),
+    ('GUIChat', 'gui-image-ground', 'yiye2023/GUIChat', ["*"], [], 'apache-2.0. 화면 QA 대화', 7.6),
+    ('GUI-Actor-Data', 'gui-image-ground', 'cckevinn/GUI-Actor-Data', ["*"], [], 'license 태그 없음. re-pack', 437.6),
+    ('GTA1-grounding', 'gui-image-ground', 'Salesforce/grounding_dataset', ["*"], [], 'license 태그 없음', 34.7),
+    ('agent-grounding-data', 'gui-image-ground', 'mlfoundations-cua-dev/agent-grounding-data', ["*"], [], 'license 태그 없음. re-pack', 460.4),
+    ('ShowUI-desktop', 'gui-image-ground', 'showlab/ShowUI-desktop', ["*"], [], 'license 태그 없음', 0.5),
+    ('ShowUI-web', 'gui-image-ground', 'showlab/ShowUI-web', ["*"], [], 'license 태그 없음', 43.8),
+    ('wave-ui', 'gui-image-ground', 'agentsea/wave-ui', ["*"], [], 'license 태그 없음', 3.4),
+    ('wave-ui-25k', 'gui-image-ground', 'agentsea/wave-ui-25k', ["*"], [], 'license 태그 없음', 10.6),
+    ('GUIMid', 'gui-image-ground', 'hkust-nlp/GUIMid', ["*"], [], 'MIT. GUI mid-training 묶음', 44.4),
+    ('AndroidCode', 'gui-image-ground', 'GD-ML/AndroidCode', ["*"], [], 'MIT. world model 용 화면-action 쌍', 0.6),
     # ---- Search·Tool-use (12/10: 지금은 받지 않음)
     # ('Toucan-1.5M', 'Search·Tool-use', 'Agent-Ark/Toucan-1.5M', ["*"], [], '', 21.81),
     # ('Dolci-Instruct-SFT-Tool-Use', 'Search·Tool-use', 'allenai/Dolci-Instruct-SFT-Tool-Use', ["*"], [], '', 0.79),
@@ -396,18 +453,23 @@ def match(path, allow, ignore):
 def plan_files(api, repo, allow, ignore, token):
     info = api.dataset_info(repo, files_metadata=True, token=token)
     files = [(s.rfilename, s.size or 0) for s in (info.siblings or [])]
+    if len(files) >= 100_000:
+        # siblings 는 100,000개에서 잘린다 (12/28 GUI-Odyssey 에서 확인). 그때는 tree 를 다 읽는다 (느림).
+        from huggingface_hub.hf_api import RepoFile
+        files = [(f.path, f.size or 0) for f in api.list_repo_tree(repo, recursive=True, repo_type="dataset", token=token)
+                 if isinstance(f, RepoFile)]
     return [(f, n) for f, n in sorted(files) if match(f, allow, ignore)]
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--root", default="./mid_training_datasets", help="저장 폴더 (아래에 browser-use/, gui-agent/)")
+    ap.add_argument("--root", default="./mid_training_datasets", help="저장 폴더 (아래에 카테고리별 폴더)")
     ap.add_argument("--run", action="store_true", help="실제로 받기 (없으면 계획만 출력)")
     ap.add_argument("--list", action="store_true", help="목록만 출력하고 끝")
     ap.add_argument("--max-gb", type=float, default=20, help="데이터셋 하나의 상한 GB (기본 20)")
     ap.add_argument("--big", choices=["skip", "head"], default="skip", help="상한을 넘는 것: 건너뜀 / 앞쪽 파일만")
     ap.add_argument("--head-gb", type=float, default=5, help="--big head 일 때 받을 GB (기본 5)")
-    ap.add_argument("--category", action="append", help="카테고리 이름 일부: browser-use / gui-agent (여러 번 가능)")
+    ap.add_argument("--category", action="append", help="카테고리 이름 일부: browser-use / gui-agent / gui-image-traj / gui-image-ground (여러 번 가능)")
     ap.add_argument("--only", action="append", help="이름·repo id 일부 (여러 번 가능)")
     ap.add_argument("--with-media", action="store_true", help="이미지·영상·음성도 받기")
     ap.add_argument("--include-gated", action="store_true", help="gated 로 표시된 것도 시도(기본: 시도함, 실패 시 기록)")
@@ -426,17 +488,20 @@ def main():
             continue
         if a.only and not any(o.lower() in (name + " " + repo).lower() for o in a.only):
             continue
+        media = cat in MEDIA_CATEGORIES
+        if media and not (a.category or a.only):
+            continue  # 이미지 카테고리는 이름을 댔을 때만
         # 두 카테고리 어느 폴더에든 이미 있으면 건너뜀 (손으로 받았거나 폴더를 옮긴 경우)
         folder = repo.replace("/", "__")
-        found = [c for c in ("browser-use", "gui-agent") if (root / c / folder).exists()]
+        found = [c for c in ALL_CATEGORIES if (root / c / folder).exists()]
         if found and not a.resume and not (root / cat / folder / ".complete").exists():
             skipped.append((repo, f"폴더 있음: {found[0]}/{folder}")); continue
-        sel.append((name, cat, repo, allow, ignore + ([] if a.with_media else IMAGE_IGNORE), note, est))
+        sel.append((name, cat, repo, allow, ignore + ([] if (a.with_media or media) else IMAGE_IGNORE), note, est))
 
     if a.list:
         for name, cat, repo, _, _, note, est in sel:
             print(f"{cat:12s} {repo:60s} {est:9.2f} GB  {note}")
-        print(f"\n{len(sel)}개, 예상 합계 {sum(s[6] for s in sel):.0f} GB (이미지·영상 제외). 이미 받아서 뺀 것 {len(skipped)}개")
+        print(f"\n{len(sel)}개, 예상 합계 {sum(s[6] for s in sel):.0f} GB (gui-image-* 는 이미지 포함, 나머지는 제외). 이미 받아서 뺀 것 {len(skipped)}개")
         return
 
     global OVERALL
