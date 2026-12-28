@@ -107,6 +107,8 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 3. 지금 상태 (2026-12-28)
 
+- **이미지 GUI 데이터를 `download_datasets.py` 에 넣음 (12/28, 하영님 결정).** `gui-image-traj` 19개 · `gui-image-ground` 24개, 이미지 포함, `--category gui-image` 로만 받음. 계획 합계 8,540GB. 사내에서 아직 안 받음. Stage 1 · 2 adapter 없음. `DECISIONS.md` 12/28.
+
 - **Phase 1 (12/28 하영님 요청): 유형 T/E/S/X · 파일 선택 · adapter · step 매핑.** 보고서 `docs/phase1-types-adapters.md`. 유형 설정 `scripts/dataset_types.csv` (113개) 로 Stage 2 경로를 고른다. MT-Mind2Web step 귀속 버그를 고쳤고 Stage 2 레코드는 step 단위 (source_uid · step_uid · turn · action). adapter 오류 · 근거 없음은 평가 보류 (등급 아님). Stage 3 는 같은 파일 · 위치 · adapter 로 같은 step 을 읽는다. 사내 실데이터 확인 전 (TODO "Phase 1 뒤").
 
 - **viewer 데이터셋 표에 trajectory 칸 (12/28 하영님):** trajectory / 아님 (추정) / 모름 + 필터.
