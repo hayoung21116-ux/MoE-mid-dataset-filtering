@@ -61,7 +61,7 @@
 | `Nanbeige/ToolMind-Web-QA` | traj | 중간 | A×C hallucinated_reasoning 131 (추론 · tool call 있음) |
 | `neulab/agent-data-collection` | traj | 낮음 | agent 데이터 모음 — 여러 agent 데이터 모음. 확인 못 함 |
 | `oottyy/Synatra` | traj | 높음 | adapters.json |
-| `OpenHandsCommunity/eval-output-miniwob` | traj | 중간 | eval 실행 기록 (벤치마크 결과라 R2 에서 볼 것) |
+| `OpenHandsCommunity/eval-output-miniwob` | traj | 중간 | eval 실행 기록 (벤치마크 결과라 B2 에서 볼 것) |
 | `OpenResearcher/OpenResearcher-Dataset` | traj | 중간 | analysis · final 채널이 있는 search agent trace (A×C stuck · wasted) |
 | `OS-Copilot/OS-Genesis-web-data` | traj | 중간 | OS-Genesis 는 역합성 trajectory |
 | `osanseviero/browser-actions` | traj | 낮음 | 이름 (actions) — q2·q5 null 100%, none 12. action 목록? |
@@ -124,9 +124,9 @@
 | `Mozilla/smart-form-fill-relevant-tabs` | action 없음 | 중간 | [페이지·HTML·화면] 관련 탭 고르기 |
 | `QuantumNGP/NL-E2E-Cypress-Playwright` | action 없음 | 중간 | [코드 생성 등] 자연어 → 테스트 코드 |
 | `QuantumNGP/user-story-playwright` | action 없음 | 중간 | [코드 생성 등] user story → playwright 코드 |
-| `ST-WebAgentBench/st-webagentbench` | action 없음 | 중간 | [과제·QA 만] 벤치마크 과제 (R2 대상) |
+| `ST-WebAgentBench/st-webagentbench` | action 없음 | 중간 | [과제·QA 만] 벤치마크 과제 (B2 대상) |
 | `VeduisWeb/wcag-2-2-html-fail-pass-pairs` | action 없음 | 높음 | [페이지·HTML·화면] 접근성 통과/실패 HTML 쌍 |
-| `WebArena-Pro/WebArena-Pro` | action 없음 | 중간 | [과제·QA 만] 벤치마크 과제 (R2 대상) |
+| `WebArena-Pro/WebArena-Pro` | action 없음 | 중간 | [과제·QA 만] 벤치마크 과제 (B2 대상) |
 | `williambrach/html-boilerplate-labeled` | action 없음 | 높음 | [페이지·HTML·화면] HTML boilerplate 라벨 |
 | `WootzappLab/browser-agent-tasks` | action 없음 | 높음 | [과제·QA 만] q1≤1 100% |
 | `X-LANCE/WebSRC_v1.0` | action 없음 | 높음 | [페이지·HTML·화면] 웹 페이지 독해 QA (zip 안 html · csv) |

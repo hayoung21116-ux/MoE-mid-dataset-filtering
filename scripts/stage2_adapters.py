@@ -4,7 +4,7 @@ adapters.json 형식 (데이터셋 id → 설정)::
 
     "saital/browser-agent-phase1-sft-action-only": {
       "messages": "messages",                       # chat 형식이면 메시지 목록이 있는 열 (없으면 flat 형식)
-      "obs_kind": "ax",                             # ax | html | text  (관찰 형식. R2 · R6 · R8 이 이걸로 노드를 읽는다)
+      "obs_kind": "ax",                             # ax | html | text  (관찰 형식. B2 · B6 · B8 이 이걸로 노드를 읽는다)
       "instruction": {"msg": "last_user", "regex": "Goal:\\s*(.*?)\\n"},
       "obs":         {"msg": "last_user", "regex": "Recent history:.*?\\n(.*)", "flags": "s"},
       "action":      {"msg": "last_assistant"},         # 또는 {"path": "output", "target_regex": "...", "loose_regex": "..."}
@@ -17,14 +17,14 @@ adapters.json 형식 (데이터셋 id → 설정)::
   regex       (선택) 그 텍스트에 적용할 정규식. group 1 (없으면 전체 match) 을 쓴다
   flags       (선택) regex 플래그 문자: s(dotall) m(multiline) i(ignorecase)
   all         (선택) true 면 regex 가 여러 번 맞은 것을 list 로
-  target_regex (action 만) raw 에서 action 문자열을 뽑는 정규식. 안 맞으면 R1 치명(R1-d2)
-  loose_regex  (action 만) target_regex 가 안 맞을 때 느슨하게 읽는 정규식. 맞으면 R1-b (-10)
+  target_regex (action 만) raw 에서 action 문자열을 뽑는 정규식. 안 맞으면 B1 치명(B1-d2)
+  loose_regex  (action 만) target_regex 가 안 맞을 때 느슨하게 읽는 정규식. 맞으면 B1-b (-10)
   json_decode (선택) 값이 JSON 으로 감싼 문자열이면 한 번 풀기
 
 선택 항목: "files": ["a.jsonl"] 을 주면 폴더 안에서 그 파일만 읽는다 (데이터가 아닌 json 이 같이 있을 때).
 선택 항목: "expand": {"outer": "turns", "inner": "actions"} 를 주면 한 행 안에 중첩된 turn · action 마다 step 하나로 펼친 뒤 읽는다 (MT-Mind2Web 꼴).
   펼친 행의 경로: `turn.<turn 의 열>`, `act.<action 의 열>`, `aligned.<turn 안에서 action 과 길이가 같은 list 열의 해당 원소>`, `prev_reprs`(앞선 action 들, 줄바꿈으로 이어 붙임 — history 용).
-선택 항목: "rules": ["R2", "R6", ...] 를 주면 그 규칙만 건다. 없으면 obs_kind 로 기본 규칙을 고른다.
+선택 항목: "rules": ["B2", "B6", ...] 를 주면 그 규칙만 건다. 없으면 obs_kind 로 기본 규칙을 고른다.
 """
 from __future__ import annotations
 
@@ -32,8 +32,8 @@ import json
 import re
 from pathlib import Path
 
-DEFAULT_RULES = ["R1", "R2", "R4", "R6", "R7", "R8", "R9"]   # R1 은 "action" 설정이 있을 때만 의미가 있다
-OBS_KINDS = ("ax", "html", "text")   # text: WebShop [SEP] · Playwright aria 같은 텍스트 관찰. 노드를 못 읽어 R2 는 안 걸리고 R8 은 길이만 본다
+DEFAULT_RULES = ["B1", "B2", "B4", "B6", "B7", "B8", "B9"]   # B1 은 "action" 설정이 있을 때만 의미가 있다
+OBS_KINDS = ("ax", "html", "text")   # text: WebShop [SEP] · Playwright aria 같은 텍스트 관찰. 노드를 못 읽어 B2 는 안 걸리고 B8 은 길이만 본다
 ROLE_MAP = {"human": "user", "gpt": "assistant", "bot": "assistant", "model": "assistant"}
 ROLE_KEYS, CONTENT_KEYS = ("role", "from"), ("content", "value")
 FLAGS = {"s": re.S, "m": re.M, "i": re.I}
@@ -172,7 +172,7 @@ def adapt_row(ds: str, cfg: dict, i: int, r: dict) -> dict:
             a = cfg["action"]
             m = re.search(a["target_regex"], raw, re.S)
             target = (m.group(1) if m and m.groups() else m.group(0)) if m else ""
-            if not target and a.get("loose_regex"):  # 엄격한 형식은 아니지만 action 으로 읽을 수 있음 → R1-b (-10)
+            if not target and a.get("loose_regex"):  # 엄격한 형식은 아니지만 action 으로 읽을 수 있음 → B1-b (-10)
                 m = re.search(a["loose_regex"], raw, re.S)
                 target = (m.group(1) if m and m.groups() else m.group(0)).strip() if m else ""
                 loose = bool(target)
@@ -205,7 +205,7 @@ def expand_rows(cfg: dict, rows: list[dict]) -> list[dict]:
 
 def rules_of(cfg: dict) -> list[str]:
     rules = cfg.get("rules") or DEFAULT_RULES
-    return [x for x in rules if x != "R1" or cfg.get("action")]   # action 설정이 없으면 R1 은 판단할 근거가 없다
+    return [x for x in rules if x != "B1" or cfg.get("action")]   # action 설정이 없으면 B1 은 판단할 근거가 없다
 
 
 def preview(step: dict, width: int = 300) -> str:

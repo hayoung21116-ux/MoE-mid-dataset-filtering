@@ -9,13 +9,13 @@ LLM 을 부르지 않는다. stage2_rows.jsonl 을 읽고 고른 행의 목록�
 데이터셋마다 묶음 (한 행이 여러 묶음에 들 수 있고, 후보 파일에는 한 번만 쓴다):
 
     묶음          대상                                   양 (기본)      갈래
-    review        등급 review (의심 케이스, 지금 R9-f)    전부, 최대 1000  살리기
-    fix           LLM 으로 고칠 수 있는 케이스 (R3-d −20 · R9-f)  전부      살리기
+    review        등급 review (의심 케이스, 지금 B9-f)    전부, 최대 1000  살리기
+    fix           LLM 으로 고칠 수 있는 케이스 (B3-d −20 · B9-f)  전부      살리기
     bc            등급 B · C                             전부, 최대 1000  등급
     a_sample      등급 A                                 무작위 200      규칙 검증
     drop:<케이스>  확정 치명 케이스마다 (-ERR 제외)         무작위 50       규칙 검증
     heur:<케이스>  휴리스틱 케이스마다 (감점이 있는 것)       무작위 50       규칙 검증
-    judge:<케이스> --judge-cases 로 준 케이스 (R5-c 등, 결정 대기) 전부, 최대 1000  등급
+    judge:<케이스> --judge-cases 로 준 케이스 (B5-c 등, 결정 대기) 전부, 최대 1000  등급
 
 표본은 episode 단위로 퍼뜨린다: episode 를 섞고 episode 마다 한 행씩 돌아가며 뽑는다.
 episode 열이 없는 데이터셋은 행 하나를 episode 하나로 본다.
@@ -36,6 +36,13 @@ import os
 import random
 import sys
 from pathlib import Path
+import re
+
+OLD_R = re.compile(r'"R(1[0-3]|[1-9])(?=[-"])')   # 12/28: 규칙 R → B (browser-use). 예전 Stage 2 결과의 "R1-a" 를 B 로 읽는다
+
+
+def old_r(line: str) -> str:
+    return OLD_R.sub(r'"B\1', line)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data_loader as dl  # noqa: E402
@@ -44,7 +51,7 @@ log = logging.getLogger("stage3_pick")
 
 SCHEMA_VERSION = "stage3_pick.v1"
 # LLM 이 고치면 살릴 수 있는 치명 · 의심 케이스 (stage3-llm-judge.md 4절). Stage 2 에 fixable 표시가 생기면 그걸 쓴다
-FIXABLE_CASES = {"R3-d": "실패 run → 실제로 해낸 과제로 relabel", "R9-f": "깨진 instruction → 다시 쓰기"}
+FIXABLE_CASES = {"B3-d": "실패 run → 실제로 해낸 과제로 relabel", "B9-f": "깨진 instruction → 다시 쓰기"}
 DEFAULTS = dict(review_max=1000, bc_max=1000, a_n=200, drop_n=50, heur_n=50, judge_max=1000)
 BRANCH = {"review": "save", "fix": "save", "bc": "grade", "a_sample": "verify", "drop": "verify", "heur": "verify",
           "judge": "grade"}
@@ -95,7 +102,7 @@ def pick_dataset(rows: list[dict], args, rng: random.Random) -> dict[str, list[d
             by_case[c["case"]].append(r)
     b: dict[str, list[dict]] = {}
     b["review"] = spread_sample(by_grade["review"], args.review_max, rng)
-    # 고칠 수 있는 케이스가 있고, 그 밖의 확정 치명이 없는 행만 (R9-f 를 고쳐도 R1-d 가 있으면 못 살린다)
+    # 고칠 수 있는 케이스가 있고, 그 밖의 확정 치명이 없는 행만 (B9-f 를 고쳐도 B1-d 가 있으면 못 살린다)
     b["fix"] = [r for r in rows if any(c["case"] in FIXABLE_CASES for c in r["cases"])
                 and all(c["case"] in FIXABLE_CASES for c in r["cases"] if c["critical"])]
     b["bc"] = spread_sample(by_grade["B"] + by_grade["C"], args.bc_max, rng)
@@ -118,7 +125,7 @@ def read_paths(summary: Path) -> dict[str, str]:
     if summary.exists():
         with summary.open(encoding="utf-8") as f:
             for line in f:
-                d = json.loads(line)
+                d = json.loads(old_r(line))
                 if d.get("type") == "dataset" and d.get("path"):
                     paths[d["dataset"]] = d["path"]
     return paths
@@ -129,7 +136,7 @@ def iter_datasets(rows_file: Path):
     cur, buf, seen = None, [], set()
     with rows_file.open(encoding="utf-8") as f:
         for line in f:
-            rec = json.loads(line)
+            rec = json.loads(old_r(line))
             ds = rec["dataset"]
             if ds != cur:
                 if cur is not None:
@@ -175,7 +182,7 @@ def main(argv=None):
     ap.add_argument("--drop-n", type=int, default=DEFAULTS["drop_n"])
     ap.add_argument("--heur-n", type=int, default=DEFAULTS["heur_n"])
     ap.add_argument("--judge-max", type=int, default=DEFAULTS["judge_max"])
-    ap.add_argument("--judge-cases", default="", help="판정만 할 감점 케이스, 쉼표로 (예: R5-c,R2-b). 결정 대기라 기본은 없음")
+    ap.add_argument("--judge-cases", default="", help="판정만 할 감점 케이스, 쉼표로 (예: B5-c,B2-b). 결정 대기라 기본은 없음")
     ap.add_argument("--nice", type=int, default=10, help="CPU 우선순위를 낮춤 (기본 10, 0 이면 끔)")
     args = ap.parse_args(argv)
     args.judge_cases = {c.strip() for c in args.judge_cases.split(",") if c.strip()}

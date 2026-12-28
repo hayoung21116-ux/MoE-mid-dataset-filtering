@@ -67,7 +67,7 @@ runs/<Stage 1 실행>/
 python scripts/stage2_row_scores.py score --stage1 latest --dataset-timeout 10800 \
     --resume runs/<실행>/stage2/<MMDD-HHMM[-label]> --only "gui-wm/agentnet-success-v1,vyokky/GUI-360"
 # → 그 폴더의 stage2_rows.jsonl · stage2_summary.jsonl · verify_samples.csv 에서 두 데이터셋만 바뀐다.
-#   R9 사전은 전체 실행과 같은 데이터셋으로 만들어 점수가 같다. summary 에 type=resume 줄이 더해지고 로그는 이어 쓴다.
+#   B9 사전은 전체 실행과 같은 데이터셋으로 만들어 점수가 같다. summary 에 type=resume 줄이 더해지고 로그는 이어 쓴다.
 ```
 
 ```bash
@@ -85,7 +85,7 @@ python scripts/stage2_row_scores.py precision runs/1211-1105/stage2/verify_sampl
 | 로그 | 줄 | 볼 것 |
 |---|---|---|
 | `stage1.log` | 데이터셋마다 읽은 경로 · split · 행 수 · 카드 길이, gate 5개 상태와 **걸린 이유 문자열** | 보류 · 제외 이유가 맞는지 (예: `카드에 학습 금지 문구: training_policy: blocked`) |
-| `stage2.log` | 데이터셋마다 등급 개수 · 치명 비율 · 판정, 케이스마다 개수 · 비율 · 예시 한 줄 | 너무 많이 걸린 케이스 (예: `R13-d n=179 59.7%`) |
+| `stage2.log` | 데이터셋마다 등급 개수 · 치명 비율 · 판정, 케이스마다 개수 · 비율 · 예시 한 줄 | 너무 많이 걸린 케이스 (예: `B13-d n=179 59.7%`) |
 | `stage2.log` WARNING | `-ERR` (규칙 코드 오류), `ADAPT-ERR` (형식을 못 읽음), adapter 없음 | 오류는 멈추지 않고 0점으로 남긴다. 케이스마다 앞 3개만 로그에 찍고 개수는 summary 에 |
 | `precision.md` | 케이스마다 확인 수 · 맞음 · precision · 조치 | precision < 80% → 규칙 고침, A-sample 놓친 비율 > 10% → 새 케이스 |
 
@@ -99,11 +99,11 @@ python scripts/stage2_row_scores.py precision runs/1211-1105/stage2/verify_sampl
 | `episode_id` · `step` | `openweb_4319`, `3` | episode 단위로 묶거나 뽑을 때 |
 | `row_sha1` | `eec86bbf097ff02d` | 행 내용 hash. 원본 파일이 바뀌었는지, 같은 행이 다른 데이터셋에도 있는지 확인 |
 | `domain` | `browser` / `gui` | 점수표 종류 |
-| `rules` | `[{"rule":"R1","case":"R1-d1","points":null,"critical":true,"review":false,"confidence":"확정","note":"추론이 끊김"}, ...]` | 걸린 케이스 **전부** (0점 `-a` 포함 → 규칙이 돌았다는 기록). 치명이면 `points: null`, `critical: true`. `confidence` = 확정 / 휴리스틱 / 의심. 의심 케이스는 `review: true`, `critical: false`, `points: 0` |
-| `not_applied` | `["R2"]` | 이 데이터셋에 거는 규칙인데 이 행에는 해당 없음 (N/A) |
+| `rules` | `[{"rule":"B1","case":"B1-d1","points":null,"critical":true,"review":false,"confidence":"확정","note":"추론이 끊김"}, ...]` | 걸린 케이스 **전부** (0점 `-a` 포함 → 규칙이 돌았다는 기록). 치명이면 `points: null`, `critical: true`. `confidence` = 확정 / 휴리스틱 / 의심. 의심 케이스는 `review: true`, `critical: false`, `points: 0` |
+| `not_applied` | `["B2"]` | 이 데이터셋에 거는 규칙인데 이 행에는 해당 없음 (N/A) |
 | `penalty` · `score` | `-20`, `80` | 감점 합, `100 + 감점` (최소 0) |
 | `grade` | `A` / `B` / `C` / `review` / `drop` | 확정 치명 하나라도 → drop. 그다음 의심 케이스가 있으면 → review (Stage 3 확인 대기). 나머지 A ≥ 90, B ≥ 70, C < 70 |
-| `critical_cases` | `["R1-d1"]` | drop 이유 |
+| `critical_cases` | `["B1-d1"]` | drop 이유 |
 | `weight` | `1.0` / `0.5` / `0` | 섞을 때 가중치 (review 는 확인 전까지 0) |
 | `schema` · `run_id` | `stage2.v2`, `s2-20261210-115921` | 어느 실행 · 어느 형식인지 (다시 돌린 결과와 비교) |
 
@@ -129,7 +129,7 @@ jsonl 하나에 세 종류를 넣은 이유: 한 실행의 결과가 파일 하�
 HF 앞 300행 캐시를 폴더 형식으로 바꿔 돌렸다 (데이터셋 16개).
 - Stage 1: 통과 4 · 보류 9 · 제외 3. WebLINX (NC 라이선스), rmems (`training_policy: blocked`), Mobile3M (이미지뿐)이 제외됐다.
   300행만 있어 대부분 `< 1M token` 으로 보류된다. 전체 데이터에서는 풀린다.
-- Stage 2: 등급 개수가 `rule-case-scoring.md` 의 시뮬레이션 표와 같다 (예: nnetnav-live A 264 · drop 36. 12/15 부터는 그중 R9-f 23행이 review 로 → A 264 · review 23 · drop 13).
+- Stage 2: 등급 개수가 `rule-case-scoring.md` 의 시뮬레이션 표와 같다 (예: nnetnav-live A 264 · drop 36. 12/15 부터는 그중 B9-f 23행이 review 로 → A 264 · review 23 · drop 13).
 - parquet 읽기는 pyarrow 26 으로 시험했다 (이미지 struct 열 400MB 파일: 메모리 875MB → 74MB). save_to_disk 는 `datasets` 가 없어 **시험하지 못했다**. 사내 환경에서 `--limit 100` 으로 먼저 확인할 것.
 
 ## 새 데이터셋을 Stage 2 에 붙이기 (adapters.json)
@@ -144,9 +144,9 @@ HF 앞 300행 캐시를 폴더 형식으로 바꿔 돌렸다 (데이터셋 16개
    비어 있는 필드가 있으면 ⚠ 로 알려 준다.
 4. `score` 는 adapters.json 을 자동으로 읽는다 (`--adapters 파일` 로 바꿀 수 있음).
 
-기본으로 거는 규칙: R2 · R4 · R6 · R7 · R8 · R9, 그리고 `action` 을 지정했을 때만 R1
-(action 이 안 읽히면 R1-d2 치명, `loose_regex` 로만 읽히면 R1-b −10). `"rules": [...]` 로 바꿀 수 있다.
-R3 · R5 · R13 · GUI(G1–G4) 는 데이터셋별 코드라 설정으로는 안 붙는다. 새 형식(예: DOM JSON, Android VH)은 먼저 알려 주세요.
+기본으로 거는 규칙: B2 · B4 · B6 · B7 · B8 · B9, 그리고 `action` 을 지정했을 때만 B1
+(action 이 안 읽히면 B1-d2 치명, `loose_regex` 로만 읽히면 B1-b −10). `"rules": [...]` 로 바꿀 수 있다.
+B3 · B5 · B13 · GUI(G1–G4) 는 데이터셋별 코드라 설정으로는 안 붙는다. 새 형식(예: DOM JSON, Android VH)은 먼저 알려 주세요.
 
 ## 결과 보는 html
 
@@ -162,7 +162,7 @@ R3 · R5 · R13 · GUI(G1–G4) 는 데이터셋별 코드라 설정으로는 �
 
 | 상태 | 조건 | 처리 |
 |---|---|---|
-| `ok` | instruction · obs 가 표본의 90% 이상에서 읽히고 obs 에 AXTree · HTML 표식이 있음 | 자동으로 점수에 씀 (summary 의 `adapter_source: "auto"`, viewer 에 "자동" 표시). action 이 안정적으로 읽히면 R1 도 걺 |
+| `ok` | instruction · obs 가 표본의 90% 이상에서 읽히고 obs 에 AXTree · HTML 표식이 있음 | 자동으로 점수에 씀 (summary 의 `adapter_source: "auto"`, viewer 에 "자동" 표시). action 이 안정적으로 읽히면 B1 도 걺 |
 | `review` | 일부만 읽힘 | 항목은 만들지만 쓰지 않음. 확인 후 adapters.json 으로 옮김 |
 | `skip` | 어느 열에도 AXTree · HTML 이 없음 | trajectory 데이터가 아닐 가능성 → Stage 1 제외 후보 |
 

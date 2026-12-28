@@ -23,7 +23,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | 단계 | 단위 | 하는 일 | 문서 | 코드 |
 |---|---|---|---|---|
 | Stage 1 | 데이터셋 | gate 5개 (rights · benchmark · text_obs · provenance · duplicate) → 통과 / 보류 / 제외 | `row-filter-rules.md` 1절 | `stage1_dataset_gates.py` |
-| Stage 2 | 행(step) | 규칙 R1–R13, G1–G4 로 감점 → 점수 · 등급 A/B/C/drop | `row-filter-rules.md` 2절, `rule-case-scoring.md` | `stage2_row_scores.py` (+ `row_rules_sim.py`) |
+| Stage 2 | 행(step) | 규칙 B1–B13, G1–G4 로 감점 → 점수 · 등급 A/B/C/drop | `row-filter-rules.md` 2절, `rule-case-scoring.md` | `stage2_row_scores.py` (+ `row_rules_sim.py`) |
 | Stage 3 | 행 | LLM judge (아직 코드 없음, 설계만) | `stage3-llm-judge.md` | — |
 
 - **코드는 이 클라우드 세션에서 쓰고, 실행은 하영님이 사내 서버(CPU, 오프라인)에서** 이미 받아 둔 데이터에 한다.
@@ -42,7 +42,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `data_loader.py` | ~300 | 폴더 훑기 · 형식별 행 읽기 · 실행 폴더 이름. Stage 1 · 2 가 같이 쓴다 |
 | `stage1_dataset_gates.py` | ~560 | Stage 1 CLI. 데이터셋마다 앞 50행 + 카드로 gate 판정 |
 | `stage2_row_scores.py` | ~390 | Stage 2 CLI (`score`, `precision`). 규칙 본체는 `row_rules_sim.py` 에서 가져온다 |
-| `row_rules_sim.py` | ~800 | **규칙 본체**. 원래 HF 300행으로 규칙을 시뮬레이션하던 스크립트. 데이터셋별 adapter, R1–R13, G1–G4, 점수 |
+| `row_rules_sim.py` | ~800 | **규칙 본체**. 원래 HF 300행으로 규칙을 시뮬레이션하던 스크립트. 데이터셋별 adapter, B1–B13, G1–G4, 점수 |
 | `download_datasets.py` | ~520 | 하영님 다운로드 스크립트(우리가 수정). 이미 받은 것 건너뜀, browser-use · gui-agent 만 |
 | `make_test_root.py` | ~110 | 이 세션에서 시험할 가짜 사내 폴더를 만든다 (네트워크 필요) |
 | `stage3_pick.py` | ~240 | Stage 3 후보 고르기 (12/16). `stage2_rows.jsonl` → `stage3/stage3_candidates.jsonl`. LLM 은 안 부른다 |
@@ -87,9 +87,9 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
   - `DATASETS` (9개) · `adapt(ds, rows)` — **데이터셋 이름으로 if 분기하는 adapter**. 행을 공통 step 형태
     `{instruction, obs, obs_kind, target, history, raw_output, prev_obs, targets, …}` 로 바꾼다.
   - 규칙 함수 `r1 … r13`, `g_rules`. 각자 `(case, points, note)` 를 돌려준다. 치명(critical)은 points 대신 `CRIT`.
-  - `PLAN` = 규칙마다 적용할 데이터셋. `R3_DATASETS` · `R5_DATASETS`(rows 단위 규칙), `GUI_DATASETS`, `VOCAB_DATASETS`.
+  - `PLAN` = 규칙마다 적용할 데이터셋. `B3_DATASETS` · `B5_DATASETS`(rows 단위 규칙), `GUI_DATASETS`, `VOCAB_DATASETS`.
   - `score_dataset` 는 행별 adapter 실패 → `ADAPT-ERR`, 규칙 예외 → `<rule>-ERR` (0점) 로 기록하고 계속한다.
-  - R10 · R11 · R12 는 **보류** (PLAN 에서 주석 처리, 점수에 안 들어감). `EVAL_BENCHMARKS` 는 빈 set (WebArena 로 평가 안 함).
+  - B10 · B11 · B12 는 **보류** (PLAN 에서 주석 처리, 점수에 안 들어감). `EVAL_BENCHMARKS` 는 빈 set (WebArena 로 평가 안 함).
 - 점수: 행 = 100 + 감점 합. A ≥ 90 (weight 1.0), B ≥ 70 (0.5), C (0), 치명 하나라도 drop.
   데이터셋 판정(점수표 기준): drop ≤ 10% & 평균 ≥ 90 → 사용 / drop ≤ 30% & 평균 ≥ 70 → "사용 (A · B 만, 비중 상한)" /
   그 밖 → "LLM 검사 뒤 결정". A+B < 30% 이거나 G1 unnamed click ≥ 50% 면 보류.
@@ -100,19 +100,21 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ---
 
-## 3. 지금 상태 (2026-12-24)
+## 3. 지금 상태 (2026-12-28)
+
+- **규칙 이름 R → B (browser-use) · N 데이터셋 판정 (12/28 하영님).** 규칙 묶음은 B · G · N. 예전 결과의 R 이름은 viewer · Stage 3 가 읽을 때 B 로 바꾼다. N 데이터셋도 사용 / 보류 판정을 받는다 (예전엔 늘 "보류 (trajectory 아님 후보)"). summary 에 `rule_set`.
 
 - **이미지 있는 GUI 데이터 조사 (12/24, 하영님 요청).** `docs/gui-image-datasets-survey.md`: 지금 목록과 안 겹치는 trajectory 21개 · grounding 20여 개 · 빼야 할 것 · 이미 받은 데이터셋의 이미지 판. 받기 전 하영님 결정 대기 (`TODO.md`).
 
 - **no-action LLM 판정 (12/24).** Stage 2 N 데이터셋의 표본은 `SYSTEM_N` (p1 진짜 환경 · p2 구조 · p3 쌍 · p4 과제 + kind · problem) 으로 판정, 점수 = p 평균 ×20. prepare 기본. report 5절 · cross viewer "판정" 선택. 사내 시험 호출 전.
 
-- **R · G · N 규칙 묶음, N6–N11 (12/24 하영님).** R = browser-use, G = GUI agent, N = action 없는 데이터 (페이지 · HTML · 화면 · 과제 · QA). N 에 환경 내용 없음 −20 · 잘림 −20 · boilerplate −10 · 거의 중복 −10 · 쌍 불일치 −20 · 32K 초과 기록만을 더함 (`stage2_generic.py`). 사내 Stage 2 를 N 데이터셋만 다시 돌려야 반영. lclan · webchain 은 trajectory 인데 adapter 가 없어 N 으로 감 → adapter 대기.
+- **B · G · N 규칙 묶음, N6–N11 (12/24 하영님, 12/28 R → B).** B = browser-use, G = GUI agent, N = action 없는 데이터 (페이지 · HTML · 화면 · 과제 · QA). N 에 환경 내용 없음 −20 · 잘림 −20 · boilerplate −10 · 거의 중복 −10 · 쌍 불일치 −20 · 32K 초과 기록만을 더함 (`stage2_generic.py`). 사내 Stage 2 를 N 데이터셋만 다시 돌려야 반영. lclan · webchain 은 trajectory 인데 adapter 가 없어 N 으로 감 → adapter 대기.
 
 - **Stage 3 prepare 가 adapters.json · 자동 adapter 를 안 읽던 버그 고침 (12/24).** adapter 데이터셋 ≈35개가 raw 모드로 판정됐다. 다시 prepare · call 해야 반영 (하영님 결정 대기).
 
 - **cross table viewer (12/24).** `cross_viewer.html` 로 report 의 cross table 칸마다 표본을 본다. `python scripts/viewer_server.py` → `http://localhost:8765/cross_viewer.html?dir=<stage3 traj 폴더>`. 가짜 데이터로만 확인.
 
-- **GUI-360 전체 Stage 2 (12/24 사내).** 105,368행, drop 2.4%, 남은 평균 96.19 → 사용. agentnet-success 는 메모리 부족이라 CURRENT 가 안 바뀜. resume 의 R9 사전이 작던 문제 고침. `DECISIONS.md` 12/24.
+- **GUI-360 전체 Stage 2 (12/24 사내).** 105,368행, drop 2.4%, 남은 평균 96.19 → 사용. agentnet-success 는 메모리 부족이라 CURRENT 가 안 바뀜. resume 의 B9 사전이 작던 문제 고침. `DECISIONS.md` 12/24.
 
 - **GUI 규칙 G1–G13 · GUI-360 adapter (12/23).** GUI 는 R 대신 G 규칙 (`gui_rules.py`). GUI-360 은 G1–G13 전부, Android 는 예전 G1–G4 를 G2–G7 로 옮김. 점수는 초안. `SCORE-RULES.md` 1-3절.
 
@@ -120,22 +122,22 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 - **Stage 2 `--only` · `--resume` (12/23).** 사내 12/23 Stage 2 재실행에서 큰 두 데이터셋이 300초 시간 초과로 빠짐 → 같은 폴더에 두 데이터셋만 다시 돌려 합치는 옵션 (`stage1-2-run.md`).
 
-- **review 등급 없앰, R9-f → −20 (12/23).** Stage 2 등급은 A/B/C/drop. 사내에서 Stage 2 를 다시 돌려야 반영된다. 다시 돌리면 trajectory 표본 (pick) 도 바뀌므로, 이미 받은 v4 답은 예전 Stage 2 기준 규칙 등급과 비교된다.
+- **review 등급 없앰, B9-f → −20 (12/23).** Stage 2 등급은 A/B/C/drop. 사내에서 Stage 2 를 다시 돌려야 반영된다. 다시 돌리면 trajectory 표본 (pick) 도 바뀌므로, 이미 받은 v4 답은 예전 Stage 2 기준 규칙 등급과 비교된다.
 
 - **LLM step 점수 (12/23).** `report` 가 step 마다 `llm_score` (0–100) · `llm_score_grade` (A/B/C/drop, drop = q3 = 0 만 (12/23 q1 = 0 뺌)) · `llm_drop_reason` · `train_action` 을 적고, `stage3_traj.md` 0절에 규칙 등급 × LLM 점수 등급 표, `cross_rule_llm_steps.csv · cross_rule_llm_traj.csv` 에 같은 숫자. 사내 v4 실행(trajectory 118,037개, 12/22 응답 93,606개 시점 평균 입력 3,242 · 출력 453 token · 9.2초)이 끝나면 report 만 다시 돌리면 된다. 가짜 데이터로만 확인.
 
 - **Stage 3 trajectory 판정 v4 (12/21).** 파트장 피드백으로 모든 등급을 trajectory 단위 5% 표본으로 판정한다 (`stage3_traj.py`, `stage3-llm-judge.md` 11절). 가짜 데이터 + 가짜 API 로만 확인, 사내 실행 전. 12/18 사내에서 v3 step 판정을 후보 171,743행에 돌렸다 (약 17시간 예상, `--workers 16`).
-- **R3-d 치명 → −20 (12/21).** go-browse 실패 run 이 drop 대신 B. 사내에서 Stage 2 를 다시 돌려야 반영된다.
+- **B3-d 치명 → −20 (12/21).** go-browse 실패 run 이 drop 대신 B. 사내에서 Stage 2 를 다시 돌려야 반영된다.
 
-- **Stage 2 viewer 규칙별 표 (12/17).** 상세 페이지가 데이터셋마다 모든 규칙(R1–R13, GUI 면 G1–G4, generic 이면 N1–N5)을 통과 · 걸림 · 0건 케이스 · 판단 안 한 행 · 안 돈 이유와 함께 보인다. 이유는 `stage2_summary.jsonl` 의 `rules_not_run` (이제 모든 데이터셋에 채워짐). 예전 결과는 "이유 기록 없음" 으로 보인다.
+- **Stage 2 viewer 규칙별 표 (12/17).** 상세 페이지가 데이터셋마다 모든 규칙(B1–B13, GUI 면 G1–G4, generic 이면 N1–N5)을 통과 · 걸림 · 0건 케이스 · 판단 안 한 행 · 안 돈 이유와 함께 보인다. 이유는 `stage2_summary.jsonl` 의 `rules_not_run` (이제 모든 데이터셋에 채워짐). 예전 결과는 "이유 기록 없음" 으로 보인다.
 
 - **Stage 3 설계 갱신 (12/16).** 판정 모델은 GPT-6 API, 후보 행만 판정, classifier 는 보류. `stage3-llm-judge.md` 0절에 흐름 그림을 넣고 review · 확신도에 맞췄다. Stage 3 코드: 후보 고르기(`stage3_pick.py`), 후보 보기(`stage3_viewer.html`), step 판정(`stage3_judge.py`, 12/17, 실제 GPT-6 로는 아직 안 돌림). 고침(4절) · episode 판정은 아직 없다.
 - **12/15 사내 전체 실행 (1차 릴리즈 기준).** `s2-20261215-122528` 가 약 15분에 끝났고 시간 초과 · ADAPT-ERR 는 없었다.
   - **사내 코드와 맞춤 끝 (12/16).** 사내 commit `d505212` 이후 코드(N1–N5 generic, 병렬 `--workers`, `count_tokens.py`, `viewer_server.py`, 22개 더 늘어난 `adapters.json` 등)를 하영님이 붙여 넣은 파일로 반영했다. 사내는 업로드·push 가 막혀 있어 앞으로도 붙여 넣기로 맞춘다. 고치기 전에 사내 파일이 더 새로운지 먼저 묻는다.
   - 사내 diff 기준: 사내 `main` = `63cda9d` (태그 `stage2-v1`) 를 `upstream` (= 이 저장소) 과 비교했고, 사내가 본 `upstream/HEAD` 는 `ceb01e3` 였다.
-  - 로그에서 찾은 문제(R9-f 오탐, R2-d 파싱, 중복 데이터셋, 집계 버그)는 하영님 결정으로 다음 릴리즈에 고친다. 목록은 `TODO.md`.
+  - 로그에서 찾은 문제(B9-f 오탐, B2-d 파싱, 중복 데이터셋, 집계 버그)는 하영님 결정으로 다음 릴리즈에 고친다. 목록은 `TODO.md`.
 
-- **12/15 확신도 · review 등급.** `row_rules_sim.REVIEW_CASES` (지금 R9-f) 는 규칙 함수가 여전히 CRIT 를 돌려주지만 Stage 2 `case_record` 가
+- **12/15 확신도 · review 등급.** `row_rules_sim.REVIEW_CASES` (지금 B9-f) 는 규칙 함수가 여전히 CRIT 를 돌려주지만 Stage 2 `case_record` 가
   `critical=False, review=True, points=0` 으로 바꾸고 행 등급을 `review` (가중치 0) 로 둔다. 확정 치명이 같이 걸리면 drop 이 이긴다.
   schema `stage2.v2`. 워크플로우 그림은 `docs/flow-diagram.md` (Stage 2 ↔ 3 반복). 가짜 폴더 시험: nnetnav-live A 264 · review 23 · drop 13.
 
@@ -145,7 +147,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 - **파일 지도 변경 (12/11, 아래 2절 표 이후):** `stage2_adapters.py`(설정 기반 일반 adapter), `adapters.json`(데이터셋별 설정),
   `stage2_autoconfig.py`(adapter 자동 추정), `stage1_viewer.html` · `stage2_viewer.html`(결과 보기), `data_loader.py` 에 csv/tsv · 큰 json 앞부분 ·
   다른 형식 파일 읽기(`alt_files`) 추가. Stage 2 는 `score` · `check` · `autoconfig` · `precision` 명령.
-- **12/13 사내 `--draft` 가 R9 사전 만드는 단계에서 48분 넘게 멈췄다** (로그가 "adapter 없음 88개" 줄에서 끝). 수정: 사전 읽기가 `--draft`/`--limit` 를 따르고,
+- **12/13 사내 `--draft` 가 B9 사전 만드는 단계에서 48분 넘게 멈췄다** (로그가 "adapter 없음 88개" 줄에서 끝). 수정: 사전 읽기가 `--draft`/`--limit` 를 따르고,
   데이터셋별 시간 제한 `--dataset-timeout`(기본 300초) · 진행 로그 · `--nice` 10 을 넣었다. **수정판 draft 는 8분 만에 끝났다** (24개 점수, 88개는 adapter 없음).
   그 로그에서 나온 의심 사항은 TODO.md 맨 위.
 - 자동 시험은 없다. 아래 5절의 가짜 폴더 실행으로 확인한다.
@@ -197,7 +199,7 @@ python $REPO/scripts/stage2_row_scores.py score --stage1 latest --limit 300
 - **응답 스타일:** 하영님이 영어로 쓰면 영어로 답하고, 실제 오류가 있으면 먼저 `✏️ Better English:` 로 고쳐 준 뒤
   짧은 문장(caveman 스타일)으로 답한다. 한국어로 쓰면 한국어로. 하영님이 "stop caveman" 하면 끈다.
 - 사내 실행은 **CPU · 공유 서버**다. 메모리 · CPU 를 많이 쓰는 방식(전체 로드, 병렬 다수)을 기본값으로 두지 않는다.
-- 하영님이 규칙 · 임계값을 정한 것(R10–R12 보류, 점수 임계값, WebArena 평가 안 함)은 묻지 않고 바꾸지 않는다.
+- 하영님이 규칙 · 임계값을 정한 것(B10–B12 보류, 점수 임계값, WebArena 평가 안 함)은 묻지 않고 바꾸지 않는다.
 
 ## 7. 관련 문서
 

@@ -1,7 +1,7 @@
 """Stage 2 행 단위 규칙 시뮬레이터 (browser-use · GUI agent).
 
 점수만 매긴다: 행을 지우거나 고쳐 쓰지 않는다. 고침은 규칙을 검증한 뒤 따로 한다.
-각 규칙을 케이스로 나누고(예: R1-a 정상, R1-b 느슨한 파싱으로 고침, R1-d action 없음),
+각 규칙을 케이스로 나누고(예: B1-a 정상, B1-b 느슨한 파싱으로 고침, B1-d action 없음),
 케이스마다 점수(0, -10, -20, 치명)를 매긴다. HF datasets-server 로 받은 앞 N행에 돌려
 케이스별 개수를 낸다. 규칙과 점수 표는 docs/rule-case-scoring.md.
 
@@ -33,8 +33,8 @@ DATASETS = [
     "ckg/AndroidControlParsed-20k",
     "vyokky/GUI-360",   # 12/23: Windows Office. G1–G13 (gui_rules.py)
 ]
-# 우리가 평가에 쓰는 벤치마크. 여기에 없는 벤치와 겹치면 기록만 하고 감점하지 않는다 (R10).
-# 2026-12-10: WebArena 로는 평가하지 않음. 나중에 쓰게 되면 "webarena" 를 넣으면 R10-b −20, R10-c 치명으로 돌아간다.
+# 우리가 평가에 쓰는 벤치마크. 여기에 없는 벤치와 겹치면 기록만 하고 감점하지 않는다 (B10).
+# 2026-12-10: WebArena 로는 평가하지 않음. 나중에 쓰게 되면 "webarena" 를 넣으면 B10-b −20, B10-c 치명으로 돌아간다.
 EVAL_BENCHMARKS: set[str] = set()
 WEBARENA_TEST = "https://raw.githubusercontent.com/web-arena-x/webarena/main/config_files/test.raw.json"
 
@@ -153,7 +153,7 @@ def load_adapters(path: Path | None = None) -> int:
     ADAPTERS.clear()
     if path.exists():
         ADAPTERS.update(sa.load(path))
-    for ds, c in ADAPTERS.items():  # R9 사전은 관찰 앞부분으로 만든다
+    for ds, c in ADAPTERS.items():  # B9 사전은 관찰 앞부분으로 만든다
         if ds not in VOCAB_DATASETS:
             VOCAB_DATASETS.append(ds)
     return len(ADAPTERS)
@@ -175,18 +175,18 @@ def adapter_source(ds: str) -> str:
 
 
 NOT_JUDGED = {  # 규칙은 돌았지만 모든 행이 판단 대상이 아니어서 케이스가 하나도 안 나온 이유
-    "R1": "action 형식을 읽은 행이 없음", "R2": "action 에서 노드 id 를 못 읽음 (click[12] · click('12') 형태 아님)",
-    "R4": "연속 반복을 판단할 action 이 없음", "R6": "관찰을 읽은 행이 없음", "R7": "관찰을 읽은 행이 없음",
-    "R8": "관찰(obs)이 모든 행에서 비어 있음", "R9": "instruction 이 모든 행에서 비어 있음"}
+    "B1": "action 형식을 읽은 행이 없음", "B2": "action 에서 노드 id 를 못 읽음 (click[12] · click('12') 형태 아님)",
+    "B4": "연속 반복을 판단할 action 이 없음", "B6": "관찰을 읽은 행이 없음", "B7": "관찰을 읽은 행이 없음",
+    "B8": "관찰(obs)이 모든 행에서 비어 있음", "B9": "instruction 이 모든 행에서 비어 있음"}
 DATASET_ONLY = "데이터셋 전용 코드라 설정 · 자동 adapter 에는 안 붙음"
 
 
-R_RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13")
+B_RULES = ("B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10", "B11", "B12", "B13")
 G_RULES = gr.G_RULES   # 12/23: G1–G13 (예전 G1–G4 는 G2–G7 로 옮김)
 G_NO_CODE = "G 규칙 코드는 GUI-360 (G1–G13) · AndroidControlParsed (G2–G7) 형식만 읽음"
 DESKTOP_DATASETS = gr.DESKTOP_DATASETS
 GUI_ONLY_G = "GUI-360 은 R 대신 G1–G13 으로 본다 (12/23)"
-ANDROID_R = "Android 는 아직 R 규칙이 본다 (R1 · R4 · R6 · R8 · R9 · R13). G 로 옮기기 전"
+ANDROID_R = "Android 는 아직 R 규칙이 본다 (B1 · B4 · B6 · B8 · B9 · B13). G 로 옮기기 전"
 GENERIC_REASON = "일반 텍스트 데이터셋 (Stage 1: trajectory 아님 후보) → N 규칙 (N1–N11, action 없는 데이터) 만 건다"
 
 
@@ -195,26 +195,26 @@ def rules_not_run(ds: str, planned=(), judged=(), domain: str | None = None, gen
     planned: 실제 돈 규칙, judged: 케이스가 한 번이라도 나온 규칙, domain: browser · gui (gui 면 G1–G4 도 적는다)."""
     G = G_RULES if domain == "gui" else ()
     if generic:
-        return {r: (GENERIC_REASON if r[0] == "R" else G_NO_CODE) for r in R_RULES + G}
+        return {r: (GENERIC_REASON if r[0] == "B" else G_NO_CODE) for r in B_RULES + G}
     out = {}
     if ds in DESKTOP_DATASETS:
-        for r in R_RULES + G:
-            if r[0] == "R":
+        for r in B_RULES + G:
+            if r[0] == "B":
                 out[r] = GUI_ONLY_G
             elif r not in judged:
                 out[r] = "이 데이터셋에서 판단할 행이 없음 (대상 · 좌표 · 다음 step 이 없는 action 등)"
         return out
     if ds in DATASETS:
-        for r in R_RULES + G:
+        for r in B_RULES + G:
             if r in planned:
                 if r not in judged and r in NOT_JUDGED:
                     out[r] = NOT_JUDGED[r]
                 continue
-            if r in ("R10", "R11", "R12"):
+            if r in ("B10", "B11", "B12"):
                 out[r] = "보류 (12/10 하영님 결정)"
-            elif r == "R2" and ds in GUI_DATASETS:
+            elif r == "B2" and ds in GUI_DATASETS:
                 out[r] = "좌표 action 이라 G1 이 대신 본다"
-            elif r in ("R3", "R5"):
+            elif r in ("B3", "B5"):
                 out[r] = "이 데이터셋용 코드 없음 (결과 라벨 · 다음 관찰 연결)"
             elif r.startswith("G"):
                 out[r] = ANDROID_R if ds in GUI_DATASETS else G_NO_CODE
@@ -222,17 +222,17 @@ def rules_not_run(ds: str, planned=(), judged=(), domain: str | None = None, gen
                 out[r] = "이 데이터셋에 거는 코드 없음 (row_rules_sim.PLAN)"
         return out
     if ds not in ADAPTERS:
-        return {r: "adapter 가 없어 점수를 안 매김" for r in R_RULES + G}
+        return {r: "adapter 가 없어 점수를 안 매김" for r in B_RULES + G}
     cfg, out = ADAPTERS[ds], {}
-    for r in R_RULES + (G_RULES if domain == "gui" else ("G1",)):
+    for r in B_RULES + (G_RULES if domain == "gui" else ("G1",)):
         if r in planned:
             if r not in judged and r in NOT_JUDGED:
                 out[r] = NOT_JUDGED[r]
-        elif r == "R1" and not cfg.get("action"):
+        elif r == "B1" and not cfg.get("action"):
             out[r] = "action 설정 없음 (action 을 못 읽음)"
-        elif r in ("R10", "R11", "R12"):
+        elif r in ("B10", "B11", "B12"):
             out[r] = "보류 (12/10 하영님 결정)"
-        elif r in ("R3", "R5", "R13", "G1"):
+        elif r in ("B3", "B5", "B13", "G1"):
             out[r] = DATASET_ONLY
         elif r.startswith("G"):
             out[r] = G_NO_CODE
@@ -332,10 +332,10 @@ def adapt(ds: str, rows: list[dict]) -> list[dict]:
 # - 확정: 구조 · 결정적 판정 (파싱 실패, 완전 중복, 트리 없음 등). 치명이면 자동 drop.
 # - 휴리스틱: 의미를 대신 재는 판정 (깨진 문장, 오류 화면 문구, 왕복, 유사 묶음). 오탐이 있을 수 있다.
 # - 의심: 휴리스틱인데 치명인 케이스 → 등급 "review". 12/23 하영님 결정으로 없앰: Stage 3 LLM 이 모든 데이터셋을 판정하므로
-#   review 의 역할이 사라졌고, 사내 cross table 에서 review 행(R9-f)의 LLM drop 은 2.1% 뿐이라 R9-f 는 −20 감점으로 내렸다.
-#   R1-d1 · R1-d3 은 이름표일 뿐 판정 근거는 "action 을 못 뽑음" 이라 확정으로 둔다.
-REVIEW_CASES: dict[str, str] = {}   # 12/23 비움 (R9-f → −20). 다시 쓰려면 케이스를 넣으면 review 등급이 살아난다
-HEURISTIC_CASES = {"R4-f", "R6-d", "R9-b", "R9-c", "R9-d", "R9-f", "R13-b", "R13-c", "R13-d"} | gr.HEURISTIC_CASES
+#   review 의 역할이 사라졌고, 사내 cross table 에서 review 행(B9-f)의 LLM drop 은 2.1% 뿐이라 B9-f 는 −20 감점으로 내렸다.
+#   B1-d1 · B1-d3 은 이름표일 뿐 판정 근거는 "action 을 못 뽑음" 이라 확정으로 둔다.
+REVIEW_CASES: dict[str, str] = {}   # 12/23 비움 (B9-f → −20). 다시 쓰려면 케이스를 넣으면 review 등급이 살아난다
+HEURISTIC_CASES = {"B4-f", "B6-d", "B9-b", "B9-c", "B9-d", "B9-f", "B13-b", "B13-c", "B13-d"} | gr.HEURISTIC_CASES
 
 
 def confidence(case: str) -> str:
@@ -376,28 +376,28 @@ def r1(s):
     o, ds = s["raw_output"], s["ds"]
     if s.get("cfg"):  # 설정 기반: action 정규식이 맞아야 정상
         if s["target"].strip():
-            return ("R1-b", -10, "느슨한 파싱으로 꺼냄: " + _tail(s["target"])) if s.get("r1_loose") else ("R1-a", 0, "")
-        return "R1-d2", CRIT, "action 형식을 못 찾음: " + o.strip()[-80:]
+            return ("B1-b", -10, "느슨한 파싱으로 꺼냄: " + _tail(s["target"])) if s.get("r1_loose") else ("B1-a", 0, "")
+        return "B1-d2", CRIT, "action 형식을 못 찾음: " + o.strip()[-80:]
     if ds == "stanfordnlp/nnetnav-live":
         if re.search(r"```\s*" + NL_VERBS + r"\b[^`]*```", o):
-            return "R1-a", 0, ""
+            return "B1-a", 0, ""
         m = re.search(r"`{1,3}\s*(" + NL_VERBS + r"\b[^`\n]*?)\s*`{0,2}\s*(?:\.|\n|<\|eot_id\|>|$)", o)
         m = m or re.search(r"next action I will perform is\s*`*\s*(" + NL_VERBS + r"\b[^`\n]*)", o)
         if m:
             why = _r1b_why_ticks(o, m) if o[:m.start(1)].rstrip().endswith("`") or "`" in o[m.end(1):m.end(1) + 3] else "action 이 backtick 없이 문장 속에 있음"
-            return "R1-b", -10, f"{why}: {m.group(1).strip()[:80]}"
+            return "B1-b", -10, f"{why}: {m.group(1).strip()[:80]}"
         if re.search(r"(\b\S+\b)(?:\s+\1){9,}", o):
-            return "R1-d3", CRIT, "반복 붕괴"
+            return "B1-d3", CRIT, "반복 붕괴"
         if re.search(r"In summary,?\s*(?:<\|eot_id\|>)?\s*$", o.strip()):
-            return "R1-d1", CRIT, "추론이 끊김"
-        return "R1-d2", CRIT, "깨진 문장"
+            return "B1-d1", CRIT, "추론이 끊김"
+        return "B1-d2", CRIT, "깨진 문장"
     if ds in ("weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft"):
         last = o.strip().splitlines()[-1] if o.strip() else ""
         if re.fullmatch(r'do\(action="[A-Za-z ]+"(, argument="[^"]*")?(, element="\d+")?\)|exit\(message=".*"\)|go_backward\(\)|go_forward\(\)', last):
-            return "R1-a", 0, ""
+            return "B1-a", 0, ""
         if re.search(r"(?i)do\(\s*action\s*=\s*['\"][a-z ]+['\"]", o) or re.search(r"exit\(", o):
-            return "R1-b", -10, "마지막 줄이 정식 형식이 아님 (앞뒤에 다른 글자): " + _tail(last)
-        return "R1-d2", CRIT, last[:80]
+            return "B1-b", -10, "마지막 줄이 정식 형식이 아님 (앞뒤에 다른 글자): " + _tail(last)
+        return "B1-d2", CRIT, last[:80]
     if ds == "ckg/AndroidControlParsed-20k":
         m = re.fullmatch(r"\s*!FUNCTIONCALL(\{.*\})\s*", o, re.S)
         try:
@@ -405,21 +405,21 @@ def r1(s):
         except ValueError:
             a = None
         if isinstance(a, dict) and a.get("name"):
-            return "R1-a", 0, ""
+            return "B1-a", 0, ""
         if re.search(r'"name"\s*:\s*"\w+"', o):
-            return "R1-b", -10, "!FUNCTIONCALL{json} 형식이 아님 (느슨하게 읽음): " + _tail(o)
-        return "R1-d2", CRIT, o.strip()[-80:]
+            return "B1-b", -10, "!FUNCTIONCALL{json} 형식이 아님 (느슨하게 읽음): " + _tail(o)
+        return "B1-d2", CRIT, o.strip()[-80:]
     if ds == "CognitiveKernel/WebEvolver":
         T = s["targets"]
         bad = [t for t in T if not re.search(r"Action:\s*```[^`]+```|```python\s*\w+\(.*\)\s*```", t, re.S)]
         if not bad:
-            return "R1-a", 0, ""
+            return "B1-a", 0, ""
         if all(re.search(r"Action:\s*`{0,3}\s*\w+", t) or "```python" in t for t in bad):
             b = bad[0]
             why = ("```python 으로 열었는데 닫는 ``` 없음" if "```python" in b and not re.search(r"```python.*```\s*$", b, re.S)
                    else "Action: 뒤에 ``` 블록이 없음" if re.search(r"Action:\s*(?!`)", b) else "코드 블록 형식이 다름")
-            return "R1-b", -10, f"{why}: {_tail(b)}"
-        return "R1-d2", CRIT, bad[0][-80:]
+            return "B1-b", -10, f"{why}: {_tail(b)}"
+        return "B1-d2", CRIT, bad[0][-80:]
     return None
 
 
@@ -452,14 +452,14 @@ def r2(s):
     if aid in nodes:
         role = nodes[aid][0]
         if verb in ("type", "search") and role not in TEXT_INPUT and role.lower() not in ("input", "textarea"):
-            return "R2-b", -20, f"{verb} → [{aid}] {role}"
+            return "B2-b", -20, f"{verb} → [{aid}] {role}"
         if verb == "click" and role in ("StaticText", "LineBreak"):
-            return "R2-b", -20, f"click → [{aid}] {role}"
-        return "R2-a", 0, ""
+            return "B2-b", -20, f"click → [{aid}] {role}"
+        return "B2-a", 0, ""
     truncated = s["obs_kind"] == "html" and not s["obs"].rstrip().endswith(("</html>", "</body>"))
     if truncated:
-        return "R2-c", CRIT, f"[{aid}] 없음, 관찰이 잘림"
-    return "R2-d", CRIT, f"[{aid}] 없음"
+        return "B2-c", CRIT, f"[{aid}] 없음, 관찰이 잘림"
+    return "B2-d", CRIT, f"[{aid}] 없음"
 
 
 def r3_rows(ds, rows):
@@ -467,20 +467,20 @@ def r3_rows(ds, rows):
     for i, r in enumerate(rows):
         if ds == "gui-wm/agentnet-partial-and-fail-v1":
             if r.get("judged_behaviour") == "unreasonable" or r.get("candidate_origin") == "uniform-element":
-                res.append((i, "R3-g", CRIT, "무작위·비합리 행동: action 정답으로 못 씀 (critic 형식으로만, −20)"))
+                res.append((i, "B3-g", CRIT, "무작위·비합리 행동: action 정답으로 못 씀 (critic 형식으로만, −20)"))
             elif r.get("human_actual_task"):
-                res.append((i, "R3-f", -10, "hindsight relabel"))
+                res.append((i, "B3-f", -10, "hindsight relabel"))
             else:
-                res.append((i, "R3-e", -20, "critic 형식"))
+                res.append((i, "B3-e", -20, "critic 형식"))
         elif ds == "gui-wm/agentnet-success-v1":
-            res.append((i, "R3-a", 0, "verdict success"))
+            res.append((i, "B3-a", 0, "verdict success"))
         elif ds == "apurvaga/go-browse-wa":
             if float(r["traj_reward"]) == 1.0:  # HF 로더에 따라 문자열 "1.0" 로 올 수 있다
-                res.append((i, "R3-a", 0, "traj_reward 1"))
+                res.append((i, "B3-a", 0, "traj_reward 1"))
             else:
-                res.append((i, "R3-d", -20, "traj_reward 0, 실패 이유 없음 (12/21: 치명 → −20, 실패 run 도 낮은 점수로 남김. LLM relabel 하면 −10)"))
+                res.append((i, "B3-d", -20, "traj_reward 0, 실패 이유 없음 (12/21: 치명 → −20, 실패 run 도 낮은 점수로 남김. LLM relabel 하면 −10)"))
         elif ds == "stanfordnlp/nnetnav-live":
-            res.append((i, "R3-b", 0, "사후 라벨링(전부 성공 취급)"))
+            res.append((i, "B3-b", 0, "사후 라벨링(전부 성공 취급)"))
     return res
 
 
@@ -502,7 +502,7 @@ def r4(s):
         return None
     a = [norm_act(x) for x in acts if x and x != "None"]
     if len(a) < 3:
-        return "R4-a", 0, ""
+        return "B4-a", 0, ""
     is_scroll = lambda x: re.search(r"(?i)scroll", x) is not None
     runs = []
     k = 0
@@ -516,17 +516,17 @@ def r4(s):
     for k, j, x in runs:
         if not is_scroll(x) and j == len(a) - 1:
             if multi:
-                return "R4-e", -20, f"정답 turn 이 반복: {x} (반복 turn 만 loss mask)"
-            return "R4-e", CRIT, f"정답 action 이 {j - k + 1}번째 반복: {x}"
+                return "B4-e", -20, f"정답 turn 이 반복: {x} (반복 turn 만 loss mask)"
+            return "B4-e", CRIT, f"정답 action 이 {j - k + 1}번째 반복: {x}"
     for k, j, x in runs:
         if not is_scroll(x):
-            return "R4-d", -20, f"{x} ×{j - k + 1}"
+            return "B4-d", -20, f"{x} ×{j - k + 1}"
     for k in range(len(a) - 3):
         if a[k] == a[k + 2] and a[k + 1] == a[k + 3] and a[k] != a[k + 1]:
-            return "R4-f", -20, f"{a[k][:40]} ⇄ {a[k + 1][:40]}"
+            return "B4-f", -20, f"{a[k][:40]} ⇄ {a[k + 1][:40]}"
     if runs:
-        return "R4-b", -10, f"scroll ×{runs[0][1] - runs[0][0] + 1} (변화 확인 못 함)"
-    return "R4-a", 0, ""
+        return "B4-b", -10, f"scroll ×{runs[0][1] - runs[0][0] + 1} (변화 확인 못 함)"
+    return "B4-a", 0, ""
 
 
 def r5_rows(rows):
@@ -540,55 +540,55 @@ def r5_rows(rows):
             if s2 != s1 + 1:
                 continue
             if a["kind"] in ("stop",):
-                res.append((i1, "R5-b", 0, "stop"))
+                res.append((i1, "B5-b", 0, "stop"))
                 continue
             if a["tree_hash"] != b["tree_hash"]:
-                res.append((i1, "R5-a", 0, ""))
+                res.append((i1, "B5-a", 0, ""))
                 continue
             acts = a["actions"] if isinstance(a["actions"], list) else []
             g = int(a["gold"]) if a["gold"] not in (None, "None") else -1
             label = acts[g]["label"] if 0 <= g < len(acts) else ""
             role = (label.split("] ", 1)[1].split(" ", 1)[0] if "] " in label else "")
             if role in NON_INTERACTIVE:
-                res.append((i1, "R5-d", -20, f"누를 수 없는 요소: {label[:60]}"))
+                res.append((i1, "B5-d", -20, f"누를 수 없는 요소: {label[:60]}"))
             elif a["kind"] == "scroll":
-                res.append((i1, "R5-e", -10, "scroll 했는데 변화 없음(끝까지 내려감)"))
+                res.append((i1, "B5-e", -10, "scroll 했는데 변화 없음(끝까지 내려감)"))
             else:
-                res.append((i1, "R5-c", -10, f"트리는 같고 상태만 다름: {label[:60]}"))
+                res.append((i1, "B5-c", -10, f"트리는 같고 상태만 다름: {label[:60]}"))
     return res
 
 
 def r6(s):
     if not ERROR_PAT.search(s["obs"]):
-        return "R6-a", 0, ""
+        return "B6-a", 0, ""
     o = s["raw_output"]
     act = s["target"] if s.get("cfg") else (re.findall(r"```\s*([^`]+?)\s*`{2,3}", o) or [o[-80:]])[-1]
     if re.search(r"(?i)\b(go_back|goto|restart|new_tab|tab_focus|close_tab|Go Backward|navigate_back|navigate_home|open_app)\b", act):
-        return "R6-b", 0, f"복구: {act[:40]}"
+        return "B6-b", 0, f"복구: {act[:40]}"
     if re.search(r"(?i)\b(stop|exit|answer|status)\b", act):
-        return "R6-c", 0, f"멈추고 보고: {act[:40]}"
-    return "R6-d", -20, f"오류 화면에서 계속 조작: {act[:40]}"
+        return "B6-c", 0, f"멈추고 보고: {act[:40]}"
+    return "B6-d", -20, f"오류 화면에서 계속 조작: {act[:40]}"
 
 
 def r7(s):
     cur_ph = PLACEHOLDER.match(s["obs"] or "")
     if cur_ph:
-        return "R7-d", CRIT, "현재 관찰이 자리표시자"
+        return "B7-d", CRIT, "현재 관찰이 자리표시자"
     hist_ph = sum(bool(PLACEHOLDER.match(p or "")) for p in s["prev_obs"])
     b64 = len(BASE64.findall(s["obs"]))
     if hist_ph and b64:
-        return "R7-b+c", 0, f"지난 관찰 자리표시자 {hist_ph}개 지움 + base64 {b64}개 지움"
+        return "B7-b+c", 0, f"지난 관찰 자리표시자 {hist_ph}개 지움 + base64 {b64}개 지움"
     if hist_ph:
-        return "R7-b", 0, f"지난 관찰 자리표시자 {hist_ph}개 지움"
+        return "B7-b", 0, f"지난 관찰 자리표시자 {hist_ph}개 지움"
     if b64:
-        return "R7-c", 0, f"base64 {b64}개 지움"
-    return "R7-a", 0, ""
+        return "B7-c", 0, f"base64 {b64}개 지움"
+    return "B7-a", 0, ""
 
 
 def r8(s):
     if not s["obs"].strip():
         return None
-    # R7-c 로 지울 base64 를 뺀 길이로 잰다 (메모리에서만. 데이터는 바꾸지 않는다)
+    # B7-c 로 지울 base64 를 뺀 길이로 잰다 (메모리에서만. 데이터는 바꾸지 않는다)
     t = tokens(BASE64.sub("", s["obs"]))
     blocks = re.findall(r"```\s*([^`]+?)\s*`{2,3}", s["raw_output"])
     act = s["target"].strip() if s.get("cfg") else (blocks[-1] if blocks else s["raw_output"].strip()[-200:]).strip()
@@ -598,20 +598,20 @@ def r8(s):
     nodes = ax_nodes(s["obs"]) if s["obs_kind"] == "ax" else html_nodes(s["obs"])
     inter = [k for k, (role, _) in nodes.items() if role in INTERACTIVE or role in ("a", "button", "input", "select", "textarea")]
     if t > 32000:
-        return "R8-b", 0, f"≈{t} token, 32K 초과 (기록만, 12/24 하영님: 긴 trajectory 도 필요)"
+        return "B8-b", 0, f"≈{t} token, 32K 초과 (기록만, 12/24 하영님: 긴 trajectory 도 필요)"
     if not nodes and nav:
-        return "R8-e", 0, "빈 페이지지만 action 이 이동·멈춤"
+        return "B8-e", 0, "빈 페이지지만 action 이 이동·멈춤"
     if not nodes:  # 관찰 형식을 못 읽음 → 길이만 본다
-        return ("R8-c", -10, f"≈{t} token") if t < 50 else ("R8-a", 0, "")
+        return ("B8-c", -10, f"≈{t} token") if t < 50 else ("B8-a", 0, "")
     if not inter and nav:
-        return "R8-e", 0, "누를 요소는 없지만 action 이 읽기·이동·멈춤"
+        return "B8-e", 0, "누를 요소는 없지만 action 이 읽기·이동·멈춤"
     if t < 50:
         if not inter:
-            return "R8-d", CRIT, f"≈{t} token, 조작할 요소 없음"
-        return "R8-c", -10, f"≈{t} token"
+            return "B8-d", CRIT, f"≈{t} token, 조작할 요소 없음"
+        return "B8-c", -10, f"≈{t} token"
     if not inter and nodes:
-        return "R8-d", CRIT, "조작할 요소 없음"
-    return "R8-a", 0, ""
+        return "B8-d", CRIT, "조작할 요소 없음"
+    return "B8-a", 0, ""
 
 
 def r9(s, vocab: Vocab):
@@ -625,18 +625,18 @@ def r9(s, vocab: Vocab):
     weird = len(re.findall(r"[*{};]|\w\(\w|\b\w+\.\w+\)", x))
     if (len(w) >= 12 and unk > 0.4) or weird >= 2 or len(plain.split()) > 120:
         why = f"단어 {len(plain.split())}개 > 120 (instruction 이 과제 문장이 아닐 수 있음)" if len(plain.split()) > 120 else ""
-        return "R9-f", -20, f"깨진 문장 (12/23: 의심 → −20) (모르는 단어 {unk:.0%}, 이상한 기호 {weird}) {why}".strip() + f" · 앞 80자: {x[:80]!r}"
+        return "B9-f", -20, f"깨진 문장 (12/23: 의심 → −20) (모르는 단어 {unk:.0%}, 이상한 기호 {weird}) {why}".strip() + f" · 앞 80자: {x[:80]!r}"
     if not VERB.match(x) and "?" not in x and func <= 2:
-        return "R9-d", -10, "과제가 아닌 검색어 형태"
+        return "B9-d", -10, "과제가 아닌 검색어 형태"
     if len(w) < 5:
-        return "R9-b", -10, "5단어 미만"
+        return "B9-b", -10, "5단어 미만"
     specific = re.search(r"\d|\"|'|[A-Z][a-z]+", " ".join(w[1:]))
     if len(w) < 8 and not specific:
-        return "R9-c", -10, "구체적인 대상 없음"
-    return "R9-a", 0, ""
+        return "B9-c", -10, "구체적인 대상 없음"
+    return "B9-a", 0, ""
 
 
-class R10:
+class B10:
     def __init__(self, intents: list[str]):
         self.I = [(t, shingles(t)) for t in intents]
 
@@ -648,11 +648,11 @@ class R10:
         best = max((jaccard(sh, b), t) for t, b in self.I) if self.I else (0, "")
         if best[0] >= 0.6:
             sc = CRIT if "webarena" in EVAL_BENCHMARKS else 0
-            return "R10-c", sc, f"WebArena 평가 과제와 겹침 {best[0]:.2f}: {best[1][:60]}"
+            return "B10-c", sc, f"WebArena 평가 과제와 겹침 {best[0]:.2f}: {best[1][:60]}"
         m = SANDBOX.search(s.get("user_full", s["obs"])) or SANDBOX.search(s["raw_output"])
         if m:
-            return "R10-b", (-20 if "webarena" in EVAL_BENCHMARKS else 0), f"sandbox 포트 {m.group(1)}"
-        return "R10-a", 0, ""
+            return "B10-b", (-20 if "webarena" in EVAL_BENCHMARKS else 0), f"sandbox 포트 {m.group(1)}"
+        return "B10-a", 0, ""
 
 
 def r11(s):
@@ -661,14 +661,14 @@ def r11(s):
     emb = FOREIGN_TOKEN.findall(u)
     if emb:
         ok = re.search(r"<\|start_header_id\|>(user|assistant|system)<\|end_header_id\|>", u)
-        return ("R11-c", 0, f"텍스트 안 토큰 {len(emb)}개, turn 으로 나눔") if ok else ("R11-c2", -10, "텍스트 안 토큰, 나눌 수 없어 지움")
+        return ("B11-c", 0, f"텍스트 안 토큰 {len(emb)}개, turn 으로 나눔") if ok else ("B11-c2", -10, "텍스트 안 토큰, 나눌 수 없어 지움")
     if FOREIGN_TOKEN.search(s["raw_output"]):
-        return "R11-b", 0, "turn 경계 토큰 변환"
+        return "B11-b", 0, "turn 경계 토큰 변환"
     if "<think>" in txt:
-        return "R11-d", 0, "<think> 정책대로 변환"
+        return "B11-d", 0, "<think> 정책대로 변환"
     if "<|channel|>" in txt:
-        return "R11-e", 0, "harmony 채널 변환"
-    return "R11-a", 0, ""
+        return "B11-e", 0, "harmony 채널 변환"
+    return "B11-a", 0, ""
 
 
 def r12(text: str):
@@ -677,20 +677,20 @@ def r12(text: str):
         if re.search(r"\.(png|jpe?g|svg|gif|webp)$", e) or re.match(r"^[\w-]+@\d", e):
             continue
         if FAKE_EMAIL.search(e):
-            cases.append(("R12-b", 0, "가짜 주소 (허용 목록)"))
+            cases.append(("B12-b", 0, "가짜 주소 (허용 목록)"))
         elif ROLE_EMAIL.search(e):
-            cases.append(("R12-b2", 0, f"공개 대표 주소 ({e.split('@')[0]}@…) — 둠"))
+            cases.append(("B12-b2", 0, f"공개 대표 주소 ({e.split('@')[0]}@…) — 둠"))
         else:
-            cases.append(("R12-c", 0, "개인으로 보이는 메일 → 가림"))
+            cases.append(("B12-c", 0, "개인으로 보이는 메일 → 가림"))
     pw = [m.group(1) for m in list(PASSWORD.finditer(text)) + list(PASSWORD2.finditer(text))]
     if any(re.search(r"[A-Z\d\W]", v[1:]) and v.lower() not in PW_STOP for v in pw):
-        cases.append(("R12-d", 0, "비밀번호 → 가림"))
+        cases.append(("B12-d", 0, "비밀번호 → 가림"))
     for c in CARD.findall(re.sub(r"url='[^']*'|https?://\S+", " ", text)):
         if luhn(c):
-            cases.append(("R12-e", 0, "Luhn 통과 카드번호 → 가림"))
+            cases.append(("B12-e", 0, "Luhn 통과 카드번호 → 가림"))
     if not cases:
-        return "R12-a", 0, ""
-    order = ["R12-d", "R12-e", "R12-c", "R12-b2", "R12-b"]
+        return "B12-a", 0, ""
+    order = ["B12-d", "B12-e", "B12-c", "B12-b2", "B12-b"]
     return sorted(cases, key=lambda c: order.index(c[0]))[0]
 
 
@@ -700,7 +700,7 @@ def r13(steps, ds):
         by_ep = collections.defaultdict(list)
         for s in steps:
             if s.get("adapt_error"):  # adapter 가 못 읽은 행: episode 를 알 수 없다 (ADAPT-ERR 로 따로 센다)
-                res[s["idx"]] = ("R13-a", 0, "")
+                res[s["idx"]] = ("B13-a", 0, "")
                 continue
             by_ep[s["extra"].get("episode", s["id"])].append(s)
         for L in by_ep.values():
@@ -710,7 +710,7 @@ def r13(steps, ds):
                     objs.append(s["instruction"])
             for s in L:
                 k = objs.index(s["instruction"])
-                res[s["idx"]] = ("R13-a", 0, "") if k < 2 else ("R13-d", -20, f"같은 episode 의 {k + 1}번째 objective (상한 2)")
+                res[s["idx"]] = ("B13-a", 0, "") if k < 2 else ("B13-d", -20, f"같은 episode 의 {k + 1}번째 objective (상한 2)")
         return res
     seen = {}
     clusters = []
@@ -722,7 +722,7 @@ def r13(steps, ds):
     for s in steps:
         key = (s["instruction"], norm_act(s["raw_output"])[-120:], hash(s["obs"]))
         if key in seen:
-            res[s["idx"]] = ("R13-e", CRIT, f"{seen[key]}번 행과 완전히 같음")
+            res[s["idx"]] = ("B13-e", CRIT, f"{seen[key]}번 행과 완전히 같음")
             continue
         seen[key] = s["idx"]
         e = ep_of[s["idx"]]
@@ -739,11 +739,11 @@ def r13(steps, ds):
                 inst_cluster[e] = (c, 1)
         c, k = inst_cluster[e]
         if k == 1:
-            res[s["idx"]] = ("R13-a", 0, "")
+            res[s["idx"]] = ("B13-a", 0, "")
         elif k <= 3:
-            res[s["idx"]] = ("R13-b", 0, f"비슷한 과제 묶음의 {k}번째 episode")
+            res[s["idx"]] = ("B13-b", 0, f"비슷한 과제 묶음의 {k}번째 episode")
         else:
-            res[s["idx"]] = ("R13-c", -10, f"비슷한 과제 묶음의 {k}번째 episode (상한 3)")
+            res[s["idx"]] = ("B13-c", -10, f"비슷한 과제 묶음의 {k}번째 episode (상한 3)")
     return res
 
 
@@ -773,7 +773,7 @@ VH_ROLE = {"EditText": "textbox", "AutoCompleteTextView": "textbox", "CheckBox":
 
 def vh_text(sd: str, app: str = "") -> str:
     """Android view hierarchy → G3 처럼 줄인 AX 형식 텍스트 (text · 설명 · 누를 수 있는 노드만).
-    `[k] role 'label' clickable bounds=[l,t][r,b]` — ax_nodes 로 읽히고 (R8), 좌표 → 요소를 사람 · LLM 이 볼 수 있다 (Stage 3).
+    `[k] role 'label' clickable bounds=[l,t][r,b]` — ax_nodes 로 읽히고 (B8), 좌표 → 요소를 사람 · LLM 이 볼 수 있다 (Stage 3).
     판정용 메모리 안 표현이다. 학습 데이터의 실제 줄인 형식은 G3 단계에서 정한다."""
     lines = [f"App: {app}"] if app else []
     for k, n in enumerate(vh_nodes(sd)):
@@ -857,22 +857,22 @@ def g_rules(rows):
 
 
 # 어떤 데이터셋에 어떤 규칙을 거는지 (adapter 가 그 형식을 읽을 수 있는 것만)
-# 12/17 하영님 결정 (A): AndroidControlParsed 에도 R 을 건다 (R2 는 좌표 action 이라 G1 이 대신, R3 · R5 는 라벨 · 다음 화면 연결이 없어 안 검)
+# 12/17 하영님 결정 (A): AndroidControlParsed 에도 R 을 건다 (B2 는 좌표 action 이라 G1 이 대신, B3 · B5 는 라벨 · 다음 화면 연결이 없어 안 검)
 PLAN = {
-    "R1": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft", "CognitiveKernel/WebEvolver", "ckg/AndroidControlParsed-20k"],
-    "R2": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT"],
-    "R4": ["weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft", "CognitiveKernel/WebEvolver", "ckg/AndroidControlParsed-20k"],
-    "R6": ["stanfordnlp/nnetnav-live", "CognitiveKernel/WebEvolver", "ckg/AndroidControlParsed-20k"],
-    "R7": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "CognitiveKernel/WebEvolver"],
-    "R8": ["stanfordnlp/nnetnav-live", "CognitiveKernel/WebEvolver", "johannhartmann/nnetnav-exploration-browseruse", "ckg/AndroidControlParsed-20k"],
-    "R9": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "CognitiveKernel/WebEvolver", "johannhartmann/nnetnav-exploration-browseruse", "ckg/AndroidControlParsed-20k"],
-    # 보류 (2026-12-10, 점수에서 뺌): "R10": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft"],
-    # 보류 (2026-12-10, 점수에서 뺌): "R11": ["stanfordnlp/nnetnav-live", "matbee/web_policy_sft", "CognitiveKernel/WebEvolver"],
-    # 보류 (2026-12-10, 점수에서 뺌): "R12": ["stanfordnlp/nnetnav-live", "CognitiveKernel/WebEvolver", "weizhepei/WebArena-Lite-SFT"],
-    "R13": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "johannhartmann/nnetnav-exploration-browseruse", "ckg/AndroidControlParsed-20k"],
+    "B1": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft", "CognitiveKernel/WebEvolver", "ckg/AndroidControlParsed-20k"],
+    "B2": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT"],
+    "B4": ["weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft", "CognitiveKernel/WebEvolver", "ckg/AndroidControlParsed-20k"],
+    "B6": ["stanfordnlp/nnetnav-live", "CognitiveKernel/WebEvolver", "ckg/AndroidControlParsed-20k"],
+    "B7": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "CognitiveKernel/WebEvolver"],
+    "B8": ["stanfordnlp/nnetnav-live", "CognitiveKernel/WebEvolver", "johannhartmann/nnetnav-exploration-browseruse", "ckg/AndroidControlParsed-20k"],
+    "B9": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "CognitiveKernel/WebEvolver", "johannhartmann/nnetnav-exploration-browseruse", "ckg/AndroidControlParsed-20k"],
+    # 보류 (2026-12-10, 점수에서 뺌): "B10": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft"],
+    # 보류 (2026-12-10, 점수에서 뺌): "B11": ["stanfordnlp/nnetnav-live", "matbee/web_policy_sft", "CognitiveKernel/WebEvolver"],
+    # 보류 (2026-12-10, 점수에서 뺌): "B12": ["stanfordnlp/nnetnav-live", "CognitiveKernel/WebEvolver", "weizhepei/WebArena-Lite-SFT"],
+    "B13": ["stanfordnlp/nnetnav-live", "weizhepei/WebArena-Lite-SFT", "johannhartmann/nnetnav-exploration-browseruse", "ckg/AndroidControlParsed-20k"],
 }
-R3_DATASETS = ["gui-wm/agentnet-partial-and-fail-v1", "gui-wm/agentnet-success-v1", "apurvaga/go-browse-wa", "stanfordnlp/nnetnav-live"]
-R5_DATASETS = ["johannhartmann/nnetnav-exploration-browseruse"]
+B3_DATASETS = ["gui-wm/agentnet-partial-and-fail-v1", "gui-wm/agentnet-success-v1", "apurvaga/go-browse-wa", "stanfordnlp/nnetnav-live"]
+B5_DATASETS = ["johannhartmann/nnetnav-exploration-browseruse"]
 GUI_DATASETS = ["ckg/AndroidControlParsed-20k"]
 VOCAB_DATASETS = ["stanfordnlp/nnetnav-live", "johannhartmann/nnetnav-exploration-browseruse", "CognitiveKernel/WebEvolver",
                   "weizhepei/WebArena-Lite-SFT", "matbee/web_policy_sft"]
@@ -911,19 +911,19 @@ def score_dataset(ds: str, rows: list[dict], vocab: Vocab, r10=None) -> dict:
         except Exception as e:
             steps.append(dict(ds=ds, idx=i, id=str(i), instruction="", obs="", obs_kind="ax", target="", history=[],
                               raw_output="", prev_obs=[], targets=[], extra=r, adapt_error=f"{type(e).__name__}: {e}"[:200]))
-    fn = {"R1": r1, "R2": r2, "R4": r4, "R6": r6, "R7": r7, "R8": r8, "R9": lambda s: r9(s, vocab),
-          "R10": r10, "R11": r11}
+    fn = {"B1": r1, "B2": r2, "B4": r4, "B6": r6, "B7": r7, "B8": r8, "B9": lambda s: r9(s, vocab),
+          "B10": r10, "B11": r11}
     result = {}
     cfg_rules = sa.rules_of(ADAPTERS[ds]) if ds in ADAPTERS and ds not in DATASETS else []
     for rule in sorted(set(PLAN) | set(cfg_rules)):
         if (ds not in PLAN.get(rule, [])) and rule not in cfg_rules:
             continue
         out = []
-        if rule == "R12":
+        if rule == "B12":
             for s in steps:
                 txt = s["obs"] + "\n" + s.get("system", "") + "\n" + s["instruction"]
                 out.append((s["idx"], s["id"]) + r12(txt))
-        elif rule == "R13":
+        elif rule == "B13":
             m = r13(steps, ds)
             out = [(s["idx"], s["id"]) + m[s["idx"]] for s in steps]
         else:
@@ -944,10 +944,10 @@ def score_dataset(ds: str, rows: list[dict], vocab: Vocab, r10=None) -> dict:
             msg = f"규칙 {rule} 오류 {type(e).__name__}: {e}"[:200]
             return [(i, str(i), f"{rule}-ERR", CRIT, msg) for i in range(len(rows))]
 
-    if ds in R3_DATASETS:
-        result["R3"] = _guard("R3", lambda: [(i, str(i)) + tuple(t) for i, *t in r3_rows(ds, rows)])
-    if ds in R5_DATASETS:
-        result["R5"] = _guard("R5", lambda: [(i, rows[i]["id"]) + tuple(t) for i, *t in r5_rows(rows)])
+    if ds in B3_DATASETS:
+        result["B3"] = _guard("B3", lambda: [(i, str(i)) + tuple(t) for i, *t in r3_rows(ds, rows)])
+    if ds in B5_DATASETS:
+        result["B5"] = _guard("B5", lambda: [(i, rows[i]["id"]) + tuple(t) for i, *t in r5_rows(rows)])
     if ds in GUI_DATASETS:
         try:
             for g, L in gr.android_rename(g_rules(rows)).items():   # 12/23: 예전 G1–G4 → 새 G2–G7
@@ -970,7 +970,7 @@ def build_vocab(rows_by_ds: dict[str, list[dict]], max_rows: int | None = None) 
                     first_err = first_err or f"{type(e).__name__}: {e}"
             if bad:
                 import logging
-                logging.getLogger("stage2").warning("[%s] R9 사전: adapter 가 못 읽은 행 %d/%d개 (첫 오류 %s) → 그 행은 사전에서 뺌. "
+                logging.getLogger("stage2").warning("[%s] B9 사전: adapter 가 못 읽은 행 %d/%d개 (첫 오류 %s) → 그 행은 사전에서 뺌. "
                                                     "열 이름은 `check` 로 확인", ds, bad, len(rows_by_ds[ds]), first_err[:100])
     return vocab
 
@@ -982,7 +982,7 @@ def run(cache: Path, n: int):
     except Exception:
         intents = []
     vocab = build_vocab(rows)
-    r10 = R10(intents)
+    r10 = B10(intents)
     result = collections.defaultdict(dict)  # rule -> ds -> list[(idx, id, case, score, note)]
     for ds in DATASETS:
         for rule, out in score_dataset(ds, rows[ds], vocab, r10).items():

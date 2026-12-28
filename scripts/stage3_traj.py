@@ -6,7 +6,7 @@
   2. 추론의 질 (q5): 페이지와 맞는지(q2)만이 아니라 이유를 분명히 설명하는 CoT 인지.
   3. step 을 trajectory 안에서: 다음 step 이 실수를 고치면 recovered_at (예: go-browse 00062983 → 다음 step 이 fill('840')).
   4. 성공 라벨: 판정에는 숨기고(맞춰 보기용), 데이터셋 라벨과 LLM 의 e1_outcome 을 비교한다. 라벨이 없으면 e1_outcome 이 라벨.
-     실패 run 은 버리지 않는다 (R3-d 치명 → −20, 12/21). 성공 run 안의 쓸데없는 step 은 problem=wasted.
+     실패 run 은 버리지 않는다 (B3-d 치명 → −20, 12/21). 성공 run 안의 쓸데없는 step 은 problem=wasted.
   5. q 마다 이유 (q1_why …).
 
     # 1) pick: Stage 2 결과 → trajectory 표본 (LLM 안 부름, 빠름)
@@ -61,7 +61,7 @@ SCORE_KEYS = (("q1_action_correct", False), ("q2_reasoning_matches_page", True),
 # 데이터셋 라벨 → success / partial / fail (판정에는 안 보이고 report 에서 e1_outcome 과 맞춰 본다)
 OUTCOME_WORDS = {"success": "success", "succeeded": "success", "true": "success", "1": "success", "1.0": "success", "pass": "success",
                  "partial": "partial", "failure": "fail", "fail": "fail", "failed": "fail", "false": "fail", "0": "fail", "0.0": "fail"}
-# 라벨 열은 없지만 만든 방식상 전부 성공인 데이터셋 (R3-b): 비교표에서 "success (만든 방식)" 으로 본다
+# 라벨 열은 없지만 만든 방식상 전부 성공인 데이터셋 (B3-b): 비교표에서 "success (만든 방식)" 으로 본다
 DESIGN_OUTCOME = {"stanfordnlp/nnetnav-live": "success"}
 OUTCOME_KEYS = re.compile(r"^(traj_reward|reward|verdict|outcome|judged_outcome|judge_success|success|llm_match|is_success|label)$", re.I)
 

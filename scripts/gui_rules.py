@@ -4,19 +4,19 @@ GUI 데이터는 R 규칙 대신 이 G 규칙으로 본다. 겹치는 규칙은 
 
 | G | 무엇 | 같은 R |
 |---|---|---|
-| G1 | action 형식 | R1 |
-| G2 | action 의 대상 컨트롤이 화면 목록에 있다 | R2-d |
-| G3 | 대상이 맞다 (이름 있음 · 글이 같음 · 입력칸에 입력) | R2-b |
+| G1 | action 형식 | B1 |
+| G2 | action 의 대상 컨트롤이 화면 목록에 있다 | B2-d |
+| G3 | 대상이 맞다 (이름 있음 · 글이 같음 · 입력칸에 입력) | B2-b |
 | G4 | 클릭 좌표가 맞다 (대상 상자 안 · 화면 안 · 상자 크기 · 좌표계) | — |
 | G5 | 화면 정보(트리 · 컨트롤 목록)가 있다 | — |
-| G6 | 화면 정보 길이 | R8 |
+| G6 | 화면 정보 길이 | B8 |
 | G7 | 이전 action 기록을 이름으로 쓸 수 있다 | — |
-| G8 | 성공 라벨 | R3 |
-| G9 | 반복 · 제자리걸음 | R4 |
-| G10 | action 뒤 화면이 바뀐다 | R5 |
-| G11 | 오류 창 · 팝업에서 계속 조작 | R6 |
-| G12 | 과제 문장 | R9 |
-| G13 | 비슷한 과제 몰림 · 완전 중복 | R13 |
+| G8 | 성공 라벨 | B3 |
+| G9 | 반복 · 제자리걸음 | B4 |
+| G10 | action 뒤 화면이 바뀐다 | B5 |
+| G11 | 오류 창 · 팝업에서 계속 조작 | B6 |
+| G12 | 과제 문장 | B9 |
+| G13 | 비슷한 과제 몰림 · 완전 중복 | B13 |
 
 지금 읽는 형식:
 - vyokky/GUI-360 (Windows Word · Excel · PowerPoint): G1–G13 모두.
@@ -38,16 +38,16 @@ G_RULES = tuple(f"G{i}" for i in range(1, 14))
 
 # 평가표 (viewer · 문서용). pt 는 문자열 그대로 보여 준다.
 SHEET = [
-    ("G1", "action 형식 (R1)", [
+    ("G1", "action 형식 (B1)", [
         ("G1-a", "action 을 읽음 (function + args)", "`click [18] 'File Tab' {\"button\": \"left\", \"x\": 39, \"y\": 71}`", "0"),
         ("G1-b", "args 가 dict 가 아님", "`click('search')` — args 가 `{\"x\": …, \"y\": …}` 가 아니라 문자열 `'search'` (가상)", "−10"),
         ("G1-c", "click 인데 좌표도 대상도 없음 (실행할 수 없음)", "`click {\"button\": \"left\", \"x\": null, \"y\": null}`, control_label 없음", "치명"),
         ("G1-d", "action 이 없음 (마지막 step 아님)", "status `CONTINUE` 인데 action `{\"function\": \"\"}` (가상)", "치명"),
         ("G1-e", "마지막 step 이라 action 없음", "마지막 step: status `OVERALL_FINISH`, action 없음", "0")]),
-    ("G2", "누른 대상이 화면에 있나 (R2-d)", [
+    ("G2", "누른 대상이 화면에 있나 (B2-d)", [
         ("G2-a", "action 이 가리키는 번호가 화면 컨트롤 목록에 있음 → G3 로", "`click [18] 'File Tab'` → 목록에 `[18] TabItem 'File Tab'` 있음", "0"),
         ("G2-b", "번호가 목록에 없음 (없는 것을 누름 · 지어낸 번호) · Android 는 좌표가 어느 노드에도 안 걸림", "`click [25]` 인데 화면 컨트롤은 8개뿐, `[25]` 없음", "치명")]),
-    ("G3", "있는 그 대상이 맞나 (R2-b)", [
+    ("G3", "있는 그 대상이 맞나 (B2-b)", [
         ("G3-f", "① 글을 넣을 수 없는 대상에 글 입력 (단축키 `{ENTER}` · `^s` 는 제외)", "`type 'hello'` → `[12] Button 'OK'` (가상)", "−20"),
         ("G3-d", "② 대상에 이름이 없음 → 무엇을 눌렀는지 글로 알 수 없음 (scroll 대상은 이름 없어도 G3-a)", "`click [61]` → `[61]` 은 이름 없는 `ComboBox`", "−20"),
         ("G3-g", "③ 이름이 다르지만, 좌표로 보면 action 이 말한 컨트롤을 누름 → 번호만 틀림", "action 은 `'Add Sheet'`, label `[7]` 은 `DataItem 'B'`, 그런데 좌표는 `'Add Sheet'` 버튼 위", "0"),
@@ -66,7 +66,7 @@ SHEET = [
         ("G5-a", "이름 있는 노드 · 컨트롤 있음", "컨트롤 목록 `[1] Button 'Save'` · `[2] TabItem 'Home'` … 460개", "0"),
         ("G5-b", "노드는 있는데 이름 있는 것 0개", "컨트롤 120개가 모두 이름 없는 `Pane` · `Custom` (가상)", "−20"),
         ("G5-c", "트리 · 컨트롤 목록 없음", "`merged_controls_info` 가 빈 목록 (ui_tree 는 있음)", "치명")]),
-    ("G6", "화면 정보 길이 (R8)", [
+    ("G6", "화면 정보 길이 (B8)", [
         ("G6-a", "32K token 이하", "컨트롤 460개 ≈ 6K token", "0"),
         ("G6-b", "32K token 초과 (기록만, 12/24 하영님: 긴 trajectory 도 필요해서 감점 안 함)", "컨트롤 3,000개 ≈ 40K token (가상)", "0 (기록만)")]),
     ("G7", "이전 action 기록", [
@@ -74,34 +74,34 @@ SHEET = [
         ("G7-b", "이전 좌표 action 을 모두 이름으로 바꿀 수 있음", "Android 이전 `click (789, 1523)` → 그 화면에서 `'DONE'` 버튼 → \"DONE 클릭\" 으로 바꿈", "0"),
         ("G7-c", "이름으로 못 바꾸는 이전 action 이 있음 (기록 지움)", "이전 좌표 action 9개 중 1개가 이름 없는 대상 위 → 기록 지움", "−10"),
         ("G7-x", "이전 step 행이 표본 밖 (판정 보류)", "`--limit 3000` 이라 이전 step 행을 안 읽음", "0")]),
-    ("G8", "성공 라벨 (R3)", [
+    ("G8", "성공 라벨 (B3)", [
         ("G8-a", "성공", "`evaluation.complete = \"yes\"`", "0"),
         ("G8-b", "일부 성공 (하위 항목 일부만 yes)", "`complete = \"no\"`, sub_scores `{a: yes, b: yes, c: no}` (가상)", "−10"),
         ("G8-c", "실패", "`complete = \"no\"`, sub_scores 모두 `no` (가상)", "−20"),
         ("G8-d", "라벨 없음", "`evaluation` 없음 (가상)", "−20")]),
-    ("G9", "반복 · 제자리걸음 (R4)", [
+    ("G9", "반복 · 제자리걸음 (B4)", [
         ("G9-a", "반복 없음", "—", "0"),
         ("G9-b", "scroll 3번 이상 연속", "`wheel_mouse_input [55] {\"wheel_dist\": -3}` ×3", "−10"),
         ("G9-d", "앞 step 에 반복이 있음 (이 step 은 정상, 기록만)", "앞 step 에 `wheel_mouse_input [55]` ×9, 이 step 은 다른 `click` (정상)", "0"),
         ("G9-e", "이 step 의 정답 action 이 3번째 이상 반복", "`click [46] 'Maps'` 의 3번째 반복이 정답 action", "치명"),
         ("G9-f", "이 step 이 A → B → A → B 왕복의 끝", "`wheel_mouse_input [55]` ⇄ `click [46] 'More Options'` 왕복의 끝", "−20")]),
-    ("G10", "action 뒤 화면이 바뀜 (R5)", [
+    ("G10", "action 뒤 화면이 바뀜 (B5)", [
         ("G10-a", "다음 step 화면이 다름", "—", "0"),
         ("G10-b", "마지막 step (다음 화면 없음)", "마지막 step: status `OVERALL_FINISH`", "0"),
         ("G10-c", "버튼 · 메뉴 · 탭을 눌렀는데 다음 step 컨트롤 목록이 같음 (헛클릭 추정)", "`click [23] 'Insert'` 뒤 다음 step 컨트롤 목록이 같음", "−10"),
         ("G10-d", "목록은 같지만 입력칸 · 셀 · 콤보 등이라 정상", "`click [61] 'Name Box'` 뒤 목록 같음 (`ComboBox` 라 정상)", "0")]),
-    ("G11", "오류 창 · 팝업 (R6)", [
+    ("G11", "오류 창 · 팝업 (B6)", [
         ("G11-a", "오류 창 없음", "—", "0"),
         ("G11-b", "오류 창을 닫음 (복구)", "`'… - Excel (Unlicensed Product)'` 창에서 `click 'Close'`", "0"),
         ("G11-c", "멈추고 끝냄", "`'Excel (Unlicensed Product)'` 창에서 status `FINISH`", "0"),
         ("G11-d", "오류 창이 있는데 다른 조작을 계속", "`'… - Excel (Unlicensed Product)'` 창 위에서 다른 `click [8]`", "−20")]),
-    ("G12", "과제 문장 (R9)", [
+    ("G12", "과제 문장 (B9)", [
         ("G12-a", "쓸 만함", "\"Insert a pivot table for sales by region in Sheet1\" (가상)", "0"),
         ("G12-b", "5단어 미만", "\"Save file\" (가상)", "−10"),
         ("G12-c", "구체적인 대상 없음", "\"Change the font\" (가상)", "−10"),
         ("G12-d", "과제가 아닌 검색어 형태", "\"excel pivot table\" (가상)", "−10"),
         ("G12-f", "깨진 문장", "\"…longBer wrestakes For Flood Moddy…\" (browser 데이터 예)", "−20")]),
-    ("G13", "비슷한 과제 몰림 · 중복 (R13)", [
+    ("G13", "비슷한 과제 몰림 · 중복 (B13)", [
         ("G13-a", "처음 나온 과제", "—", "0"),
         ("G13-b", "비슷한 과제 묶음의 2–3번째", "\"Bold the title in slide 2\" · \"Bold the title in slide 3\" (가상)", "0"),
         ("G13-c", "비슷한 과제 묶음의 4번째 이후", "같은 template 과제의 4번째 trajectory", "−10"),
@@ -313,7 +313,7 @@ def g1(s):
 
 
 NON_GUI_FN = re.compile(r"(?i)summary|answer|finish|report")
-# GUI 과제에 흔한 동사 (R9 의 VERB 는 웹 과제로 만들어 turn · insert · enable 등이 없다. 12/23 사내: "Turn off Flash Fill…" 이 G12-d)
+# GUI 과제에 흔한 동사 (B9 의 VERB 는 웹 과제로 만들어 turn · insert · enable 등이 없다. 12/23 사내: "Turn off Flash Fill…" 이 G12-d)
 GUI_VERBS = {"turn", "insert", "enable", "disable", "format", "freeze", "unfreeze", "merge", "unmerge", "wrap", "adjust", "resize",
              "align", "center", "highlight", "protect", "unprotect", "replace", "transpose", "alphabetize", "demonstrate", "hide",
              "unhide", "show", "apply", "bold", "italicize", "underline", "indent", "group", "ungroup", "split", "duplicate",
@@ -443,7 +443,7 @@ def g8(s):
 
 
 def g9(hist: list[str], cur: str):
-    """R4 와 같은 기준 (3연속 · A⇄B 왕복 · scroll 3연속) 이지만 이 step 의 action 이 그 반복에 들어갈 때만 감점."""
+    """B4 와 같은 기준 (3연속 · A⇄B 왕복 · scroll 3연속) 이지만 이 step 의 action 이 그 반복에 들어갈 때만 감점."""
     a = [x for x in hist if x] + ([cur] if cur else [])
     if not cur or len(a) < 3:
         return "G9-a", 0, ""
@@ -468,7 +468,7 @@ def g9(hist: list[str], cur: str):
 
 
 def _act_key(a: dict) -> str:
-    """반복 비교용 action 문자열. scroll 은 R4 가 알아보도록 'scroll' 을 넣는다."""
+    """반복 비교용 action 문자열. scroll 은 B4 가 알아보도록 'scroll' 을 넣는다."""
     fn = (a or {}).get("function") or ""
     if not fn:
         return ""
@@ -495,11 +495,11 @@ def desktop_rules(rows: list[dict], vocab, rr) -> dict:
                 res[g].append((i,) + tuple(v))
         x = rr.r9(dict(instruction=s.get("request") or ""), vocab)
         w = (s.get("request") or "").split()
-        if x and x[0] == "R9-d" and w and w[0].lower().strip(",.") in GUI_VERBS:   # GUI 동사로 시작 → 검색어 꼴 아님. 나머지 (b · c) 는 R9 그대로
+        if x and x[0] == "B9-d" and w and w[0].lower().strip(",.") in GUI_VERBS:   # GUI 동사로 시작 → 검색어 꼴 아님. 나머지 (b · c) 는 B9 그대로
             specific = re.search(r"\d|\"|'|[A-Z][a-z]+", " ".join(w[1:]))
-            x = ("R9-b", -10, "5단어 미만") if len(w) < 5 else ("R9-c", -10, "구체적인 대상 없음") if len(w) < 8 and not specific else ("R9-a", 0, "")
+            x = ("B9-b", -10, "5단어 미만") if len(w) < 5 else ("B9-c", -10, "구체적인 대상 없음") if len(w) < 8 and not specific else ("B9-a", 0, "")
         if x:
-            res["G12"].append((i, x[0].replace("R9", "G12"), x[1], x[2]))
+            res["G12"].append((i, x[0].replace("B9", "G12"), x[1], x[2]))
     # trajectory 규칙: execution_id 로 묶고 step_id 순서
     by = collections.defaultdict(list)
     for i in ok:
@@ -553,7 +553,7 @@ def desktop_rules(rows: list[dict], vocab, rr) -> dict:
                     res["G11"].append((i, "G11-c", 0, f"멈춤 ('{s['err'][:40]}')"))
                 else:
                     res["G11"].append((i, "G11-d", -20, f"오류 창 '{s['err'][:50]}' 위에서 {act_text(a)[:50]}"))
-    # G13: 완전 중복 · 비슷한 과제 (R13 과 같은 기준, 3-gram Jaccard ≥ 0.7, 상한 3. 후보를 shingle 색인으로 좁혀 빠르게)
+    # G13: 완전 중복 · 비슷한 과제 (B13 과 같은 기준, 3-gram Jaccard ≥ 0.7, 상한 3. 후보를 shingle 색인으로 좁혀 빠르게)
     seen, clusters, index, ep_c = {}, [], collections.defaultdict(set), {}
     for i in ok:
         s = rows[i]

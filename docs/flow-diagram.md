@@ -42,10 +42,10 @@ flowchart TD
     S1 -->|"통과 · 보류"| S2
 
     subgraph S2["Stage 2 · 행 점수 (점수만, 변환 없음)<br/>stage2_row_scores.py"]
-        R["규칙 R1–R13 · G1–G4 (trajectory 아니면 N1–N5)"]
+        R["규칙 B1–B13 · G1–G4 (trajectory 아니면 N1–N5)"]
         R --> CF{"케이스 확신도"}
         CF -->|"확정 치명"| DROP["drop"]
-        CF -->|"의심 (휴리스틱 치명, 예: R9-f)"| REV["review<br/>가중치 0"]
+        CF -->|"의심 (휴리스틱 치명, 예: B9-f)"| REV["review<br/>가중치 0"]
         CF -->|"감점 · 0점"| ABC["A / B / C<br/>점수대로"]
     end
 
@@ -56,7 +56,7 @@ flowchart TD
         P2["B · C: 전부 (최대 1,000)"]
         P3["drop: 케이스마다 무작위 50"]
         P4["A: 무작위 200<br/>(규칙이 놓친 불량 찾기)"]
-        P5["LLM 고침 대상 (R3-d · R9-f): 전부"]
+        P5["LLM 고침 대상 (B3-d · B9-f): 전부"]
     end
 
     PICK --> S3
@@ -106,7 +106,7 @@ flowchart TD
 | 단계 | 상태 |
 |---|---|
 | Stage 1 | 있음. 사내에서 돌림 |
-| Stage 2 점수 · 확신도 · review 등급 | 있음 (12/15 확신도 추가, R9-f 만 의심) |
+| Stage 2 점수 · 확신도 · review 등급 | 있음 (12/15 확신도 추가, B9-f 만 의심) |
 | `verify_samples.csv` → `precision` (사람 확인) | 있음. 아직 사람이 채운 결과 없음 |
 | N1–N5 (`stage2_generic.py`) | 문서만 있음. 코드는 저장소에 없음 |
 | Stage 3 후보 고르기 · LLM judge | 설계만 (`stage3-llm-judge.md`). 코드 없음 |

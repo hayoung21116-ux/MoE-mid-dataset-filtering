@@ -2,7 +2,7 @@
 
 추정은 틀릴 수 있어서, 만든 항목을 표본 행에 실제로 돌려 본 뒤에만 쓴다:
   ok      instruction · obs 가 표본 행의 90% 이상에서 비어 있지 않고, obs 에서 AXTree 또는 HTML 표식이 나옴
-          (action 이 읽히면 action 도 넣는다 → R1 이 걸린다)  → 자동으로 점수에 쓴다
+          (action 이 읽히면 action 도 넣는다 → B1 이 걸린다)  → 자동으로 점수에 쓴다
   review  일부만 읽힘 → 항목은 만들지만 자동으로는 쓰지 않는다 (사람이 확인하고 adapters.json 에 옮김)
   skip    관찰(AXTree · HTML)이 어느 열에도 없음, 또는 행이 dict 가 아님 → trajectory 데이터가 아닐 가능성 (제외 후보)
 
@@ -15,7 +15,7 @@ import re
 
 import stage2_adapters as sa
 
-# 관찰 표식 (stage1_dataset_gates.OBS_MARK 와 같은 기준. AXTree · HTML 만 R2 · R6 · R8 이 읽을 수 있다)
+# 관찰 표식 (stage1_dataset_gates.OBS_MARK 와 같은 기준. AXTree · HTML 만 B2 · B6 · B8 이 읽을 수 있다)
 OBS_PATS = {"ax": r"\[\d+\]\s+[A-Za-z]+\s+'|RootWebArea", "html": r"<(?:html|body|div|button|input|a)\b[^>]*>"}
 INSTR_COLS = ("instruction", "task", "objective", "goal", "intent", "problem", "query", "question", "confirmed_task",
               "user_task_description", "task_description", "high_level_goal")
@@ -161,9 +161,9 @@ def propose(ds: str, rows: list[dict]) -> dict:
     _, _, st, best = scored[0]
     if best.get("action") and st["action"] < OK_RATE:
         no_act = [x for x in scored if not x[3].get("action") and x[0] >= scored[0][0]]
-        if no_act:  # action 설정이 불안정하면 빼고 (R1 은 안 건다) 나머지만 쓴다
+        if no_act:  # action 설정이 불안정하면 빼고 (B1 은 안 건다) 나머지만 쓴다
             _, _, st, best = no_act[0]
-            reasons.append("action 을 안정적으로 못 읽어 action 설정은 뺌 (R1 안 걸림)")
+            reasons.append("action 을 안정적으로 못 읽어 action 설정은 뺌 (B1 안 걸림)")
     ok = st["instruction"] >= OK_RATE and st["obs"] >= OK_RATE and st["errors"] == 0
     if not ok:
         reasons.append(f"읽힌 비율 부족: instruction {st['instruction']:.0%}, obs {st['obs']:.0%}")

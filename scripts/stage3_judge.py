@@ -148,11 +148,18 @@ def setup_logging(path: Path):
         root.addHandler(h)
 
 
+OLD_R = re.compile(r'"R(1[0-3]|[1-9])(?=[-"])')   # 12/28: 규칙 R → B (browser-use). 예전 결과의 "R1-a" · "R9" 를 B 로 읽는다
+
+
+def old_r(line: str) -> str:
+    return OLD_R.sub(r'"B\1', line)
+
+
 def read_jsonl(p: Path):
     with p.open(encoding="utf-8") as f:
         for line in f:
             if line.strip():
-                yield json.loads(line)
+                yield json.loads(old_r(line))
 
 
 def fill(tmpl: str, **kw) -> str:
@@ -719,14 +726,14 @@ def cmd_report(a):
         flag = " ⚠" if len(G) >= 20 and len(B) / len(G) > 0.10 else ""
         L.append(f"| `{ds}` | {len(G)} | {len(B)} | {pct(len(B), len(G))}{flag} | {', '.join(f'{k} {v}' for k, v in collections.Counter(j['problem'] for j in B).most_common(3))} |")
     # 4 · 7절: review 행의 Q3 분포 (깨졌나 기준은 결정 대기)
-    L += ["", "## 행 살리기: R9-f 행의 Q3 (4절)", "", "R9-f 는 Q3 로 정말 깨졌는지 본다. **몇 점 이하를 \"깨짐\" 으로 볼지는 하영님 결정 대기**라 분포만 적는다.",
-          "R3-d (fix) 행은 Q3 가 아니라 4절 relabel 단계(아직 없음)가 처리한다. 판정된 R3-d 행: " + str(sum("R3-d" in j["cases"] and "save" in j["branch"] for j in ok)) + "개.", "",
+    L += ["", "## 행 살리기: B9-f 행의 Q3 (4절)", "", "B9-f 는 Q3 로 정말 깨졌는지 본다. **몇 점 이하를 \"깨짐\" 으로 볼지는 하영님 결정 대기**라 분포만 적는다.",
+          "B3-d (fix) 행은 Q3 가 아니라 4절 relabel 단계(아직 없음)가 처리한다. 판정된 B3-d 행: " + str(sum("B3-d" in j["cases"] and "save" in j["branch"] for j in ok)) + "개.", "",
           "| 데이터셋 | 케이스 | 판정 | Q3=0 | 1 | 2 | 3 | 4 | 5 |", "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
     sv = collections.defaultdict(list)
     for j in ok:
         if "save" in j["branch"]:
             for cs in j["cases"]:
-                if cs == "R9-f":
+                if cs == "B9-f":
                     sv[(j["dataset"], cs)].append(j)
     for (ds, cs), G in sorted(sv.items()):
         h = collections.Counter(j["q3_task_clear"] for j in G)

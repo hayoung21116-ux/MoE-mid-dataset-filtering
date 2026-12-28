@@ -85,7 +85,8 @@ fetch("stage2_viewer.html").then(r => r.ok ? r.text() : "").then(t => {
   const m = t.match(/const CASE_DESC = (\{.*?\});/s); if (m) try { CASE_DESC = JSON.parse(m[1]); } catch (e) {}
 }).catch(() => {});
 
-function parseJsonl(text) { const out = []; for (const ln of text.split("\n")) { if (ln.trim()) try { out.push(JSON.parse(ln)); } catch (e) {} } return out; }
+const oldR = s => s.replace(/"R(1[0-3]|[1-9])(?=[-"])/g, '"B$1');   // 12/28: 예전 결과의 R 규칙 이름 → B
+function parseJsonl(text) { const out = []; for (const ln of text.split("\n")) { if (ln.trim()) try { out.push(JSON.parse(oldR(ln))); } catch (e) {} } return out; }
 
 async function loadDir() {
   DIR = $("#dir").value.trim().replace(/\/+$/, "");

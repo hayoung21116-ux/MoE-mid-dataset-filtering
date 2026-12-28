@@ -41,7 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data_loader as dl  # noqa: E402
-from row_rules_sim import EVAL_BENCHMARKS  # noqa: E402  평가 벤치 목록은 Stage 2 R10 과 같은 것을 쓴다
+from row_rules_sim import EVAL_BENCHMARKS  # noqa: E402  평가 벤치 목록은 Stage 2 B10 과 같은 것을 쓴다
 
 log = logging.getLogger("stage1")
 PASS, NOTE, HOLD, FAIL = "pass", "note", "hold", "fail"

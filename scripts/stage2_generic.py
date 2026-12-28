@@ -1,9 +1,9 @@
 """Stage 2 N 규칙 (action 없는 데이터): "보류 (trajectory 아님 후보)" 데이터셋의 행을 점수만 매긴다.
 
-12/24 하영님: R 은 browser-use, G 는 GUI agent, N 은 action 없는 데이터 (페이지 · HTML · 화면 · 과제 · QA).
+12/24 하영님: B 는 browser-use (12/28 R 에서 이름 바꿈), G 는 GUI agent, N 은 action 없는 데이터 (페이지 · HTML · 화면 · 과제 · QA).
 action 없는 데이터도 web · browser · GUI 환경 형식을 익히는 데 쓸 수 있어 학습에 넣을지 본다 → N1–N5 에 N6–N11 을 더함.
 
-trajectory 규칙(R1–R13)은 action · 관찰을 전제로 하므로 HTML 변환 · 추출 · QA 같은 데이터에는 안 맞는다.
+trajectory 규칙(B1–B13)은 action · 관찰을 전제로 하므로 HTML 변환 · 추출 · QA 같은 데이터에는 안 맞는다.
 그렇다고 통째로 건너뛰면 샘플별로 mid-training 에 도움이 될지 볼 기회가 없어서, 형식과 무관한 최소 규칙만 건다.
 "도움이 되는가" 의 의미 판정은 Stage 3 의 일이다 (이 규칙은 명백히 못 쓰는 행만 거른다).
 임계값은 시작값이다 — 하영님이 정한 것이 아니므로 로그 · verify_samples.csv 를 보고 조정한다.
@@ -20,7 +20,7 @@ trajectory 규칙(R1–R13)은 action · 관찰을 전제로 하므로 HTML 변�
 | N8 boilerplate | N8-b | HTML 의 절반 이상이 script · style · svg · 주석 (HTML 1,000자 이상일 때) | -10 |
 | N9 거의 중복 | N9-b | 태그 · 숫자 · 공백을 빼면 앞 행과 같음 (N5 가 아닐 때, 100자 이상) | -10 |
 | N10 쌍 불일치 | N10-b | 입력 → 출력 쌍 (HTML → JSON · Markdown 등) 에서 출력 단어의 절반 미만이 입력에 있음 | -20 |
-| N11 길이 | N11-b | 32K token 초과 (R8-b 와 같음: 기록만) | 0 |
+| N11 길이 | N11-b | 32K token 초과 (B8-b 와 같음: 기록만) | 0 |
 
 N6–N11 의 점수는 12/24 하영님이 정함 (N6 −20, N7–N10 은 Claude 초안 그대로 OK). 감지 기준 (태그 수 · 50% 등) 은 Claude 시작값.
 센 텍스트 = `text_fields.plan_auto` 가 고른 열(또는 messages)의 텍스트를 이어 붙인 것. 어떤 열을 골랐는지는 summary 의 `text_fields` 에 남는다.
@@ -197,5 +197,5 @@ def check(text: str, seen: set[int], fields: dict[str, str] | None = None, near:
         out.append(_case("N10", "N10-b", -20, f"{pc[3]} 단어 {pc[1]}개 중 {pc[0]:.0%} 만 {pc[2]} 에 있음"))
     t = n // 4
     if t > LONG_TOKENS:
-        out.append(_case("N11", "N11-b", 0, f"≈{t:,} token, 32K 초과 (기록만, R8-b 와 같음)"))
+        out.append(_case("N11", "N11-b", 0, f"≈{t:,} token, 32K 초과 (기록만, B8-b 와 같음)"))
     return out

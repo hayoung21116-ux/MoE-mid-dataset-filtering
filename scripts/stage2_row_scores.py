@@ -1,6 +1,6 @@
 """Stage 2: 행 단위 규칙 점수 (browser-use · GUI agent).
 
-Stage 1 을 통과한 데이터셋의 **모든 행**에 R1~R13 · G1~G4 케이스 점수를 매긴다.
+Stage 1 을 통과한 데이터셋의 **모든 행**에 B1~B13 · G1~G4 케이스 점수를 매긴다.
 점수만 매긴다: 행을 지우거나 고쳐 쓰지 않는다 (고침은 규칙을 검증한 뒤 따로).
 규칙 · 케이스 · 점수는 row_rules_sim.py 와 docs/rule-case-scoring.md 가 기준이다.
 
@@ -52,8 +52,8 @@ log = logging.getLogger("stage2")
 SCHEMA_VERSION = "stage2.v2"  # v2 (12/15): 케이스에 confidence, 등급에 review(의심)
 GRADE_A, GRADE_B = 90, 70
 WEIGHT = {"A": 1.0, "B": 0.5, "C": 0.0, "review": 0.0, "drop": 0.0}   # review: REVIEW_CASES 가 비어 있으면 안 나옴 (12/23)
-GRADES = ("A", "B", "C", "drop")   # 12/23 review 없앰 (R9-f → −20)
-PAUSED_RULES = ["R10", "R11", "R12"]
+GRADES = ("A", "B", "C", "drop")   # 12/23 review 없앰 (B9-f → −20)
+PAUSED_RULES = ["B10", "B11", "B12"]
 VOCAB_ROWS = 3000
 
 # 데이터셋마다 원본 id · episode · step 이 들어 있는 열 (없으면 None)
@@ -152,7 +152,7 @@ def decision(d: dict) -> tuple[str, list[str]]:
 # --------------------------------------------------------------------------- 점수
 
 
-HOLD_NOT_TRAJ = "보류 (trajectory 아님 후보)"
+HOLD_NOT_TRAJ = "보류 (trajectory 아님 후보)"   # 점수 전 표시: N 규칙으로 채점할 데이터셋. 채점하면 decision() 으로 바뀜, 못 하면 이대로 남음
 # 자동 추정이 `review` 로 끝났지만 내용이 에이전트 trajectory 가 아니라 HTML 변환 · 추출 · 정리 작업이라고 하영님이 확인한 것 (12/14).
 # 자동 판정(표식 없음)으로는 못 거르므로 이름으로 지정한다. 새로 추가할 때는 하영님 확인 뒤에.
 NOT_TRAJECTORY_REVIEWED = {
@@ -242,6 +242,7 @@ def score_one(entry: dict, vocab, args, run_id: str, fout, case_rows: dict) -> d
     n_unnamed = sum(v for (_, case, *_), v in cases_c.items() if case in ("G2-b", "G3-d", "G4-b"))
     d = dict(type="dataset", run_id=run_id, dataset=ds, split=split, domain=domain, path=entry["path"], sample_mode=mode,
              adapter_source=rr.adapter_source(ds),
+             rule_set="G" if any(k.startswith("G") for k in planned) and not any(k.startswith("B") for k in planned) else "B" if not any(k.startswith("G") for k in planned) else "B+G",
              rows_scored=n, rules_applied=planned, rules_not_run=rr.rules_not_run(ds, planned, set(applied_c), domain=domain), grades={k: grades.get(k, 0) for k in GRADES},
              drop_rate=round(grades["drop"] / n, 4) if n else None,
              review_rate=round(grades.get("review", 0) / n, 4) if n else None, review_cases=dict(review_c),
@@ -342,8 +343,8 @@ def score_generic(entry: dict, x: dict, args, run_id: str, fout, rng: random.Ran
              mean_score_kept=round(sum(scores_kept) / len(scores_kept), 2) if scores_kept else None,
              kept_rows_AB=grades["A"] + grades["B"], top_critical=dict(crit_c.most_common(5)), errors={}, unnamed_click_rate=None,
              seconds=round(time.time() - t0, 1), auto_status=x.get("auto_status"), text_fields=tf.plan_desc(plan), text_plan=plan,
-             decision=HOLD_NOT_TRAJ,
-             hold_reasons=["trajectory 아님 후보 — action 없는 데이터 규칙 N1–N11 만 적용 (의미 판정은 Stage 3)"] + list(x.get("hold_reasons", [])[1:]))
+             rule_set="N")
+    d["decision"], d["hold_reasons"] = decision(d)   # 12/28 하영님: N 데이터셋도 B · G 와 같은 판정 (예전엔 늘 "보류 (trajectory 아님 후보)")
     log.info("[%s] 일반 규칙: A %d · B %d · C %d · drop %d (센 열 %s)", ds, *d["grades"].values(), d["text_fields"] or "없음!")
     for c in cases_out:
         log.info("    %-6s %-4s n=%-6d %5.1f%%  예: %s", c["case"], "치명" if c["critical"] else c["points"], c["n"], 100 * c["rate_all"],
@@ -740,7 +741,7 @@ def cmd_score(args):
     auto_res = {}
     if args.resume and only:
         # 12/24: --only 로 돌리면 자동 추정을 이번 데이터셋에만 해서, 전체 실행이 자동 adapter 로 쓴 12개가
-        # R9 사전에서 빠졌다 (단어 862K → 246K). 예전 실행이 auto 로 쓴 adapter 를 다시 등록해 사전을 맞춘다.
+        # B9 사전에서 빠졌다 (단어 862K → 246K). 예전 실행이 auto 로 쓴 adapter 를 다시 등록해 사전을 맞춘다.
         aj_path = out / "adapters.auto.json"
         aj = json.loads(aj_path.read_text(encoding="utf-8")) if aj_path.exists() else {}
         used = {d["dataset"] for d in (json.loads(l) for l in (out / "stage2_summary.jsonl").read_text(encoding="utf-8").splitlines() if l.strip())
@@ -749,7 +750,7 @@ def cmd_score(args):
         for ds in back:
             rr.register_adapter(ds, aj[ds], "auto")
         if back:
-            log.info("예전 실행이 자동 adapter 로 쓴 %d개를 다시 등록 (R9 사전을 전체 실행과 맞춤)", len(back))
+            log.info("예전 실행이 자동 adapter 로 쓴 %d개를 다시 등록 (B9 사전을 전체 실행과 맞춤)", len(back))
     if not args.no_auto:
         missing = [e for e in entries if not rr.supported(e["id"]) and e.get("path")]
         if missing:
@@ -800,12 +801,12 @@ def cmd_score(args):
         log.warning("점수 못 매긴 %d개 = 보류(trajectory 아님 후보 — 관찰 열 없음, 제외 아님) %d + adapter 없음(자동 추정이 못 풂) %d. "
                     "열 이름 · 형식은 %s, 자동 추정 사유는 summary 의 hold_reasons · %s",
                     len(no_ad), n_hold, len(no_ad) - n_hold, out / "adapter_todo.md", out / "adapters.auto.md")
-    # R9 가 쓰는 '아는 단어' 사전: 이번에 돌리는 데이터셋들의 관찰 앞부분으로 만든다
+    # B9 가 쓰는 '아는 단어' 사전: 이번에 돌리는 데이터셋들의 관찰 앞부분으로 만든다
     vocab_rows = {}
     vocab_n = min(args.limit, VOCAB_ROWS) if args.limit else VOCAB_ROWS   # --draft · --limit 이면 사전도 그만큼만
-    # --only 로 일부만 돌려도 사전은 전체 실행과 같은 데이터셋으로 만든다 (R9 점수가 달라지지 않게)
+    # --only 로 일부만 돌려도 사전은 전체 실행과 같은 데이터셋으로 만든다 (B9 점수가 달라지지 않게)
     vocab_todo = [e for e in (all_entries if only else todo) if e["id"] in rr.VOCAB_DATASETS and e.get("path") and rr.supported(e["id"])]
-    log.info("R9 사전용으로 %d개 데이터셋의 앞 %d행씩 읽습니다", len(vocab_todo), vocab_n)
+    log.info("B9 사전용으로 %d개 데이터셋의 앞 %d행씩 읽습니다", len(vocab_todo), vocab_n)
     for k, e in enumerate(vocab_todo, 1):
         t0 = time.time()
         try:
@@ -818,7 +819,7 @@ def cmd_score(args):
         except Exception:
             log.exception("[%s] vocab 용 읽기 실패", e["id"])
     vocab = rr.build_vocab(vocab_rows)
-    log.info("R9 vocab: 데이터셋 %d개 × 앞 %d행, 단어 %d개", len(vocab_rows), vocab_n, len(vocab.c))
+    log.info("B9 vocab: 데이터셋 %d개 × 앞 %d행, 단어 %d개", len(vocab_rows), vocab_n, len(vocab.c))
     del vocab_rows
     gen = [] if args.no_generic else [x for x in skipped if x["decision"] == HOLD_NOT_TRAJ and x.get("dataset")]
     tasks = [(k, "traj", e, None) for k, e in enumerate(todo)]
