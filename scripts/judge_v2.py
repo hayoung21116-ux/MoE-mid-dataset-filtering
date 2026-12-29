@@ -84,7 +84,7 @@ SCHEMA_T = """Output JSON:
                     "goal_progress": [score|null, status, note, [ids]], "coherence": [score|null, status, note, [ids]], "evidence_ids": [...]}}
 Return exactly one entry per requested unit id. Use usable_signal=false only when the whole unit carries no reusable signal (then add an issue)."""
 SCHEMA_E = """Output JSON:
-{"units": [{"id": "<unit id>", "scores": {"p1": [score|null, status, note, [ids]], "p2": [...], "p3": [...], "p4": [...], "q4": [...]},
+{"units": [{"id": "<unit id>", "scores": {"p1": [score|null, "scored"|"not_applicable"|"insufficient_evidence", "<short observation>", ["<evidence id>", ...]], "p2": [...], "p3": [...], "p4": [...], "q4": [...]},
             "issues": [{"code": "...", "evidence_ids": [...], "note": "..."}], "usable_signal": true | false}],
  "task": null, "episode": null}"""
 
@@ -441,9 +441,19 @@ def parse_json(text):
     return None
 
 
+LENIENT = {"on": False}            # eval_config judge.lenient_format (하영님 결정). 켜면 아래 표기 차이만 고쳐 읽고 경고로 남긴다
+LENIENT_STATUS = ("ok", "supported", "score", "valid")
+
+
 def check_item(v, allowed: set) -> tuple[list | None, str | None, list[str]]:
     """[score, status, note, ids] 검증 → (정규화 값, 오류, 경고)."""
     warn = []
+    if LENIENT["on"] and isinstance(v, list) and len(v) > 4 and all(isinstance(x, str) for x in v[3:]):
+        v, _ = v[:3] + [list(v[3:])], warn.append("lenient:ids_spread")          # [5, "scored", "note", "goal", "s1.obs"]
+    if LENIENT["on"] and isinstance(v, list) and len(v) == 4 and isinstance(v[3], str):
+        v, _ = v[:3] + [[x for x in re.split(r"[\s,]+", v[3]) if x]], warn.append("lenient:ids_string")   # "s1.hist s1.obs"
+    if LENIENT["on"] and isinstance(v, list) and len(v) == 4 and v[1] in LENIENT_STATUS and isinstance(v[0], int) and not isinstance(v[0], bool):
+        v, _ = [v[0], "scored"] + v[2:], warn.append(f"lenient:status_{v[1]}")
     if not (isinstance(v, list) and len(v) == 4):
         return None, "not a 4-item list", warn
     s, st, note, ids = v
@@ -607,11 +617,28 @@ def role_key(rq: dict) -> str:
     return "T" if rq["kind"] == "T" else {"pair": "E_pair", "annotation": "E_annotation", "qa": "E_qa"}.get(rq.get("e_role"), "E_raw")
 
 
+def _lenient(cfg):
+    LENIENT["on"] = bool(cfg["judge"].get("lenient_format"))
+
+
 def cmd_invalid(a):
     """schema 검증에 실패한 응답 (parser_error) 을 responses.invalid.jsonl 로 옮긴다 → 다음 `stage3_judge.py call` 이 그 요청만 다시 보낸다.
     같은 요청이 이미 --max-tries 번 실패했으면 옮기지 않고 남겨 둔다 (parser_error 로 확정, 무한 재과금 방지)."""
+    _lenient(rv.load_config(getattr(a, "config", None)))
     reqs = {r["uid"]: r for r in read_jsonl(a.judge / "requests.jsonl")}
     rp, ip = a.judge / "responses.jsonl", a.judge / "responses.invalid.jsonl"
+    if a.restore:   # 관대 읽기를 켠 뒤: 옮겨 둔 응답을 되돌려 다시 과금하지 않고 읽는다 (같은 uid 가 이미 있으면 그대로 둠)
+        have = {r["uid"] for r in read_jsonl(rp)}
+        back = {}
+        for r in read_jsonl(ip):
+            if r["uid"] not in have:
+                back[r["uid"]] = {k: v for k, v in r.items() if k != "invalid_reason"}   # 같은 uid 가 여러 번이면 마지막 것
+        with open(rp, "a", encoding="utf-8") as f:
+            for r in back.values():
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        ip.rename(ip.with_suffix(".restored.jsonl"))
+        print(f"judge v2 invalid --restore: {len(back)}개를 {rp.name} 로 되돌림 (원본은 {ip.with_suffix('.restored.jsonl').name})")
+        return
     tries = collections.Counter(r["uid"] for r in read_jsonl(ip))
     keep, moved, final = [], [], collections.Counter()
     for r in read_jsonl(rp):
@@ -643,6 +670,7 @@ def cmd_invalid(a):
 
 def cmd_score(a):
     cfg = rv.load_config(a.config)
+    _lenient(cfg)
     J = cfg["judge"]
     out = a.out or a.judge
     out.mkdir(parents=True, exist_ok=True)
@@ -763,6 +791,8 @@ def main(argv=None):
     m.add_argument("--seed", type=int, default=0)
     v = sub.add_parser("invalid", help="형식 오류 응답을 옮겨 다음 call 이 다시 보내게")
     v.add_argument("--judge", type=Path, required=True)
+    v.add_argument("--config", type=Path)
+    v.add_argument("--restore", action="store_true", help="옮겨 둔 응답을 되돌림 (lenient_format 을 켠 뒤 다시 과금 없이 읽을 때)")
     v.add_argument("--max-tries", type=int, default=2, help="한 요청을 최대 몇 번까지 받을지 (기본 2 = 한 번만 다시)")
     c = sub.add_parser("score")
     c.add_argument("--judge", type=Path, required=True)

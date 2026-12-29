@@ -117,3 +117,39 @@ def test_prepare_exclude(tmp_path):
     (tmp_path / "s1.json").write_text("{}")
     jv.main(["prepare", "--rule", str(rd), "--stage1", str(tmp_path / "s1.json"), "--out", str(tmp_path / "j"), "--exclude", "a/x"])
     assert [json.loads(x)["dataset"] for x in (tmp_path / "j" / "targets.jsonl").read_text().splitlines()] == ["b/y"]
+
+
+def test_lenient_format_off_by_default_and_on():
+    import judge_v2 as jv
+    al = {"goal", "s1.obs", "s1.out"}
+    spread = [5, "scored", "n", "goal", "s1.obs"]
+    string = [5, "scored", "n", "goal s1.obs, s1.out"]
+    ok = [4, "ok", "n", ["goal"]]
+    jv.LENIENT["on"] = False
+    assert all(jv.check_item(v, al)[1] for v in (spread, string, ok))
+    jv.LENIENT["on"] = True
+    try:
+        assert jv.check_item(spread, al)[0] == [5, "scored", "n", ["goal", "s1.obs"]]
+        assert jv.check_item(string, al)[0][3] == ["goal", "s1.obs", "s1.out"]
+        v, e, w = jv.check_item(ok, al)
+        assert v[:2] == [4, "scored"] and e is None and w == ["lenient:status_ok"]
+        assert jv.check_item([None, "ok", "n", []], al)[1]          # 점수 없는 'ok' 는 여전히 오류
+    finally:
+        jv.LENIENT["on"] = False
+
+
+def test_e_schema_lists_statuses():
+    import judge_v2 as jv
+    assert '"scored"|"not_applicable"|"insufficient_evidence"' in jv.SCHEMA_E
+
+
+def test_invalid_restore(tmp_path):
+    import judge_v2 as jv
+    jd = tmp_path / "j"
+    jd.mkdir()
+    write(jd, "requests.jsonl", [])
+    write(jd, "responses.jsonl", [dict(uid="a", content="x")])
+    write(jd, "responses.invalid.jsonl", [dict(uid="b", content="1", invalid_reason="r"), dict(uid="b", content="2", invalid_reason="r"), dict(uid="a", content="y", invalid_reason="r")])
+    jv.main(["invalid", "--judge", str(jd), "--restore"])
+    got = [json.loads(x) for x in (jd / "responses.jsonl").read_text().splitlines()]
+    assert got == [dict(uid="a", content="x"), dict(uid="b", content="2")] and not (jd / "responses.invalid.jsonl").exists()

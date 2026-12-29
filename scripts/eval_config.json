@@ -16,6 +16,8 @@
   "judge": {
     "version": "judge-v2.0",
     "prompt_version": "j2-20261228",
+    "lenient_format": false,
+    "_lenient_format": "true 면 근거 id 를 문자열 · 펼친 목록으로 쓴 것, 정수 점수에 status 'ok'/'supported' 를 쓴 것을 고쳐 읽는다 (경고 lenient:*). 하영님 결정 대기 (12/29 p20b: 첫 응답 형식 오류 약 26%)",
     "weights": {
       "T": {"q1": 0.6, "q2": 0.2, "q5": 0.2},
       "E_raw": {"p1": 0.6, "p2": 0.4},
