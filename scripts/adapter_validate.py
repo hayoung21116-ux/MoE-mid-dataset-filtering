@@ -216,7 +216,10 @@ def validate(entry: dict, k: int, seed: int) -> tuple[dict, list]:
             elif not tgt and raw and src == "builtin":
                 tgt = sa.last_block_or_line(raw)   # 내장 · B1 없음 (exploration 등): 출력 마지막 줄을 action 표시로만 (규칙에는 안 씀)
             c["instruction"] += bool(ins)
-            c["obs"] += bool(obs)
+            meta_ = st.get("meta") or {}
+            img_obs = any(isinstance(meta_.get(k), str) and meta_.get(k) for k in ("image", "screenshot", "image_path", "img")) or st.get("obs_kind") == "image_ref"
+            c["obs"] += bool(obs) or img_obs   # 12/29: 화면 이미지 참조도 관찰이다 (예전엔 글만 셈 — Rule v2 B7 과 같게)
+            c["obs_image_only"] += (not obs) and img_obs
             c["target"] += bool(tgt)
             c["output"] += bool(raw or tgt)
             c["instruction_or_output"] += bool(ins or raw or tgt)

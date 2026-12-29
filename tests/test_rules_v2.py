@@ -248,3 +248,11 @@ def test_e_pair_needs_both_sides():
 def test_parser_formats_equivalent():
     keys = {ap.norm_key(ap.parse(t))[:2] for t in ['click("13")', '{"action": "click", "bid": "13"}', "click [13]", "do(action=\"Click\", element=\"13\")"]}
     assert keys == {("click", "13")}
+
+
+def test_browser_use_action_list():
+    p = ap.parse('[{"input_text": {"index": 5, "text": "shoes"}}, {"send_keys": {"keys": "Enter"}}]')
+    assert p["status"] == "parsed" and p["verb"] == "type" and p["target"]["id"] == "5" and p["sequence"] == ["type", "key"]
+    p = ap.parse('{"current_state": {"memo": "x"}, "action": [{"click_element": {"index": 12}}]}')
+    assert (p["verb"], p["target"]["id"]) == ("click", "12")
+    assert ap.parse('{"thought": "only a thought"}')["status"] == "unknown_format"

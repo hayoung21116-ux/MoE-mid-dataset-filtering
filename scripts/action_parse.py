@@ -38,6 +38,9 @@ VERB_ALIAS = {
     "send_msg_to_user": "stop", "report_infeasible": "stop", "status": "stop", "final_answer": "stop", "respond": "stop",
     "swipe": "swipe", "fling": "swipe", "long_press": "long_press", "longpress": "long_press", "drag": "drag",
     "drag_and_drop": "drag", "dragto": "drag", "open_app": "open_app", "launch_app": "open_app", "navigate_home": "key",
+    # browser-use 라이브러리 action 이름 (12/29, 사내 adapter-check-v2: cloot2/browser-use-text 의 action 꼴 0%)
+    "click_element_by_index": "click", "go_to_url": "goto", "search_google": "goto", "open_tab": "tab", "send_keys": "key",
+    "select_dropdown_option": "select", "scroll_to_text": "scroll",
 }
 TARGETLESS = {"stop", "wait", "goto", "back", "forward", "tab", "key", "open_app", "scroll"}  # 대상 연결 검사를 건너뛰는 verb
 ID_KEYS = ("bid", "element_id", "element", "id", "index", "ref", "backend_node_id", "node_id", "target_id", "selector", "uid", "xpath")
@@ -86,6 +89,12 @@ def _from_dict(d: dict, raw: str, fmt="json"):
     name = next((d[k] for k in ("action", "action_type", "name", "type", "op", "operation", "function", "command") if isinstance(d.get(k), str)), None)
     if name is None and isinstance(d.get("action"), dict):
         return _from_dict(d["action"], raw, fmt)
+    if name is None and isinstance(d.get("action"), list) and d["action"] and isinstance(d["action"][0], dict):
+        return _from_list(d["action"], raw)   # browser-use {"current_state": …, "action": [{…}, …]}
+    if name is None and len(d) == 1:
+        (k, v), = d.items()
+        if isinstance(k, str) and (v is None or isinstance(v, dict)) and re.fullmatch(r"[A-Za-z_][\w]*", k):
+            return _from_dict({"action": k, **(v or {})}, raw, "browser_use")   # browser-use {"click_element": {"index": 12}}
     if name is None:
         return None
     for ak in ("arguments", "parameters", "params", "args", "input", "action_input"):   # {"name": "click", "arguments": {...}}
@@ -112,6 +121,15 @@ def _from_dict(d: dict, raw: str, fmt="json"):
     if txt is not None:
         args.setdefault("text", txt)
     return _out(fmt, _verb(name), args, {"id": str(tid) if tid is not None else None}, coords, raw)
+
+
+def _from_list(L: list, raw: str):
+    """행동 목록 (browser-use 등 한 출력에 여러 행동): 첫 행동 + 순서."""
+    ps = [_from_dict(x, raw) if isinstance(x, dict) else None for x in L]
+    first = next((p for p in ps if p), None)
+    if first:
+        first = dict(first, sequence=[p["verb"] if p else None for p in ps])
+    return first
 
 
 def _py_args(s: str):
@@ -176,7 +194,7 @@ def _try_json(s: str):
         except Exception:
             return None
     if isinstance(d, list) and d and isinstance(d[0], dict):
-        d = d[-1]
+        return _from_list(d, s)
     if isinstance(d, dict):
         return _from_dict(d, s, "android_func" if s.strip().startswith("!FUNCTIONCALL") else "json")
     if isinstance(d, list) and len(d) in (2, 4) and all(isinstance(x, (int, float)) for x in d):
