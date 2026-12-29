@@ -179,3 +179,14 @@ def test_lenient_hoists_scores_closed_early():
         assert not V["units"][sid].get("error") and V["units"][sid]["scores"]["q4"][0] == 3 and f"{sid}:lenient:scores_hoisted" in V["warnings"]
     finally:
         jv.LENIENT["on"] = False
+
+
+def test_config_exclude_and_e_codes(tmp_path):
+    import judge_v2 as jv
+    rd = tmp_path / "rule"
+    rd.mkdir()
+    write(rd, "units.jsonl", [dict(dataset=d, kind="S", step_uid=d, episode_uid=None, source_uid=d) for d in ("Anish13/web-agent-graph-dataset", "b/y")])
+    (tmp_path / "s1.json").write_text("{}")
+    jv.main(["prepare", "--rule", str(rd), "--stage1", str(tmp_path / "s1.json"), "--out", str(tmp_path / "j")])
+    assert [json.loads(x)["dataset"] for x in (tmp_path / "j" / "targets.jsonl").read_text().splitlines()] == ["b/y"]
+    assert "source_truncated|structure_lost" in jv.SCHEMA_E

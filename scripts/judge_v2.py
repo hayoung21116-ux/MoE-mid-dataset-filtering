@@ -36,6 +36,9 @@ import rules_v2 as rv  # noqa: E402
 SCHEMA_REQ, SCHEMA_OUT = "judge.v2.request", "judge.v2"
 T_QS, E_QS = ("q1", "q2", "q4", "q5"), ("p1", "p2", "p3", "p4", "q4")
 NULL_STATUS = ("not_applicable", "insufficient_evidence")
+# 12/29 하영님 결정: E 도 issue code 목록을 준다 (목록이 없어 Judge 가 location_detail_omitted 같은 이름을 지어내 집계가 흩어졌다)
+ISSUE_CODES_E = ("source_unreadable", "source_truncated", "structure_lost", "missing_content", "wrong_value", "unsupported_claim",
+                 "wrong_region", "broken_pair", "empty_conversion", "label_conflict", "unclear_request", "missing_context")
 ISSUE_CODES = ("wrong_target", "wrong_value", "unsupported_claim", "loop", "bad_transition", "label_conflict", "missing_context", "broken_pair")
 OUTCOMES = ("success", "partial", "fail", "unknown")
 
@@ -85,7 +88,7 @@ SCHEMA_T = """Output JSON:
 Return exactly one entry per requested unit id. Use usable_signal=false only when the whole unit carries no reusable signal (then add an issue)."""
 SCHEMA_E = """Output JSON:
 {"units": [{"id": "<unit id>", "scores": {"p1": [score|null, "scored"|"not_applicable"|"insufficient_evidence", "<short observation>", ["<evidence id>", ...]], "p2": [...], "p3": [...], "p4": [...], "q4": [...]},
-            "issues": [{"code": "...", "evidence_ids": [...], "note": "..."}], "usable_signal": true | false}],
+            "issues": [{"code": "<""" + "|".join(ISSUE_CODES_E) + """>", "evidence_ids": [...], "note": "..."}], "usable_signal": true | false}],
  "task": null, "episode": null}"""
 
 
@@ -277,6 +280,7 @@ def cmd_prepare(a):
         listed[u["dataset"]].append(u)
     only = set(x.strip() for x in (a.only or "").split(",") if x.strip())
     excl = set(x.strip() for x in (a.exclude or "").split(",") if x.strip())
+    excl |= set(cfg["judge"].get("exclude_datasets") or [])   # 12/29 하영님 결정: 관찰이 없거나 잘려 보류만 나오는 데이터셋
     a.out.mkdir(parents=True, exist_ok=True)
     reuse = {}
     for p in a.reuse or []:

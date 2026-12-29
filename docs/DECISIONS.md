@@ -309,3 +309,8 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - Anish13 hold: current_state.obs 가 약 500자에서 단어 중간 ("StaticT") 에 끊김, 우리 쪽 잘림 표시 없음 → 원본 필드 자체가 짧은 것으로 추정 (확인 대기). past_actions 가 줄바꿈 문자열 하나라 history 가 한 항목으로 보이던 것은 줄마다 나누도록 adapter 수정.
 - **p20c 다시 읽기 · Anish13 원본 (12/29, 사내).** scores 옮겨 읽기로 parser_error 21 → 14 (3%), graded 67%. 남은 14 는 다른 모양 (q4 12 · q2 2), 3% 라 그대로 parser_error 로 둠 (Claude 제안).
   - Anish13: 원본 `current_state.obs` 가 **딱 500자** (state_id · screenshot 경로 · url 과 함께) → 데이터셋 자체가 관찰을 500자로 잘라 저장. 클릭 대상 id 가 관찰에 거의 안 나와 Judge 는 구조적으로 보류할 수밖에 없음. psai 처럼 Judge 에서 뺄지 하영님 결정.
+- **Judge 전체 실행 전 결정 (12/29, 하영님).**
+  1. Judge 에서 뺌 (`eval_config judge.exclude_datasets`, 데이터 삭제 아님): psai (관찰 = 파일 경로), Anish13 (원본 관찰 500자), isaiahbjork/web-agent-mind2web (관찰 없음), nnetnav (action id ≠ 관찰 id 체계). prepare 가 매번 자동으로 뺌.
+  2. q4 (학습 가치) 가 3 에 몰리는 것은 그대로 둠 — 등급 점수 (T 가중치 q1 · q2 · q5) 에 들어가지 않으므로.
+  3. E 도 issue code 목록을 줌: source_unreadable · source_truncated · structure_lost · missing_content · wrong_value · unsupported_claim · wrong_region · broken_pair · empty_conversion · label_conflict · unclear_request · missing_context (목록은 Claude 가 E 문항 p1–p4 와 p20c 에서 나온 이름으로 짬). E 요청 uid 가 바뀌어 E 만 다시 과금됨. issue code 는 등급에 안 들어감 (drop 판정은 code 종류와 무관).
+  4. Mind2Web reward/value-model 을 evaluation 으로 볼지는 설명 다시 드림 (하영님 "무슨 말인지 모르겠어").

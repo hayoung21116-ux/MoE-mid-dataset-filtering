@@ -17,6 +17,8 @@
     "version": "judge-v2.0",
     "prompt_version": "j2-20261228",
     "lenient_format": true,
+    "exclude_datasets": ["anaisleila/computer-use-data-psai", "Anish13/web-agent-graph-dataset", "isaiahbjork/web-agent-mind2web", "johannhartmann/nnetnav-exploration-browseruse"],
+    "_exclude_datasets": "12/29 하영님 결정: Judge 에서 뺌 (데이터 삭제 아님). psai 관찰 = 파일 경로뿐 · Anish13 원본 관찰 500자로 잘림 · isaiahbjork mind2web 관찰 없음 · nnetnav action id 와 관찰 id 체계 불일치",
     "_lenient_format": "true 면 근거 id 를 문자열 · 펼친 목록으로 쓴 것, 정수 점수에 status 'ok'/'supported' 를 쓴 것을 고쳐 읽는다 (경고 lenient:*). 12/29 하영님 결정으로 켬 (p20b: 첫 응답 형식 오류 약 26%)",
     "weights": {
       "T": {"q1": 0.6, "q2": 0.2, "q5": 0.2},
