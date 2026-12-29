@@ -252,8 +252,12 @@ def adapt_row(ds: str, cfg: dict, i: int, r: dict) -> dict:
             meta[k] = get_path(r, path) if isinstance(path, str) else extract(path, r, msgs)
         except (KeyError, IndexError, TypeError):
             meta[k] = None
-    return dict(ds=ds, idx=i, id=str(i), instruction=instr.strip(), obs=obs, obs_kind=cfg.get("obs_kind", "ax"),
-                target=target, history=hist, raw_output=raw, prev_obs=[], targets=[], extra=r, cfg=cfg, r1_loose=loose, meta=meta)
+    out = dict(ds=ds, idx=i, id=str(i), instruction=instr.strip(), obs=obs, obs_kind=cfg.get("obs_kind", "ax"),
+               target=target, history=hist, raw_output=raw, prev_obs=[], targets=[], extra=r, cfg=cfg, r1_loose=loose, meta=meta)
+    if cfg.get("explanation"):   # 12/29: 설명이 action 과 다른 열에 있는 데이터셋 (Mind2Web reward/value 의 rationale)
+        e = extract(cfg["explanation"], r, msgs)
+        out["explanation"] = "\n".join(map(str, e)) if isinstance(e, list) else e
+    return out
 
 
 def expand_rows(cfg: dict, rows: list[dict]) -> list[dict]:

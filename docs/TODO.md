@@ -196,7 +196,8 @@
 - [ ] **Rule v2 재실행 (빠른 버전):** 돌던 job 끝나면 (또는 중단하고) `--workers 6` 으로 다시. 로그의 (읽기 · 단위 · 규칙) 초로 느린 데이터셋 확인.
 - [x] **(12/29) lenient_format 켬 · Mind2Web reward/value value_scale [0,1].**
 - [x] **(12/29) Judge 전체 실행 전 결정 ①–③** (제외 4개 · q4 그대로 · E code 목록).
-- [ ] **하영님 결정:** ④ Mind2Web reward/value 를 evaluation 으로 둘지 ⑤ 전체 실행 범위 · 예산.
+- [x] **(12/29) ④ Mind2Web reward/value:** 점수 무시, action 으로 판정.
+- [ ] **사내:** rule-v2-1229b (--workers) → judge prepare p20d (--reuse p20c) → call → score → judge_check. 그 뒤 ⑤ 전체 실행 범위 · 예산 하영님 결정.
 - [x] **p20c 후속:** parser_error "q4 not a 4-item list" 모양 확인 (`judge_check --status parser_error`). hold 몰린 데이터셋 원인 표본. 하영님 결정: q4 앵커 · E issue code 목록 · 남은 hold 데이터셋 처리 · 전체 실행 여부.
 - [x] **사내:** restore → prepare p20c --reuse → call (바뀐 E · reward/value 요청만) → score → judge_check. Mind2Web reward/value 점수가 step 비율이면 evaluation 대상인지 하영님 판단.
 - [ ] **Judge p20b 전체 후속:** responses.invalid.jsonl 줄 수 · 사유 확인 (116 = 형식 오류?). hold 몰린 데이터셋 표본 (`judge_check --dataset X --status hold`) 으로 원인 (관찰 끊김 · 없음) 확인. 형식 관대 읽기 · q4 앵커는 하영님 결정.

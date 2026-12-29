@@ -280,3 +280,12 @@ def test_psai_path_only_tree_is_not_observation():
           {"time_stamp": 2, "action": "scroll", "x": 1, "y": 2, "dy": -1, "accessibility_tree": "C:\\Users\\Admin\\a11y_snaps\\a11y_click_1.json"}]
     st = steps("anaisleila/computer-use-data-psai", {"task_name": "t", "events": json.dumps(ev), "screenshots": None})
     assert len(st) == 1 and st[0]["obs"] == "" and st[0]["meta"]["obs_ref"].endswith("a11y_click_1.json")
+
+
+def test_mind2web_reward_ignores_score():
+    """12/29 하영님: reward/value 점수 (1/n 꼴) 는 무시하고 후보 행동을 판정, rationale 은 설명으로."""
+    for ds, col in (("LangAGI-Lab/Mind2Web-cleaned-lite-reward-model", "reward_score"), ("LangAGI-Lab/Mind2Web-cleaned-lite-value-model", "value_score")):
+        st = steps(ds, {"confirmed_task": "find x", "cleaned_accessibility_tree": "[1] link 'East Village'", "target_action_reprs": "[link]  East Village -> CLICK",
+                        col: "0.03333333333333333", "rationale": "Clicking narrows results.", "action_uid": "u1"})
+        assert st[0]["target"] == "[link]  East Village -> CLICK" and st[0]["explanation"] == "Clicking narrows results."
+        assert "0.0333" not in json.dumps({k: st[0][k] for k in ("target", "raw_output", "meta")})

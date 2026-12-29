@@ -91,8 +91,8 @@ vyokky/GUI-360,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰�
 weizhepei/WebArena-Lite-SFT,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
 xlangai/AgentTrek,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
 yczhuang/webagent-r1-distill,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
-LangAGI-Lab/Mind2Web-cleaned-lite-reward-model,T,proposed,행동 평가,evaluation,,,,,가치·상태 예측,후보·점수의 일치 검증. 후보를 정답 행동으로 간주 금지,전용 검증
-LangAGI-Lab/Mind2Web-cleaned-lite-value-model,T,proposed,행동 평가,evaluation,,,,,가치·상태 예측,후보·점수의 일치 검증. 후보를 정답 행동으로 간주 금지,전용 검증
+LangAGI-Lab/Mind2Web-cleaned-lite-reward-model,T,proposed,행동,action,,,,,후보 행동 + rationale (점수 열 무시),관찰과 후보 행동의 대응 확인. 12/29 하영님: 점수(1/n 꼴)는 판정하지 않음,유지 후보
+LangAGI-Lab/Mind2Web-cleaned-lite-value-model,T,proposed,행동,action,,,,,후보 행동 + rationale (점수 열 무시),관찰과 후보 행동의 대응 확인. 12/29 하영님: 점수(1/n 꼴)는 판정하지 않음,유지 후보
 jadeleiyu/WM-webarena-sft,T,proposed,상태 전이,next_state,,,,,"가치·상태 예측 | auto adapter 의 target 이 다음 화면 → target_type=next_state, B1 · Q1 안 씀",현재 상태 및 행동과 다음 화면의 연결 확인,전용 검증
 jadeleiyu/web-value-sft,T,proposed,행동 평가,evaluation,,,,,"가치·상태 예측 | auto adapter 가 마지막 줄(가치 점수)을 target 으로 읽음 → target_type=evaluation, B1 · Q1 안 씀",후보·점수의 일치 검증. 후보를 정답 행동으로 간주 금지,전용 검증
 thuml/webarena-world-model-cot,T,proposed,상태 전이,next_state,,,,,가치·상태 예측,현재 상태 및 행동과 다음 화면의 연결 확인,전용 검증

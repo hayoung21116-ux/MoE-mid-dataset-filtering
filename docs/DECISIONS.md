@@ -314,3 +314,4 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   2. q4 (학습 가치) 가 3 에 몰리는 것은 그대로 둠 — 등급 점수 (T 가중치 q1 · q2 · q5) 에 들어가지 않으므로.
   3. E 도 issue code 목록을 줌: source_unreadable · source_truncated · structure_lost · missing_content · wrong_value · unsupported_claim · wrong_region · broken_pair · empty_conversion · label_conflict · unclear_request · missing_context (목록은 Claude 가 E 문항 p1–p4 와 p20c 에서 나온 이름으로 짬). E 요청 uid 가 바뀌어 E 만 다시 과금됨. issue code 는 등급에 안 들어감 (drop 판정은 code 종류와 무관).
   4. Mind2Web reward/value-model 을 evaluation 으로 볼지는 설명 다시 드림 (하영님 "무슨 말인지 모르겠어").
+- **Mind2Web reward/value-model: 점수 무시, 일반 action 데이터셋처럼 판정 (12/29, 하영님 "숫자를 무시하도록").** adapter: target_type action, target = `target_action_reprs`, explanation = `rationale` (새 adapter 키 `explanation`), value_scale · 점수 필드 뺌. dataset_types.csv 도 action 으로. 예전 메모 "후보를 정답 행동으로 간주 금지" 는 이 결정으로 대체 — 후보 행동이 관찰 · 목표에 맞는지를 q1 으로 본다. Rule 단위 input_hash 가 바뀌므로 Rule 을 다시 돌려야 Judge 와 이어짐.
