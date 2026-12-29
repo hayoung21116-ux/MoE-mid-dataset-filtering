@@ -144,3 +144,65 @@ def test_e_fields_config():
     ds = "Mozilla/smart-form-fill-forms_en-GB"
     f = eu.e_fields({"html": "<form></form>", "fields": "[]", "expected": "{\"f1\": \"email\"}"}, dict(eu.context(ds), e_role="annotation"), {})
     assert f["output"] == "{\"f1\": \"email\"}"
+
+
+# ---- 12/29 peek-1229b
+def test_web_value_score_colon_variant():
+    row = {"messages": [{"role": "system", "content": "s"},
+                        {"role": "user", "content": "OBJECTIVE: rent a car\nPREVIOUS ACTION: click [1250] where [1250] is 'Car'\nOBS"},
+                        {"role": "assistant", "content": "[Rationale] next state ok. ⏎\n\nScore: 0.29"}]}
+    st = steps("jadeleiyu/web-value-sft", row)[0]
+    assert st["target"] == "0.29" and st["meta"]["value"] == "0.29" and st["meta"]["rationale"] == "next state ok. ⏎"
+    assert st["meta"]["candidate"].startswith("click [1250]")
+
+
+def test_wm_webarena_current_action():
+    row = {"messages": [{"role": "system", "content": "predict next state"},
+                        {"role": "user", "content": "User objective: top-5 products\nCurrent web page accessibility tree:\n[1] RootWebArea\nCurrent action: scroll [down]\n"},
+                        {"role": "assistant", "content": "[Rationale] scrolls.\n[1] RootWebArea"}]}
+    st = steps("jadeleiyu/WM-webarena-sft", row)[0]
+    assert st["instruction"] == "top-5 products" and st["history"] == ["scroll [down]"]
+
+
+def test_isaiahbjork_task_only_is_not_observation():
+    row = {"conversation": [{"role": "system", "content": "s"}, {"role": "user", "content": "Task: Show reviews."},
+                            {"role": "assistant", "content": "<thinking>a</thinking><answer>b</answer>"}],
+           "task": "Show reviews.", "action": "click", "coordinates": {"x": 0.2, "y": 0.3}}
+    assert steps("isaiahbjork/web-agent-mind2web", row)[0]["obs"] == ""
+
+
+def test_lenient_script_and_ipython_cell():
+    import json as _j
+    sc = 'x = $a__b.get_text()\nif x == "on":\n    $sw__toggle.tap()\n$ok_btn.long_tap()\nback()'
+    p = ap.parse(_j.dumps({"plan": "p", "script": sc}))
+    assert (p["format"], p["verb"], p["sequence"]) == ("script", "click", ["click", "click", "back"])
+    p = ap.parse('go\n<function=execute_ipython_cell>\n<parameter=code>\nclick(element="B09")\n</parameter>\n</function>')
+    assert (p["verb"], p["target"]["id"]) == ("click", "B09")
+
+
+def test_join_other_file(tmp_path, monkeypatch):
+    import data_loader as dl
+    d = tmp_path / "webchain"
+    d.mkdir()
+    (d / "actions.jsonl").write_text('{"trace_uid": "u1", "action_type": "click", "normalized_x": 1, "normalized_y": 2, "title": "t"}\n')
+    (d / "traces.jsonl").write_text('{"uid": "u1", "user_query": "- Find a flight"}\n')
+    (d / "windows.jsonl").write_text('{"window_uid": "w"}\n')
+    dl._adapter_cfg("")   # 캐시 채움
+    real = dict(dl._adapter_cfg("webagentlab/webchain"))
+    assert real["files"] == ["actions.parquet"] and real["join"]["file"] == "traces.parquet"
+    monkeypatch.setitem(dl._ACFG, "t/join", dict(files=["actions.jsonl"], join=dict(real["join"], file="traces.jsonl")))
+    sp, split, spec = dl.data_files(dict(id="t/join", path=str(d)))
+    assert [f.name for f in sp[split]] == ["actions.jsonl"]
+    rows = [r for _, _, r in dl.iter_rows_loc(sp[split], 5, d, spec["row_filter"])]
+    assert rows[0]["join"]["user_query"] == "- Find a flight"
+    assert steps("webagentlab/webchain", rows[0])[0]["instruction"] == "Find a flight"
+
+
+def test_e_config_files_fallback(tmp_path):
+    import data_loader as dl
+    d = tmp_path / "a11y"
+    d.mkdir()
+    (d / "pages.jsonl").write_text('{"page_id": "p", "en": "Save", "html": "<b>", "lines": ["- button"], "outcome": ["target"], "target_name": "Save"}\n')
+    (d / "agent_choices.csv").write_text("model,reply\nq,4\n")
+    sp, split, spec = dl.data_files(dict(id="MHkhan50/a11ybridge-web-agents", path=str(d)))
+    assert [f.name for f in sp[split]] == ["pages.jsonl"]

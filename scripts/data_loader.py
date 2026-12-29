@@ -370,6 +370,12 @@ def data_files(entry: dict, adapter_files: list[str] | None = None) -> tuple[dic
     import dataset_types as dty
     path = Path(entry["path"])
     spec = dty.input_spec(entry["id"]) if entry.get("id") else dict(include=[], exclude=[], row_filter="")
+    acfg = _adapter_cfg(entry.get("id") or "")
+    adapter_files = adapter_files or acfg.get("files")   # 12/29: E 설정 (e_fields.json) 의 files 도
+    if acfg.get("join"):   # 12/29: 다른 파일의 열을 key 로 붙임 (webchain: actions 행 + traces 의 user_query) → row_filter 로 실어 모든 읽기 경로에 같게
+        j = acfg["join"]
+        tok = f"join:{j['file']}:{j['left']}={j['right']}:{','.join(j['cols'])}"
+        spec = dict(spec, row_filter=tok + (JOIN_SEP + spec["row_filter"] if spec.get("row_filter") else ""))
     inc = spec["include"] or list(adapter_files or [])
     spec = dict(spec, include=inc, source="dataset_types.csv" if spec["include"] else "adapters.json files" if inc else "자동")
     if not inc and not spec["exclude"]:
@@ -389,6 +395,53 @@ def data_files(entry: dict, adapter_files: list[str] | None = None) -> tuple[dic
     return sp, choose_split(entry, sp), spec
 
 
+JOIN_SEP = " && "
+_ACFG: dict | None = None
+_JOINS: dict = {}
+
+
+def _adapter_cfg(ds: str) -> dict:
+    """adapters.json · e_fields.json 의 원래 설정 (files · join 만 쓴다). row_rules_sim 을 import 하지 않으려고 직접 읽는다."""
+    global _ACFG
+    if _ACFG is None:
+        _ACFG = {}
+        for name in ("e_fields.json", "adapters.json"):
+            f = Path(__file__).with_name(name)
+            if f.exists():
+                _ACFG.update({k: v for k, v in json.loads(f.read_text(encoding="utf-8")).items() if isinstance(v, dict)})
+    return _ACFG.get(ds) or {}
+
+
+def _split_join(row_filter: str):
+    if not (row_filter or "").startswith("join:"):
+        return row_filter or "", None
+    tok, _, rest = row_filter.partition(JOIN_SEP)
+    _, fname, keys, cols = tok.split(":", 3)
+    left, _, right = keys.partition("=")
+    return rest, dict(file=fname, left=left, right=right, cols=cols.split(","))
+
+
+def _joiner(j: dict | None, root: Path | None):
+    """행에 다른 파일 (같은 데이터셋 폴더) 의 열을 붙인다. 원본 열은 바꾸지 않고, 붙인 열은 `join` 아래에 둔다 (경로 `join.user_query`)."""
+    if not j or root is None:
+        return lambda r: r
+    key = (str(root), j["file"], j["right"], tuple(j["cols"]))
+    if key not in _JOINS:
+        fs = sorted(Path(root).rglob(j["file"]))
+        table = {}
+        for r in iter_rows(fs[:1], None) if fs else []:
+            if isinstance(r, dict) and r.get(j["right"]) is not None:
+                table.setdefault(str(r[j["right"]]), {c: r.get(c) for c in j["cols"]})
+        _JOINS[key] = table
+    table = _JOINS[key]
+    def f(r):
+        if not isinstance(r, dict):
+            return r
+        got = table.get(str(r.get(j["left"])), {})
+        return {**r, "join": got} if got else r
+    return f
+
+
 def _row_skip(rf: str):
     m = re.match(r"has:(.+)$", rf or "")
     if not m:
@@ -400,6 +453,8 @@ def _row_skip(rf: str):
 def iter_rows_loc(files: list[Path], limit: int | None = None, root: Path | None = None, row_filter: str = ""):
     """(상대 파일 이름, 파일 안 위치, 행). iter_rows 와 같은 순서 · 같은 행 (row_filter 로 뺀 행은 빼고 셈).
     압축 안 json (row_filter `archive:.json`) 은 json 을 풀어 list 면 원소마다 한 행, 위치는 `<압축 안 파일>#<원소>`."""
+    row_filter, join = _split_join(row_filter)
+    add = _joiner(join, root)
     skip = _row_skip(row_filter)
     n = 0
     for f in files:
@@ -432,7 +487,7 @@ def iter_rows_loc(files: list[Path], limit: int | None = None, root: Path | None
             k += 1
             if skip(r):
                 continue
-            yield rel, pos, r
+            yield rel, pos, add(r)
             n += 1
             if limit is not None and n >= limit:
                 return

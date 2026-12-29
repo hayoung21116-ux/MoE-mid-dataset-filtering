@@ -21,7 +21,7 @@ import json
 import re
 
 VERB_ALIAS = {
-    "click": "click", "tap": "click", "dblclick": "click", "double_click": "click", "doubleclick": "click", "left_click": "click",
+    "click": "click", "tap": "click", "long_tap": "click", "long_click": "click", "long_press": "click", "dblclick": "click", "double_click": "click", "doubleclick": "click", "left_click": "click",
     "right_click": "click", "rightclick": "click", "mouse_click": "click", "click_element": "click", "press_button": "click",
     "type": "type", "fill": "type", "input": "type", "input_text": "type", "type_text": "type", "write": "type", "typewrite": "type",
     "enter_text": "type", "set_text": "type", "search": "type",
@@ -104,7 +104,7 @@ def _from_dict(d: dict, raw: str, fmt="json"):
     if name is None:
         for k in SCRIPT_KEYS:   # {"plan": …, "script": "$button.tap()"} (AutoDroid-V2 등): 행동은 script 안
             if isinstance(d.get(k), str) and d[k].strip():
-                got = _script(d[k].strip(), raw)
+                got = _script(d[k].strip(), raw, lenient=True)
                 if got:
                     return got
     if name is None and len(d) == 1:
@@ -164,10 +164,21 @@ def _call(line: str):
     return _method(line)
 
 
-def _script(s: str, raw: str | None = None):
-    """여러 줄 script: 주석 · 제어문 줄을 빼고 남은 줄이 모두 행동 호출이면 첫 행동 + 순서."""
+ASSIGN = re.compile(r"^\s*[A-Za-z_][\w]*\s*=\s*(.+)$")
+
+
+def _script(s: str, raw: str | None = None, lenient: bool = False):
+    """여러 줄 script: 주석 · 제어문 줄을 빼고 남은 줄이 모두 행동 호출이면 첫 행동 + 순서.
+    lenient (12/29, script 열이라고 밝힌 출력만): 대입 · 조건 · 반복 줄이 섞여도 행동 호출 줄만 모은다 (AutoDroid-V2 script)."""
     lines = [x.strip() for x in s.splitlines() if x.strip()]
     calls = [x for x in lines if not CTRL_LINE.match(x)]
+    if lenient:
+        calls = [ASSIGN.match(x).group(1) if ASSIGN.match(x) and not re.match(r"^\s*\w+\s*==", x) else x for x in calls]
+        calls = [re.sub(r"^(?:if|elif|while|for)\b.*?:\s*", "", x) or x for x in calls]
+        ps = [p for p in (_call(x) for x in calls) if p]
+        if not ps:
+            return None
+        return dict(ps[0], sequence=[p["verb"] for p in ps], raw=raw or s, format="script")
     ps = [_call(x) for x in calls]
     if not calls or not all(ps):
         return None
@@ -183,6 +194,11 @@ def _tagged(t: str):
     m = XML_FUNC.search(t)
     if m:
         params = {k: v for k, v in XML_PARAM.findall(m.group(2))}
+        code = next((params[k] for k in ("code", "command", "cmd") if params.get(k)), "")
+        if code and re.match(r"(execute|run|bash|ipython|python|shell)", m.group(1), re.I):   # OpenHands execute_ipython_cell(code="click(...)")
+            got = _single(code.strip()) or _script(code.strip(), lenient=True)
+            if got:
+                return dict(got, format="xml_function", raw=t)
         return _from_dict({"action": m.group(1), **params}, t, "xml_function")
     m = TOOL_TAG.search(t)
     if m:

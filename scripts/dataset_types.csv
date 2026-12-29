@@ -49,7 +49,7 @@ isaiahbjork/webagent-dom,T,proposed,행동,action,,,,,current page 문구와 도
 lamshiu/gui-world-model-data,T,proposed,행동,action,,,,file:*settings*|*paint*=T; *=pending,ttt_all/img-000.tar + clicks.npy. 게임과 settings·paint 분리,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 leosltl/Android-in-the-Zoo-mirror,T,proposed,행동,action,**/android_in_the_zoo.zip;**/*train*.zip,,archive:.json@**/train/**,,"train/install ZIP에서 PNG와 JSON 확인. episode_id, step_id, result_touch_yx, image_path 사용",관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 mlfoundations-utg-dev/mind2web-utg-crawl-outputs,T,proposed,행동,action,**/execution_trace.jsonl,,has:format_version,,execution_trace.jsonl 첫 헤더 제외. from_state_id/action_type/to_state_id와 페이지 연결,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
-neulab/agent-data-collection,T,proposed,행동,action,**/*webshop*,,,file:*webshop*=T; *=pending,webshop_0~2에서 text_observation과 message_action 확인. 다른 과제 별도 분리,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+neulab/agent-data-collection,T,proposed,행동,action,**/*webshop*,*full_sft_*,,file:*webshop*=T; *=pending,webshop_0~2에서 text_observation과 message_action 확인. 다른 과제 별도 분리,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 rmems/browser-tool-use-episodes,T,proposed,행동,action,,,,,navigate 호출과 Observation 표식. 실제 응답과 연결,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 shanghong/oumi-web-agent,T,proposed,행동,action,,,,,"axtree, screenshot, next_action, action_history",관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 webagentlab/webchain,T,proposed,행동,action,,,,,"trace_uid, source_step_index, action_type, 좌표. included_in_sft와 제외 사유 확인",관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
@@ -57,7 +57,7 @@ Anish13/web-agent-graph-dataset,T,proposed,행동,action,,,,,화면 기반 행�
 AutoSurfer/WebArenaSFT_V4_Refined,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
 BlitherBoom/AutoDroid-V2-Dataset,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
 CognitiveKernel/WebCoT,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
-CognitiveKernel/WebEvolver,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+CognitiveKernel/WebEvolver,T,proposed,행동,action,,*world_model*,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
 Dheeraj46329/Workarena_SFT_version_1,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
 LangAGI-Lab/Mind2Web-HTML-cleaned-lite-with-tao,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
 LangAGI-Lab/Mind2Web-axtree-cleaned,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보

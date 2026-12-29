@@ -41,7 +41,10 @@ PRESETS = {"v2-check": [
     "jadeleiyu/WM-webarena-sft", "jadeleiyu/web-value-sft", "isaiahbjork/web-agent-mind2web", "isaiahbjork/webagent-dom",
     "webagentlab/webchain", "MHkhan50/a11ybridge-web-agents", "CognitiveKernel/WebEvolver", "neulab/agent-data-collection",
     "Mozilla/smart-form-fill-forms_en-GB", "Mozilla/smart-form-fill-non-standard-field-detection", "Mozilla/smart-form-fill-relevant-tabs",
-    "berkeley-hci/Reduced-A11y-CUA", "lamshiu/gui-world-model-data", "X-LANCE/WebSRC_v1.0"]}
+    "berkeley-hci/Reduced-A11y-CUA", "lamshiu/gui-world-model-data", "X-LANCE/WebSRC_v1.0"],
+    # 12/29 v2-check2 뒤: 못 읽은 step 의 출력 (--fail-only -k 50) 확인용
+    "v2-check3": ["BlitherBoom/AutoDroid-V2-Dataset", "VeduisWeb/wcag-2-2-html-fail-pass-pairs", "webagentlab/webchain",
+                  "neulab/agent-data-collection", "CognitiveKernel/WebEvolver", "CognitiveKernel/WebCoT", "jadeleiyu/web-value-sft"]}
 MAX_LINES = 45
 MSG_KEYS = ("messages", "conversations", "conversation", "prompt", "dialog", "turns", "chat")
 
@@ -87,7 +90,8 @@ def tree(v, path="", depth=0, out=None):
     return out
 
 
-def peek(entry: dict, k: int, steps_max: int, all_files: bool = False) -> list[str]:
+def peek(entry: dict, k: int, steps_max: int, all_files: bool = False, fail_only: bool = False, show: list | None = None,
+         tail: int = 1500) -> list[str]:
     ds = entry["id"]
     typ = dty.type_of(ds)
     cfg = rr.ADAPTERS.get(ds)
@@ -116,6 +120,7 @@ def peek(entry: dict, k: int, steps_max: int, all_files: bool = False) -> list[s
                 L.append(f"- `{name}` 읽기 실패: {type(e).__name__}: {e}")
                 continue
             if first is None:
+                L.append(f"- `{name}`: 행으로 읽히지 않음 (빈 파일 · 최상위가 dict 인 json 등). 직접 `head -c 2000` 으로 확인")
                 continue
             L += ["", f"파일 `{name}` 첫 행:", "```"]
             L += [f"{p or '(행)'} : {t}{f' {n:,}' if isinstance(n, int) and n != '' else ''}  {val}" for p, t, n, val in tree(first[2])[:25]]
@@ -132,11 +137,28 @@ def peek(entry: dict, k: int, steps_max: int, all_files: bool = False) -> list[s
     for p, t, n, val in tree(rows[0][2]):
         L.append(f"{p or '(행)'} : {t}{f' {n:,}' if isinstance(n, int) and n != '' else ''}  {val}")
     L.append("```")
+    import stage2_adapters as sa
+    for path in show or []:   # 12/29: 긴 글의 앞 300자 + 끝 tail 자 (과제 글이 DOM 뒤에 붙은 경우 등)
+        for j, (_, _, r) in enumerate(rows[:2]):
+            try:
+                v = sa._text(sa.get_path(r, path))
+            except (KeyError, IndexError, TypeError):
+                v = "(없음)"
+            body = v if len(v) <= 300 + tail else v[:300] + f"\n…(중략 {len(v) - 300 - tail:,}자)…\n" + v[-tail:]
+            L += ["", f"`{path}` 행 {j} 원문 ({len(v):,}자):", "```", body, "```"]
     if not rr.supported(ds):
         return L + [""]
-    L += ["", f"adapter 결과 (행 {len(rows)}개 중 step 앞 {steps_max}개):", "```"]
     steps = rr.build_steps(ds, [rr.slim_row(ds, r) for _, _, r in rows])
-    for st in steps[:steps_max]:
+    if fail_only:   # 12/29: action 으로 못 읽은 step 만 (형식 확인용)
+        def bad(st):
+            out = st.get("target") or st.get("raw_output") or ""
+            return st.get("adapt_error") or st.get("hold") or not out or ap.parse(out, (cfg or {}).get("action_format"))["status"] != "parsed"
+        shown = [st for st in steps if bad(st)]
+        L += ["", f"adapter 결과 — action 으로 못 읽은 step (행 {len(rows)}개 · step {len(steps)}개 중 {len(shown)}개, 앞 {steps_max}개):", "```"]
+    else:
+        shown = steps
+        L += ["", f"adapter 결과 (행 {len(rows)}개 중 step 앞 {steps_max}개):", "```"]
+    for st in shown[:steps_max]:
         if st.get("adapt_error") or st.get("hold"):
             L.append(f"#{st.get('src')}/{st.get('sub')}: 보류 · {short(st.get('adapt_error') or st.get('hold'), 160)}")
             continue
@@ -144,7 +166,7 @@ def peek(entry: dict, k: int, steps_max: int, all_files: bool = False) -> list[s
         p = ap.parse(out, (cfg or {}).get("action_format")) if out else {"status": "empty"}
         L.append(f"#{st.get('src')}/{st.get('sub')}: instr {short(st.get('instruction'), 90)}")
         L.append(f"   obs[{st.get('obs_kind')}] {short(st.get('obs'), 110)}")
-        L.append(f"   out {short(out, 130)}")
+        L.append(f"   out {short(out, 600 if fail_only else 130)}")
         L.append(f"   parse {p['status']}" + (f" {p.get('format')}:{p.get('verb')} {p.get('target') or ''}" if p["status"] == "parsed" else ""))
         if st.get("meta"):
             L.append(f"   meta {short(st['meta'], 110)}")
@@ -161,6 +183,9 @@ def main(argv=None):
     p.add_argument("--steps", type=int, default=3, help="데이터셋마다 보일 step 수 (기본 3)")
     p.add_argument("--out", type=Path, help="md 로 저장 (없으면 화면)")
     p.add_argument("--all-files", action="store_true", help="모든 split 의 파일마다 첫 행 구조도 (최대 6개, 각 25줄)")
+    p.add_argument("--fail-only", action="store_true", help="action 으로 못 읽은 step 만 (출력 600자까지)")
+    p.add_argument("--show", action="append", help="이 열 (경로, 예: conversation[1].content) 의 앞 300자 + 끝 --tail 자, 앞 2행")
+    p.add_argument("--tail", type=int, default=1500)
     a = p.parse_args(argv)
     rr.load_adapters(candidates=True)
     g = json.loads(a.stage1.read_text())
@@ -174,7 +199,7 @@ def main(argv=None):
             L += [f"## {ds}", "- Stage 1 에 없거나 폴더 없음", ""]
             continue
         try:
-            L += peek(dict(id=ds, path=v.get("path"), split=v.get("split"), category=v.get("category")), a.k, a.steps, a.all_files)
+            L += peek(dict(id=ds, path=v.get("path"), split=v.get("split"), category=v.get("category")), a.k, a.steps, a.all_files, a.fail_only, a.show, a.tail)
         except Exception as e:
             L += [f"## {ds}", f"- 오류: {type(e).__name__}: {e}", ""]
         print(f"· {ds}", file=sys.stderr)

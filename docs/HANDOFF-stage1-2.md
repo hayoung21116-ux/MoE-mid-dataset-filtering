@@ -116,6 +116,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 3. 지금 상태 (2026-12-28)
 
+- **peek-1229b (12/29 오후):** 사내 adapter-check T valid 49 · partial 7 · failed 2, E 16 · 2 · 2. 다른 파일 열 붙이기 (`join`, webchain), E `files`, neulab · WebEvolver 중복 · 다른 target 파일 제외, peek `--fail-only` · `--show`. pytest 82. 다음은 `--preset v2-check3 --fail-only`.
 - **peek-1229 (12/29):** parser 공통 형식 (태그 action · tool_call · OpenHands XML · 메서드 script · 좌표 dict) 과 adapter 15곳 · E 설정 6개 고침, pytest 76. 남은 확인은 `peek_rows.py --preset v2-check2 --all-files`, 유형 재검토 5개는 하영님 결정 (DECISIONS 12/29).
 - **사내 adapter-check-v2 (12/29):** T 35/17/6 · E 9/2/9 · S 18/1/0. parser (browser-use) · validator (이미지 관찰) 편향 고침, 나머지는 `peek_rows.py --preset v2-check` 결과 대기 (DECISIONS 12/29).
 - **Phase 2–4 (12/28 하영님 요청): Rule v2 · Judge v2 · 교차표 · 다양성 · viewer.** 보고서 `docs/phase2-4-eval-v2.md` (구조 · 파일별 변경 · 예전/새 정책 · 사내 명령 · 결과 읽는 법). 새 스크립트 `rules_v2.py` → `judge_v2.py` → `cross_v2.py`, 숫자는 `eval_config.json` 에만. 유료 호출 · 전체 재채점 · 기존 runs 변경 없음. mock 으로 end-to-end 확인, pytest 62. 사내 실데이터 실행 전. 기존 Stage 2 · 3 는 그대로 돈다 (T 인데 adapter 없음만 N 대신 `hold_adapter`).
