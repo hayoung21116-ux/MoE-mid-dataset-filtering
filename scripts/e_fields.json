@@ -1,0 +1,37 @@
+{
+  "_doc": "E (환경 데이터) 역할별 필수 근거 열 (12/29, 사내 peek-1229 로 열 이름 확인). e_role = raw | pair | annotation | qa. e_fields 값은 adapters.json 과 같은 spec (path · regex · concat · as_json). 없는 데이터셋은 eval_units 가 열 이름으로 추정한다. adapters.json 과 나눈 이유: E 를 거기 넣으면 기존 Stage 2 가 T adapter 로 볼 수 있다.",
+  "Mozilla/smart-form-fill-field-detection": {
+    "e_role": "annotation",
+    "e_fields": {"source": {"concat": ["title", "url", "html", "fields"]}, "output": "expected"},
+    "_note": "html + 입력칸 목록 (fields) → 칸 종류 (expected, 예: {\"f1\": \"bday\"})"
+  },
+  "Mozilla/smart-form-fill-e2e": {
+    "e_role": "annotation",
+    "e_fields": {
+      "source": {"concat": ["title", {"path": "fields", "regex": "\"(?:label|placeholder|html_id|name|input_type)\"\\s*:\\s*\"([^\"]*)\"", "all": true}, "memory_pool", "tabs"]},
+      "output": {"concat": [{"path": "fields", "regex": "(\"expected_(?:field_type|kind)\"\\s*:\\s*\"[^\"]*\")", "all": true},
+                            {"path": "tabs", "regex": "(\"is_relevant\"\\s*:\\s*(?:true|false))", "all": true}]}
+    },
+    "_note": "입력칸 · 열린 탭 · 메모리 → 칸마다 기대 종류 (expected_field_type · expected_kind), 탭마다 관련 여부 (is_relevant). 정답이 fields · tabs 안에 섞여 있어 정규식으로 나눔"
+  },
+  "kgmyh/html_to_content_1240_sft_trainset": {
+    "e_role": "pair",
+    "e_fields": {"source": "prompt[-1].content", "output": "completion[0].content"},
+    "_note": "prompt (system 지시 + user HTML) → completion (본문 글). 대화 꼴이지만 열 이름이 prompt · completion"
+  },
+  "macpaw-research/Screen2AX-Tree": {
+    "e_role": "annotation",
+    "e_fields": {"source": "", "output": "accessibility"},
+    "_note": "화면 이미지 (image) → accessibility tree. 원자료는 이미지라 source 글은 비워 두고 이미지로 확인"
+  },
+  "VeduisWeb/wcag-2-2-html-fail-pass-pairs": {
+    "e_role": "pair",
+    "e_fields": {"source": {"concat": ["sc_name", "title", "fail_html"]}, "output": {"concat": ["pass_html", "explanation"]}},
+    "_note": "WCAG 위반 HTML → 고친 HTML + 설명"
+  },
+  "creative-graphic-design/Rico": {
+    "e_role": "raw",
+    "e_fields": {"source": {"concat": ["activity_name", {"path": "activity", "as_json": true}]}},
+    "_note": "view hierarchy 원자료 (주석 열이 보이지 않음) → raw 로 봄. dataset_types.csv 의 target_type=annotation 과 다름 — 하영님 확인 (12/29)"
+  }
+}

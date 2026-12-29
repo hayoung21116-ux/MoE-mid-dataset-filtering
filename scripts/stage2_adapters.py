@@ -111,6 +111,11 @@ def validate(c: dict) -> list[str]:
 def get_path(row, path: str):
     cur = row
     for tok in re.findall(r"[^.\[\]]+|\[-?\d+\]", path):
+        if isinstance(cur, str) and cur[:1] in "{[":   # 12/29: 열 값이 JSON 글이면 풀어서 그 안으로 (pos_candidates[0].backend_node_id 등)
+            try:
+                cur = json.loads(cur)
+            except ValueError:
+                pass
         if tok.startswith("["):
             i = int(tok[1:-1])
             cur = cur[i]
@@ -171,7 +176,8 @@ def extract(spec, row: dict, msgs):
             val = get_path(row, spec["path"])
         except (KeyError, IndexError, TypeError):
             val = None
-    val = _text(val)
+    # 12/29: as_json = 목록 · dict 를 JSON 한 줄로 (bbox [x1, y1, x2, y2] 를 줄바꿈 숫자 넷이 아니라 좌표로 읽게)
+    val = json.dumps(val, ensure_ascii=False) if spec.get("as_json") and not isinstance(val, (str, type(None))) else _text(val)
     if spec.get("json_decode") and val[:1] in ('"', "{", "["):
         try:
             d = json.loads(val)

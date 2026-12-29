@@ -35,8 +35,15 @@ PRESETS = {"v2-check": [
     "CognitiveKernel/WebEvolver", "Dheeraj46329/Workarena_SFT_version_1", "Skyler215/webshop-agent-cot", "agent-eto/eto-sft-trajectory",
     "anaisleila/computer-use-data-psai", "berkeley-hci/Reduced-A11y-CUA", "bevaya/RICO-SCA", "isaiahbjork/web-agent-mind2web",
     "isaiahbjork/webagent-dom", "mlfoundations-utg-dev/mind2web-utg-crawl-outputs", "neulab/agent-data-collection",
-    "shanghong/oumi-web-agent", "thuml/webarena-world-model-cot", "webagentlab/webchain"]}
+    "shanghong/oumi-web-agent", "thuml/webarena-world-model-cot", "webagentlab/webchain"],
+    # 12/29 peek-1229 뒤: user 글 (messages[1]) · 다른 파일을 봐야 하는 것 (--all-files 와 같이)
+    "v2-check2": [
+    "jadeleiyu/WM-webarena-sft", "jadeleiyu/web-value-sft", "isaiahbjork/web-agent-mind2web", "isaiahbjork/webagent-dom",
+    "webagentlab/webchain", "MHkhan50/a11ybridge-web-agents", "CognitiveKernel/WebEvolver", "neulab/agent-data-collection",
+    "Mozilla/smart-form-fill-forms_en-GB", "Mozilla/smart-form-fill-non-standard-field-detection", "Mozilla/smart-form-fill-relevant-tabs",
+    "berkeley-hci/Reduced-A11y-CUA", "lamshiu/gui-world-model-data", "X-LANCE/WebSRC_v1.0"]}
 MAX_LINES = 45
+MSG_KEYS = ("messages", "conversations", "conversation", "prompt", "dialog", "turns", "chat")
 
 
 def short(v, n=140) -> str:
@@ -71,6 +78,8 @@ def tree(v, path="", depth=0, out=None):
         out.append((path, f"list[{type(v[0]).__name__ if v else ''}]", len(v), "" if v and isinstance(v[0], (dict, list)) else short(v, 100)))
         if v and isinstance(v[0], (dict, list)):
             tree(v[0], path + "[0]", depth + 1, out)
+            if isinstance(v[0], dict) and len(v) > 2 and isinstance(v[1], dict) and path.split(".")[-1].lower() in MSG_KEYS:
+                tree(v[1], path + "[1]", depth + 1, out)    # 12/29: 대화는 두 번째 (보통 user) 도
             if isinstance(v[0], dict) and len(v) > 1 and isinstance(v[-1], dict):
                 tree(v[-1], path + "[-1]", depth + 1, out)   # 대화 목록은 마지막 원소 (assistant 출력) 도
     else:
@@ -78,7 +87,7 @@ def tree(v, path="", depth=0, out=None):
     return out
 
 
-def peek(entry: dict, k: int, steps_max: int) -> list[str]:
+def peek(entry: dict, k: int, steps_max: int, all_files: bool = False) -> list[str]:
     ds = entry["id"]
     typ = dty.type_of(ds)
     cfg = rr.ADAPTERS.get(ds)
@@ -92,6 +101,25 @@ def peek(entry: dict, k: int, steps_max: int) -> list[str]:
         return L + ["- 읽을 파일 없음", ""]
     files = sp[split]
     L.append(f"- split {split} · 파일 {len(files)}개 (예: `{Path(str(files[0])).name}`) · 입력 {spec.get('source')} · row_filter {spec.get('row_filter') or '-'}")
+    if all_files:   # 12/29: 파일마다 첫 행 구조 (과제 글 · 정답이 다른 파일에 있는지)
+        allf = [f for fs in sp.values() for f in fs]
+        L.append("- 모든 split 파일: " + ", ".join(f"`{Path(str(f)).name}`" for f in allf[:12]) + (f" … (+{len(allf) - 12})" if len(allf) > 12 else ""))
+        seen = set()
+        for f in allf:
+            name = Path(str(f)).name
+            if len([x for x in seen]) >= 6 or name in seen:
+                continue
+            seen.add(name)
+            try:
+                first = next(iter(dl.iter_rows_loc([f], 1, Path(entry["path"]), "")), None)
+            except Exception as e:
+                L.append(f"- `{name}` 읽기 실패: {type(e).__name__}: {e}")
+                continue
+            if first is None:
+                continue
+            L += ["", f"파일 `{name}` 첫 행:", "```"]
+            L += [f"{p or '(행)'} : {t}{f' {n:,}' if isinstance(n, int) and n != '' else ''}  {val}" for p, t, n, val in tree(first[2])[:25]]
+            L.append("```")
     rows = []
     try:
         for rel, pos, r in dl.iter_rows_loc(files, k, Path(entry["path"]), spec.get("row_filter", "")):
@@ -132,6 +160,7 @@ def main(argv=None):
     p.add_argument("-k", type=int, default=3, help="데이터셋마다 읽을 행 수 (기본 3)")
     p.add_argument("--steps", type=int, default=3, help="데이터셋마다 보일 step 수 (기본 3)")
     p.add_argument("--out", type=Path, help="md 로 저장 (없으면 화면)")
+    p.add_argument("--all-files", action="store_true", help="모든 split 의 파일마다 첫 행 구조도 (최대 6개, 각 25줄)")
     a = p.parse_args(argv)
     rr.load_adapters(candidates=True)
     g = json.loads(a.stage1.read_text())
@@ -145,7 +174,7 @@ def main(argv=None):
             L += [f"## {ds}", "- Stage 1 에 없거나 폴더 없음", ""]
             continue
         try:
-            L += peek(dict(id=ds, path=v.get("path"), split=v.get("split"), category=v.get("category")), a.k, a.steps)
+            L += peek(dict(id=ds, path=v.get("path"), split=v.get("split"), category=v.get("category")), a.k, a.steps, a.all_files)
         except Exception as e:
             L += [f"## {ds}", f"- 오류: {type(e).__name__}: {e}", ""]
         print(f"· {ds}", file=sys.stderr)

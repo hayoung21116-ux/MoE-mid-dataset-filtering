@@ -40,17 +40,27 @@ VERB_ALIAS = {
     "drag_and_drop": "drag", "dragto": "drag", "open_app": "open_app", "launch_app": "open_app", "navigate_home": "key",
     # browser-use 라이브러리 action 이름 (12/29, 사내 adapter-check-v2: cloot2/browser-use-text 의 action 꼴 0%)
     "click_element_by_index": "click", "go_to_url": "goto", "search_google": "goto", "open_tab": "tab", "send_keys": "key",
-    "select_dropdown_option": "select", "scroll_to_text": "scroll",
+    "select_dropdown_option": "select", "scroll_to_text": "scroll", "keyboard_press": "key", "keyboard_type": "type",
 }
 TARGETLESS = {"stop", "wait", "goto", "back", "forward", "tab", "key", "open_app", "scroll"}  # 대상 연결 검사를 건너뛰는 verb
 ID_KEYS = ("bid", "element_id", "element", "id", "index", "ref", "backend_node_id", "node_id", "target_id", "selector", "uid", "xpath")
-TEXT_KEYS = ("text", "value", "content", "query", "keys", "message", "answer", "argument")
+TEXT_KEYS = ("text", "value", "content", "query", "keys", "keywords", "message", "answer", "argument")
 CODE_BLOCK = re.compile(r"```(?:[a-zA-Z]+[ \t]*\n)?\s*(.+?)\s*```", re.S)
 FUNC = re.compile(r"^\s*(?:[\w]+\.)?([A-Za-z_][\w]*)\s*\((.*)\)\s*;?\s*$", re.S)
 BRACKET = re.compile(r"^\s*([a-z_ ]+?)\s*\[\s*([^\]]+?)\s*\](?:\s*\[\s*(.*?)\s*\])?(?:\s*\[\s*(.*?)\s*\])?\s*$", re.I | re.S)
 M2W = re.compile(r"^\s*\[(\w+)\]\s*(.*?)\s*->\s*([A-Z][A-Z_ ]*)(?::\s*(.*))?\s*$", re.S)
 NL = re.compile(r"^\s*(click|tap|type|enter|input|select|choose|hover|press|scroll|go back|go forward|navigate|open|swipe|long press|wait|stop|answer)\b(.*)$", re.I | re.S)
 NUM = r"-?\d+(?:\.\d+)?"
+# 12/29 (사내 peek-1229): 태그로 나뉜 action · XML 함수 호출 · 객체 메서드 script
+TAG = lambda n: re.compile(rf"<{n}>\s*(.*?)\s*</{n}>", re.S | re.I)
+ACTION_TAG, TOOL_TAG = TAG("action"), TAG("tool_call")
+SEL_TAGS = ("selector", "element", "target", "element_id")
+VAL_TAGS = ("value", "text", "input", "argument")
+XML_FUNC = re.compile(r"<function=([\w.-]+)>(.*?)</function>", re.S)
+XML_PARAM = re.compile(r"<parameter=([\w.-]+)>\s*(.*?)\s*</parameter>", re.S)
+METHOD = re.compile(r"^\s*\$?([A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*|\[[^\]]*\])*)\.([A-Za-z_]\w*)\((.*)\)\s*;?\s*$", re.S)
+CTRL_LINE = re.compile(r"^\s*(#|//|(if|elif|else|for|while|try|except|finally|with)\b.*:\s*$|pass\s*$|\}?\s*$)")
+SCRIPT_KEYS = ("script", "code", "actions", "action_sequence", "commands")
 COORDS = re.compile(rf"^\s*[\(\[]\s*({NUM})\s*,\s*({NUM})\s*[\)\]]\s*$")
 BBOX = re.compile(rf"^\s*[\(\[]\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*[\)\]]\s*$")
 
@@ -91,6 +101,12 @@ def _from_dict(d: dict, raw: str, fmt="json"):
         return _from_dict(d["action"], raw, fmt)
     if name is None and isinstance(d.get("action"), list) and d["action"] and isinstance(d["action"][0], dict):
         return _from_list(d["action"], raw)   # browser-use {"current_state": …, "action": [{…}, …]}
+    if name is None:
+        for k in SCRIPT_KEYS:   # {"plan": …, "script": "$button.tap()"} (AutoDroid-V2 등): 행동은 script 안
+            if isinstance(d.get(k), str) and d[k].strip():
+                got = _script(d[k].strip(), raw)
+                if got:
+                    return got
     if name is None and len(d) == 1:
         (k, v), = d.items()
         if isinstance(k, str) and (v is None or isinstance(v, dict)) and re.fullmatch(r"[A-Za-z_][\w]*", k):
@@ -113,6 +129,9 @@ def _from_dict(d: dict, raw: str, fmt="json"):
         if isinstance(d.get(k), (list, tuple)) and len(d[k]) in (2, 4):
             coords = d[k]
             break
+        if isinstance(d.get(k), dict) and all(isinstance(d[k].get(a), (int, float)) for a in ("x", "y")):
+            coords = [d[k]["x"], d[k]["y"]]   # {"coordinate": {"x": 0.23, "y": 0.36}}
+            break
     if coords is None and all(isinstance(d.get(k), (int, float)) for k in ("x", "y")):
         coords = [d["x"], d["y"]]
     if coords is None and isinstance(d.get("bbox"), (list, tuple)) and len(d["bbox"]) == 4:
@@ -121,6 +140,69 @@ def _from_dict(d: dict, raw: str, fmt="json"):
     if txt is not None:
         args.setdefault("text", txt)
     return _out(fmt, _verb(name), args, {"id": str(tid) if tid is not None else None}, coords, raw)
+
+
+def _method(s: str):
+    """객체 메서드 호출: `$camera__shutter_button.tap()`, `elem.set_text("hi")` → verb = 메서드, 대상 = 객체 이름."""
+    m = METHOD.match(s)
+    if not m or m.group(1).split(".")[0].lower() in ("pyautogui", "page", "browser", "driver", "self", "os", "json", "re", "time"):
+        return None
+    verb = _verb(m.group(2))
+    if verb in ("", "other") and m.group(2).lower() not in ("set_text", "input"):
+        return None
+    pos, kw = _py_args(m.group(3))
+    args = dict(kw)
+    if pos:
+        args.setdefault("text" if verb == "type" else "value", pos[0])
+    return _out("method", verb if verb != "other" else "type", args, {"id": m.group(1)}, None, s)
+
+
+def _call(line: str):
+    m = FUNC.match(line)
+    if m and m.group(1).lower() not in ("print",):
+        return _from_func(m.group(1), m.group(2), line)
+    return _method(line)
+
+
+def _script(s: str, raw: str | None = None):
+    """여러 줄 script: 주석 · 제어문 줄을 빼고 남은 줄이 모두 행동 호출이면 첫 행동 + 순서."""
+    lines = [x.strip() for x in s.splitlines() if x.strip()]
+    calls = [x for x in lines if not CTRL_LINE.match(x)]
+    ps = [_call(x) for x in calls]
+    if not calls or not all(ps):
+        return None
+    first = dict(ps[0], sequence=[p["verb"] for p in ps], raw=raw or s)
+    if len(lines) != len(calls):
+        first["format"] = "script"
+    return first
+
+
+def _tagged(t: str):
+    """태그로 나뉜 출력: <action>CLICK</action><selector>button=Go</selector><value>x</value> (oumi 등),
+    <action>click('a1')</action> (BrowserGym), <tool_call>[…]</tool_call>, OpenHands <function=click><parameter=…>."""
+    m = XML_FUNC.search(t)
+    if m:
+        params = {k: v for k, v in XML_PARAM.findall(m.group(2))}
+        return _from_dict({"action": m.group(1), **params}, t, "xml_function")
+    m = TOOL_TAG.search(t)
+    if m:
+        got = _try_json(m.group(1))
+        if got:
+            return dict(got, format="tool_call", raw=t)
+    m = ACTION_TAG.search(t)
+    if not m:
+        return None
+    inner = m.group(1).strip()
+    if re.fullmatch(r"[A-Za-z_ ]{2,30}", inner):   # 동사만 있고 대상 · 값은 다른 태그
+        sel = next((x.group(1) for n in SEL_TAGS for x in [TAG(n).search(t)] if x), "")
+        val = next((x.group(1) for n in VAL_TAGS for x in [TAG(n).search(t)] if x), None)
+        role, _, name = sel.partition("=") if "=" in sel else ("", "", sel)
+        verb = _verb(inner)
+        if verb in ("", "other"):
+            return None
+        return _out("tagged", verb, {"text": val} if val is not None else {}, {"role": role.strip(), "text": name.strip()}, None, t)
+    got = _single(inner) or _script(inner)
+    return dict(got, raw=t) if got else None
 
 
 def _from_list(L: list, raw: str):
@@ -222,16 +304,13 @@ def _single(s: str, declared: str | None = None):
         got = _try_json(s)
         if got:
             return got
-    lines = [x for x in s.splitlines() if x.strip()]
-    if len(lines) > 1 and all(FUNC.match(x) for x in lines):   # 여러 줄 = 행동 여러 개 (fill(...) 다음 keyboard_press(...)): 첫 행동 + 순서
-        first = _single(lines[0], declared)
-        if first:
-            first["sequence"] = [(_single(x) or {}).get("verb") for x in lines]
-            first["raw"] = s
-            return first
-    m = FUNC.match(s)
-    if m and m.group(1).lower() not in ("print",):
-        return _from_func(m.group(1), m.group(2), s)
+    if len([x for x in s.splitlines() if x.strip()]) > 1:   # 여러 줄 = 행동 여러 개 (fill(...) 다음 keyboard_press(...)): 첫 행동 + 순서
+        got = _script(s)
+        if got:
+            return got
+    got = _call(s)
+    if got:
+        return got
     m = BRACKET.match(s)
     if m and _verb(m.group(1)):
         verb = _verb(m.group(1))
@@ -286,6 +365,10 @@ def parse(text, declared: str | None = None) -> dict:
     t = str(text or "").strip()
     if not t:
         return dict(status="empty", raw="")
+    if "<" in t:
+        got = _tagged(t)
+        if got:
+            return got
     for c in candidates(t):
         got = _single(c, declared)
         if got:

@@ -32,7 +32,7 @@ SOURCE_KEYS = ("html", "raw_html", "cleaned_html", "page", "source", "input", "d
                "accessibility_tree", "axtree", "a11y", "screen", "ui", "content", "text", "website_html", "raw")
 OUTPUT_KEYS = ("output", "target", "json", "markdown", "clean_text", "labeled_html", "label", "labels", "annotation", "annotations",
                "screen_annotation", "semantic_annotations", "caption", "captions", "summary", "response", "completion", "result", "code",
-               "selenium", "extraction", "extracted")
+               "selenium", "extraction", "extracted", "expected")
 QUESTION_KEYS = ("question", "query", "instruction", "prompt", "task")
 ANSWER_KEYS = ("answer", "answers", "response", "output")
 IMG_KEYS = ("image", "image_path", "screenshot", "file_name", "img", "image_file", "screenshot_path", "local_image_path")
@@ -66,8 +66,17 @@ def platform_of(ds: str, entry: dict | None, cfg: dict) -> str:
     return "browser" if cat == "browser-use" or cat == "" else cat
 
 
+E_CONFIG_PATH = Path(__file__).with_name("e_fields.json")
+E_CONFIG = {k: v for k, v in json.loads(E_CONFIG_PATH.read_text(encoding="utf-8")).items() if not k.startswith("_")} if E_CONFIG_PATH.exists() else {}
+
+
+def cfg_of(ds: str) -> dict:
+    """T 는 adapters.json, E 는 e_fields.json (12/29). E 를 adapters.json 에 넣으면 기존 Stage 2 가 T adapter 로 볼 수 있어 따로 둔다."""
+    return rr.ADAPTERS.get(ds) or E_CONFIG.get(ds) or {}
+
+
 def context(ds: str, entry: dict | None = None) -> dict:
-    cfg = rr.ADAPTERS.get(ds) or {}
+    cfg = cfg_of(ds)
     typ = dty.type_of(ds)
     tt = cfg.get("target_type") or dty.target_type(ds) or ("action" if typ in ("T", dty.UNCLASSIFIED) else "none")
     return dict(dataset=ds, type=typ, target_type=tt, e_role=e_role_of(ds, cfg) if typ == "E" else None,
@@ -150,6 +159,9 @@ def embedded_explanation(raw: str) -> str:
         if isinstance(d, dict):
             got = [str(d[k]) for k in d if isinstance(k, str) and k.lower() in REASON_KEYS and d[k] not in (None, "", [])]
             return "\n".join(got).strip()
+    m = re.search(r"\[Rationale\]\s*(.*?)\s*(?:\[Action\]|\[Score\]|\Z)", t, re.S)   # LangAGI · WebArena 계열 "[Rationale] … [Action]"
+    if m and m.group(1).strip():
+        return m.group(1).strip()
     m = re.search(r"<think(?:ing)?>(.*?)</think(?:ing)?>", t, re.S | re.I)
     if m:
         return m.group(1).strip()
@@ -277,7 +289,7 @@ def e_fields(row, ctx: dict, cfg: dict) -> dict:
     out = {}
     if spec:
         for k, sp in spec.items():
-            v = sa.extract(sp, row, sa.messages_of(row, cfg["messages"]) if cfg.get("messages") else [])
+            v = sa.extract(sp, row, sa.messages_of(row, cfg["messages"]) if cfg.get("messages") else []) if sp else ""   # "" = 이 역할 글 없음 (이미지 등)
             out[k] = "\n".join(map(str, v)) if isinstance(v, list) else v
             found[k] = "config"
     else:
@@ -310,7 +322,7 @@ def e_fields(row, ctx: dict, cfg: dict) -> dict:
 
 
 def e_units(ds: str, split: str, rows: list, locs: list, ctx: dict) -> list[dict]:
-    cfg = rr.ADAPTERS.get(ds) or {}
+    cfg = cfg_of(ds)
     units = []
     for i, row in enumerate(rows):
         rel, pos = locs[i]

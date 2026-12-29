@@ -64,6 +64,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `judge_v2.py` | ~720 | **Judge v2** (`prepare` · `mock` · `score`). 호출은 `stage3_judge.py call` (12/28) |
 | `cross_v2.py` · `eval_v2_viewer.html` | ~310 · ~90 | Rule × Judge 교차표 · coverage · 다양성 · viewer (12/28) |
 | `peek_rows.py` | ~170 | 원본 행 열 구조 + adapter 추출 결과를 짧게 (사내에서 붙여 넣기용, `--preset v2-check`) (12/29) |
+| `e_fields.json` | — | E 데이터셋 역할 (e_role) · 필수 근거 열 (source · output · question · answer) (12/29) |
 | `eval_config.json` | — | v2 의 모든 숫자 (감점 · 경계 · 가중치 · 상한 · 창 · selection_preview) (12/28) |
 | `tests/` | — | pytest 62개: step 매핑 · Stage 2↔3 정렬 · 파일 선택 · adapter (Phase 1) + Rule v2 · Judge v2 · cross · reader (12/28) |
 | `docs/phase2-4-eval-v2.md` · `docs/RULE_V2.md` · `docs/JUDGE_V2.md` | — | Phase 2–4 보고서 · 설계 원문 (12/28) |
@@ -115,6 +116,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 3. 지금 상태 (2026-12-28)
 
+- **peek-1229 (12/29):** parser 공통 형식 (태그 action · tool_call · OpenHands XML · 메서드 script · 좌표 dict) 과 adapter 15곳 · E 설정 6개 고침, pytest 76. 남은 확인은 `peek_rows.py --preset v2-check2 --all-files`, 유형 재검토 5개는 하영님 결정 (DECISIONS 12/29).
 - **사내 adapter-check-v2 (12/29):** T 35/17/6 · E 9/2/9 · S 18/1/0. parser (browser-use) · validator (이미지 관찰) 편향 고침, 나머지는 `peek_rows.py --preset v2-check` 결과 대기 (DECISIONS 12/29).
 - **Phase 2–4 (12/28 하영님 요청): Rule v2 · Judge v2 · 교차표 · 다양성 · viewer.** 보고서 `docs/phase2-4-eval-v2.md` (구조 · 파일별 변경 · 예전/새 정책 · 사내 명령 · 결과 읽는 법). 새 스크립트 `rules_v2.py` → `judge_v2.py` → `cross_v2.py`, 숫자는 `eval_config.json` 에만. 유료 호출 · 전체 재채점 · 기존 runs 변경 없음. mock 으로 end-to-end 확인, pytest 62. 사내 실데이터 실행 전. 기존 Stage 2 · 3 는 그대로 돈다 (T 인데 adapter 없음만 N 대신 `hold_adapter`).
 

@@ -67,6 +67,9 @@ def adc_steps(row) -> list[dict] | None:
     (`class_` = text_observation · web_observation · api_action · message_action …). action 마다 step 하나:
     그 앞의 마지막 관찰 = obs, 첫 user 텍스트 = 과제, 앞선 action 들 = history. 웹 관찰이 없으면 텍스트 관찰을 쓴다."""
     items = _json(row.get("content")) if isinstance(row, dict) else None
+    if (not isinstance(items, list) or not items) and isinstance(row, dict) and row.get("conversations"):
+        # 12/29 peek-1229: full_sft_openhands.jsonl 등은 `content` 가 아니라 OpenHands 대화 (`conversations`, <function=…>) → 대화 reader
+        return chat_steps(row, {"messages": "conversations"})
     if not isinstance(items, list) or not items:
         return None
     task, last_obs, kind, hist, out = "", "", "text", [], []
@@ -193,7 +196,8 @@ def aitw_step(row, cfg: dict) -> dict | None:
 
 def events_steps(row, cfg: dict) -> list[dict] | None:
     """이벤트 기록 한 행 = episode (events 목록, 화면 · DOM 참조 목록). event 마다 step. 화면 목록이 event 수와 같으면 짝짓는다.
-    설정: events (열, 기본 events) · instruction (spec) · screens (열) · dom (열)."""
+    설정: events (열, 기본 events) · instruction (spec) · screens (열) · dom (열) ·
+    skip_actions (12/29: 행동이 아닌 저수준 event, 예: 마우스 move) · obs_from_event (event 안 관찰 key, 예: accessibility_tree)."""
     import stage2_adapters as sa
     ev = _json(row.get(cfg.get("events", "events"))) if isinstance(row, dict) else None
     if not isinstance(ev, list) or not ev:
@@ -202,11 +206,19 @@ def events_steps(row, cfg: dict) -> list[dict] | None:
     screens = _json(row.get(cfg.get("screens", "screenshots")))
     screens = screens if isinstance(screens, list) and len(screens) == len(ev) else None
     dom = row.get(cfg.get("dom", "dom_snaps_file"))
-    out, hist = [], []
+    skip = {str(x).lower() for x in cfg.get("skip_actions") or []}
+    okey = cfg.get("obs_from_event")
+    out, hist, last_tree = [], [], ""
     for k, e in enumerate(ev):
-        act = json.dumps(e, ensure_ascii=False, default=str)[:2000] if not isinstance(e, str) else e
+        if isinstance(e, dict) and okey and e.get(okey):
+            last_tree = e[okey] if isinstance(e[okey], str) else json.dumps(e[okey], ensure_ascii=False, default=str)
+        if isinstance(e, dict) and str(e.get("action") or e.get("type") or "").lower() in skip:
+            continue
+        ev_ = {x: y for x, y in e.items() if x != okey} if isinstance(e, dict) and okey else e
+        act = json.dumps(ev_, ensure_ascii=False, default=str)[:2000] if not isinstance(ev_, str) else ev_
         img = screens[k] if screens else None
-        out.append(dict(instruction=str(instr or "").strip(), obs=str(img or "") if img else "", obs_kind="image_ref" if img else "text",
+        obs, kind = (str(img), "image_ref") if img else (last_tree, "ax") if last_tree else ("", "text")
+        out.append(dict(instruction=str(instr or "").strip(), obs=obs, obs_kind=kind,
                         target=act, raw_output=act, history=list(hist), meta=dict(image=img, dom=dom)))
         hist.append(act[:300])
     return out
