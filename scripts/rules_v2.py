@@ -673,7 +673,7 @@ def cmd_score(a):
     out = a.out
     out.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-                        handlers=[logging.FileHandler(out / "rule_v2.log", encoding="utf-8"), logging.StreamHandler()])
+                        handlers=[logging.FileHandler(out / "rule_v2.log", encoding="utf-8"), logging.StreamHandler()], force=True)
     meta = dict(type="run", schema=SCHEMA, rule_version=cfg["rule"]["version"], config_hash=cfg["_hash"], config=str(a.config or CONFIG),
                 stage1=str(a.stage1), at=dt.datetime.now().isoformat(timespec="seconds"), limit=a.limit, sample=a.sample, seed=a.seed,
                 candidates=a.candidates)

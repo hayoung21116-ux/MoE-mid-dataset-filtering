@@ -64,6 +64,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `judge_v2.py` | ~720 | **Judge v2** (`prepare` · `mock` · `score`). 호출은 `stage3_judge.py call` (12/28) |
 | `cross_v2.py` · `eval_v2_viewer.html` | ~310 · ~90 | Rule × Judge 교차표 · coverage · 다양성 · viewer (12/28) |
 | `peek_rows.py` | ~170 | 원본 행 열 구조 + adapter 추출 결과를 짧게 (사내에서 붙여 넣기용, `--preset v2-check`) (12/29) |
+| `rule_check.py` | — | Rule v2 실행 점검: 끝까지 돌았나 · 느린 데이터셋 · 평가 못 한 데이터셋과 이유 · 데이터셋별 등급 · 보류 사유 · 변별 없는 곳 (12/29) |
 | `judge_check.py` | — | Judge 시험 응답 점검: 통신 (오류 · 잘림 · token) · 형식 (parser_error) · 문항별 점수 분포 · 근거 빈 비율 · Rule 교차 · 사람이 읽을 표본 (12/29) |
 | `e_fields.json` | — | E 데이터셋 역할 (e_role) · 필수 근거 열 (source · output · question · answer) (12/29) |
 | `eval_config.json` | — | v2 의 모든 숫자 (감점 · 경계 · 가중치 · 상한 · 창 · selection_preview) (12/28) |

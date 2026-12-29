@@ -288,3 +288,19 @@ def test_obs_ids_big_html_fast():
     t = time.time()
     ids = rv.obs_ids(html)
     assert time.time() - t < 5 and ids["5"] == "div" and ids[str(10**6 + 5)] == "button"
+
+
+def test_rule_check_report(tmp_path):
+    from conftest import mt_rows_20, MT
+    import rule_check
+    d = tmp_path / "m" / "data"
+    d.mkdir(parents=True)
+    (d / "train.jsonl").write_text("\n".join(json.dumps(r) for r in mt_rows_20(0)))
+    g = {MT: dict(decision="통과", category="browser-use", path=str(tmp_path / "m"), split="train"),
+         "nobody/missing": dict(decision="통과", category="browser-use", path=str(tmp_path / "none"), split="train")}
+    s1 = tmp_path / "s1.json"
+    s1.write_text(json.dumps(g))
+    rv.main(["score", "--stage1", str(s1), "--out", str(tmp_path / "o")])
+    rule_check.main(["--rule", str(tmp_path / "o"), "--out", str(tmp_path / "c.md")])
+    t = (tmp_path / "c.md").read_text()
+    assert "끝까지 돎: 예" in t and f"`{MT}`" in t and "nobody/missing" in t and "## 5." in t
