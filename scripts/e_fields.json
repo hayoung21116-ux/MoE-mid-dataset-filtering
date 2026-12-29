@@ -181,5 +181,24 @@
       }
     },
     "_note": "12/29 peek-1229b: pages.jsonl = 페이지 (html · aria 줄) + 지시 + 줄마다 정답 역할 (target · danger · control …). agent_choices.csv 는 모델 실험 기록이라 읽지 않음. 데이터가 작음 — 유형 (E 유지 vs X) 은 하영님 확인"
+  },
+  "X-LANCE/WebSRC_v1.0": {
+    "e_role": "qa",
+    "row_filter": "archive:.csv",
+    "join": {
+      "member": "{dir}/processed_data/{m}",
+      "key": "id",
+      "regex": "^[A-Za-z]+(\\d{7})",
+      "exts": [
+        "html",
+        "txt"
+      ]
+    },
+    "e_fields": {
+      "source": "join.html",
+      "question": "question",
+      "answer": "answer"
+    },
+    "_note": "12/29 peek: zip = release/<분야>/<사이트>/dataset.csv (question · id · element_id · answer_start · answer) + processed_data/<페이지 7자리>.{html, json (요소 tid → 위치), png, txt (제목 · URL)}. id 'sp0400001' + 질문 번호 5자리 → 페이지 0400001. 질문 한 줄 = 한 행, 근거 = 그 페이지 html (tid 붙은 HTML). 정답 위치는 element_id (tid) · answer_start"
   }
 }

@@ -17,6 +17,7 @@ split 은 파일 · 폴더 이름에서 읽는다 (train / validation / test). �
 """
 from __future__ import annotations
 
+import io
 import json
 import logging
 import os
@@ -371,10 +372,13 @@ def data_files(entry: dict, adapter_files: list[str] | None = None) -> tuple[dic
     path = Path(entry["path"])
     spec = dty.input_spec(entry["id"]) if entry.get("id") else dict(include=[], exclude=[], row_filter="")
     acfg = _adapter_cfg(entry.get("id") or "")
+    if acfg.get("row_filter") and not spec.get("row_filter"):   # 12/29: CSV 에 없으면 adapter · E 설정의 row_filter (WebSRC archive:.csv)
+        spec = dict(spec, row_filter=acfg["row_filter"])
     adapter_files = adapter_files or acfg.get("files")   # 12/29: E 설정 (e_fields.json) 의 files 도
     if acfg.get("join"):   # 12/29: 다른 파일의 열을 key 로 붙임 (webchain: actions 행 + traces 의 user_query) → row_filter 로 실어 모든 읽기 경로에 같게
         j = acfg["join"]
         tok = (f"join:sibling:{j['sibling']}:{','.join(j['cols'])}" if j.get("sibling")   # 12/29: 같은 폴더의 json (Reduced-A11y metadata_N.json)
+               else "join:json:" + json.dumps(j, ensure_ascii=False) if j.get("member")       # 12/29: 압축 안 다른 파일 (WebSRC 질문 → 페이지 html)
                else f"join:{j['file']}:{j['left']}={j['right']}:{','.join(j['cols'])}")
         spec = dict(spec, row_filter=tok + (JOIN_SEP + spec["row_filter"] if spec.get("row_filter") else ""))
     inc = spec["include"] or list(adapter_files or [])
@@ -417,6 +421,8 @@ def _split_join(row_filter: str):
     if not (row_filter or "").startswith("join:"):
         return row_filter or "", None
     tok, _, rest = row_filter.partition(JOIN_SEP)
+    if tok.startswith("join:json:"):
+        return rest, json.loads(tok[len("join:json:"):])
     _, fname, keys, cols = tok.split(":", 3)
     if fname == "sibling":
         return rest, dict(sibling=keys, cols=cols.split(","))
@@ -463,6 +469,34 @@ def _sibling(j: dict | None, f: Path):
     return (lambda r: {**r, "join": got} if isinstance(r, dict) and got else r)
 
 
+class _Members:
+    """압축 안 다른 파일을 행에 붙인다 (member join). 설정: key (행 열) · regex (key 에서 뽑을 부분, group 1) ·
+    member (`{dir}` = 행이 나온 압축 안 파일의 폴더, `{m}` = 뽑은 값) · exts (붙일 확장자들, join[확장자] 로)."""
+    def __init__(self, f: Path, j: dict | None):
+        self.j, self.z, self.cache = j, None, {}
+        if j and j.get("member") and f.name.lower().endswith(".zip"):
+            import zipfile
+            self.z = zipfile.ZipFile(f)
+            self.names = set(self.z.namelist())
+
+    def __call__(self, name: str, r):
+        if not self.z or not isinstance(r, dict):
+            return r
+        m = re.search(self.j.get("regex", "(.*)"), str(r.get(self.j["key"]) or ""))
+        if not m:
+            return r
+        base = self.j["member"].format(dir=name.rsplit("/", 1)[0] if "/" in name else "", m=m.group(1) if m.groups() else m.group(0))
+        got = {}
+        for ext in self.j.get("exts", ["html"]):
+            mem = f"{base}.{ext}"
+            if mem not in self.cache:
+                self.cache.clear() if len(self.cache) > 256 else None
+                self.cache[mem] = self.z.read(mem)[:ARCHIVE_READ_BYTES].decode("utf-8", errors="replace") if mem in self.names else None
+            if self.cache[mem] is not None:
+                got[ext] = self.cache[mem]
+        return {**r, "join": got} if got else r
+
+
 def _row_skip(rf: str):
     m = re.match(r"has:(.+)$", rf or "")
     if not m:
@@ -475,7 +509,7 @@ def iter_rows_loc(files: list[Path], limit: int | None = None, root: Path | None
     """(상대 파일 이름, 파일 안 위치, 행). iter_rows 와 같은 순서 · 같은 행 (row_filter 로 뺀 행은 빼고 셈).
     압축 안 json (row_filter `archive:.json`) 은 json 을 풀어 list 면 원소마다 한 행, 위치는 `<압축 안 파일>#<원소>`."""
     row_filter, join = _split_join(row_filter)
-    add0 = _joiner(None if (join or {}).get("sibling") else join, root)
+    add0 = _joiner(join if (join or {}).get("file") else None, root)   # 키 join 만 (sibling · member 는 파일마다)
     skip = _row_skip(row_filter)
     n = 0
     for f in files:
@@ -487,14 +521,20 @@ def iter_rows_loc(files: list[Path], limit: int | None = None, root: Path | None
             ext_part, _, member = row_filter.split(":", 1)[1].partition("@")
             exts = tuple(x.strip() for x in ext_part.split(","))
             import dataset_types as _dty
+            mj = _Members(f, join)
             for name, r in iter_archive_named(f, exts):
                 if member and not any(_dty.match(name, g.strip()) for g in member.split(";")):
                     continue
                 txt = next(iter(r.values()), "")
-                try:
-                    v = json.loads(txt)
-                except ValueError:
-                    v = r
+                if name.lower().endswith((".csv", ".tsv")):   # 12/29: 압축 안 csv = 줄마다 한 행 (WebSRC dataset.csv)
+                    import csv as _csv
+                    v = list(_csv.DictReader(io.StringIO(txt), delimiter="\t" if name.lower().endswith(".tsv") else ","))
+                    v = [mj(name, x) for x in v]
+                else:
+                    try:
+                        v = json.loads(txt)
+                    except ValueError:
+                        v = r
                 items = v if isinstance(v, list) else [v]
                 for j, x in enumerate(items):
                     yield f"{rel}!{name}", (f"#{j}" if isinstance(v, list) else 0), (x if isinstance(x, dict) else {"value": x})

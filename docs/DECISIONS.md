@@ -275,4 +275,6 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - webagent-dom 과제 글 = DOM 뒤 `Task:` 줄 (확인됨), 뒤에 `Previous actions:` JSON.
   - peek `--fail-only` 는 action target 만 (평가값 · 다음 화면은 action 꼴이 아니어도 정상).
 - **Reduced-A11y 과제 글 (12/29, 하영님이 metadata_1.json head 를 붙여 넣음).** 과제 폴더 (`<조건>/<번호>/`) 마다 앱별 event 파일 · 시점별 a11y tree 파일 · `metadata_N.json`. metadata 의 `task` = task_id · task_title · instruction · context · task_group · difficulty · success, `session.applications` = 앱별 event 파일 · a11y tree 파일 · 웹 탭 (url · dom · a11y 경로). → 같은 폴더 json 을 붙이는 `join: {"sibling": "metadata_*.json", "cols": ["task"]}` 추가, 과제 = `join.task.instruction`, 성공 여부 meta. a11y tree 를 시점에 맞춰 관찰로 잇는 것은 아직 (event timestamp ↔ 파일 이름 시각).
-- WebSRC `unzip -l | grep -v .html` 결과가 `Archive:` 줄뿐이라 판단 못 함 → 확장자별 개수로 다시 확인.
+- **WebSRC 구조 확인 (12/29, 하영님이 zip 목록 · dataset.csv · json · txt 를 붙여 넣음).** zip = `release/<분야>/<사이트>/dataset.csv` (question · id · element_id · answer_start · answer) + `processed_data/<페이지 7자리>.{html, json, png, txt}`. id `sp0400001` + 질문 번호 5자리 → 페이지 `0400001`. json = 요소 tid → 위치 · 글꼴, txt = 제목 · URL, html 은 요소마다 tid. 예전엔 html 만 행으로 읽어 output 0% 였음.
+  - → E/qa: 압축 안 csv 를 줄마다 한 행으로 (`row_filter: archive:.csv`, CSV 에 없으면 E 설정에서), 같은 압축 안 페이지 html · txt 를 붙이는 member join (`{dir}/processed_data/{m}`). source = 페이지 html, question · answer = csv. 정답 위치 (element_id = tid, answer_start) 는 원본 열 그대로.
+  - CSV (dataset_types.csv) 의 target_type 은 transformation 인데 실제는 qa — e_fields.json 의 e_role 로 qa. CSV 고칠지는 하영님.

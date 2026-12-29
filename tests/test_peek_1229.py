@@ -254,3 +254,22 @@ def test_sibling_metadata_join(tmp_path):
     rows = [r for _, _, r in dl.iter_rows_loc(sp[split], 5, tmp_path / "A11y", spec["row_filter"])]
     st = steps("berkeley-hci/Reduced-A11y-CUA", rows[0])[0]
     assert st["instruction"] == "Search on Chrome" and st["meta"]["success"] is True
+
+
+def test_websrc_csv_in_zip_with_page_html(tmp_path):
+    import zipfile
+    import data_loader as dl
+    d = tmp_path / "X-LANCE__WebSRC_v1.0"   # 폴더 이름으로 압축 데이터셋을 알아본다 (ARCHIVE_ROWS)
+    d.mkdir()
+    with zipfile.ZipFile(d / "WebSRC_v1.0_train+dev.zip", "w") as z:
+        z.writestr("release/sports/04/dataset.csv", 'question,id,element_id,answer_start,answer\n'
+                   "What's the name of this player?,sp040000100000,3,0,Devin Britton\nWhen born?,sp040000200001,18,11,\"March 17, 1991\"\n")
+        z.writestr("release/sports/04/processed_data/0400001.html", '<html tid="0"><h1 tid="3">Devin Britton</h1></html>')
+        z.writestr("release/sports/04/processed_data/0400001.txt", "Devin Britton - Tennis\nhttp://x")
+        z.writestr("release/sports/04/processed_data/0400001.json", "{}")
+    sp, split, spec = dl.data_files(dict(id="X-LANCE/WebSRC_v1.0", path=str(d)))
+    rows = [r for _, _, r in dl.iter_rows_loc(sp[split], 10, d, spec["row_filter"])]
+    assert len(rows) == 2 and rows[0]["join"]["html"].startswith("<html") and "join" not in rows[1]   # 0400002 페이지는 없음
+    ds = "X-LANCE/WebSRC_v1.0"
+    f = eu.e_fields(rows[0], eu.context(ds), eu.cfg_of(ds))
+    assert (f["question"], f["answer"]) == ("What's the name of this player?", "Devin Britton") and 'tid="3"' in f["source"]
