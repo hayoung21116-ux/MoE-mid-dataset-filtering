@@ -68,6 +68,13 @@ def test_mock_end_to_end(tmp_path):
     assert [j["grade"] for j in ju] == ["A", "A", "A"] and je[0]["status"] == "graded"
     jv.main(["mock", "--judge", str(jd)])                          # 같은 uid 는 다시 만들지 않음 (중복 과금 없음)
     assert len((jd / "responses.jsonl").read_text().splitlines()) == 1
+    import judge_check as jc
+    rd = tmp_path / "r"
+    rd.mkdir()
+    write(rd, "rule_steps.jsonl", [dict(step_uid=u["step_uid"], input_hash=u["input_hash"], status="graded", grade="B", issues=[]) for u in units])
+    jc.main(["--judge", str(jd), "--rule", str(rd), "-k", "2", "--out", str(tmp_path / "c.md")])
+    md = (tmp_path / "c.md").read_text()
+    assert "API 오류 0" in md and "graded 3" in md and "| B | 3 |" in md and "입력 hash 불일치 0" in md and md.count("### `x/web`") == 2
 
 
 def test_prepare_per_dataset_sample(tmp_path):
