@@ -288,3 +288,5 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - hold 남은 것: Anish13 은 데이터의 current_state.obs 자체가 짧게 끊김 ([179 에서 끝, 우리 truncated 표시 없음) → 클릭 대상 751 이 안 보여 근거 부족. isaiahbjork/web-agent-mind2web 은 관찰 없음 (S 후보). 원본 확인 필요.
   - q4 (학습 가치) 가 31/46 이 3 ("routine") 에 몰림 → 변별 약함. 앵커 조정은 하영님 결정.
   - Rule A → Judge C 6 · hold 7: Rule 이 놓친 것 (wrong_target · unsupported_claim) 을 Judge 가 잡음.
+- **Rule v2 가 느렸던 진짜 원인 (12/29, 하영님 · 사내 Claude 보고 → 합성 데이터로 재현).** MT-Mind2Web 하나에 약 4시간. 사내 Claude 는 slim_row 를 의심했지만 slim_row 는 desktop 데이터셋에만 동작해 무관. 원인은 `rules_v2.obs_ids`: backend_node_id 마다 관찰 앞부분 전체에 `<(\w+)[^<>]*$` 정규식을 다시 돌려 O(n²) 이상. 합성 MT 꼴 (3행 × 4 step, 1,500 노드) 이 100초 넘게 안 끝남 → 마지막 '<' 만 보도록 고친 뒤 20행 × 18 step × 3,000 노드가 12.6초. 결과는 같음 (테스트). Claude 판단 (성능 버그, 규칙 변경 아님).
+- **`rules_v2.py score --workers N` (12/29, 하영님 요청 "16개 코어 쓰게").** 데이터셋 단위로 프로세스 병렬, 출력 순서 · 내용은 직렬과 같음 (테스트). 공유 서버라 코어 절반 이하 권장. 한 데이터셋 안은 나누지 않음 → 전체 시간 ≥ 가장 느린 데이터셋. summary 에 읽기 · 단위 · 규칙 초를 남겨 다음에 어디가 느린지 바로 보이게 함.

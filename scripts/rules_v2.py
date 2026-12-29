@@ -75,6 +75,7 @@ TRUNC_MARK = re.compile(r"(\.\.\.|…|\[truncated\]|<\|im_omitted\|>|\(truncated
 MOJI = re.compile(r"\ufffd|Ã.|â€|Â[\s\xa0]")
 CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 REF_ID = re.compile(r"\[ref=(e\d+)\]|\bref=['\"]?(e\d+)")
+TAG_OPEN = re.compile(r"<(\w+)")
 BACKEND_ID = re.compile(r"backend_node_id=['\"]?(\d+)")
 NEEDS_TARGET = {"click", "type", "select", "hover", "long_press"}
 
@@ -160,7 +161,9 @@ def obs_ids(obs: str) -> dict[str, str]:
     ids = {k: v[0] for k, v in rr.ax_nodes(obs).items()}
     ids.update({k: v[0] for k, v in rr.html_nodes(obs).items()})
     for m in BACKEND_ID.finditer(obs):
-        tag = re.search(r"<(\w+)[^<>]*$", obs[:m.start()])
+        # 12/29: 예전엔 id 마다 앞부분 전체를 정규식으로 다시 훑어 (O(n²) 이상) 큰 HTML (MT-Mind2Web) 하나에 수 시간. 마지막 '<' 만 본다
+        lt = obs.rfind("<", 0, m.start())
+        tag = TAG_OPEN.match(obs, lt) if lt >= 0 and obs.find(">", lt, m.start()) < 0 else None
         ids.setdefault(m.group(1), tag.group(1) if tag else "")
     for m in REF_ID.finditer(obs):
         ids.setdefault(m.group(1) or m.group(2), "")
@@ -613,6 +616,53 @@ def dataset_summary(ctx, recs, eps, extra=None) -> dict:
                 episode_status=dict(collections.Counter(e["status"] for e in eps)), **(extra or {}))
 
 
+_W: dict = {}
+
+
+def _score_one(item):
+    """데이터셋 하나 → (ds, [step 줄, episode 줄, unit 줄, summary 줄], 로그). 병렬 (--workers) 일 때 자식 프로세스에서 돈다."""
+    ds, v = item
+    a, cfg = _W["a"], _W["cfg"]
+    S, E, U, M = [], [], [], []
+    dumps = lambda x: json.dumps(x, ensure_ascii=False, default=str)
+    entry = dict(id=ds, path=v.get("path"), split=v.get("split"), category=v.get("category"))
+    ctx = eu.context(ds, entry)
+    t0 = time.time()
+    if ctx["type"] in ("X", "pending"):
+        M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"not_scored": 1}, route=ctx["type"],
+                            note="범위 밖 (X)" if ctx["type"] == "X" else "분류 보류")))
+        return ds, (S, E, U, M), None
+    if ctx["type"] in ("T", dty.UNCLASSIFIED) and not ctx["supported"]:
+        M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"hold_adapter": 1}, route="hold_adapter",
+                            note="T 인데 adapter 없음 → 평가 보류 (N 규칙으로 대신 채점하지 않음)")))
+        return ds, (S, E, U, M), None
+    if not entry["path"] or not Path(entry["path"]).exists():
+        M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"missing_files": 1}, note="폴더 없음")))
+        return ds, (S, E, U, M), None
+    try:
+        LD = load_rows(entry, a.limit, a.sample, a.seed, a.scan_cap)
+    except Exception as e:
+        M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"read_error": 1}, note=f"{type(e).__name__}: {e}"[:300])))
+        return ds, (S, E, U, M), (logging.WARNING, "[%s] 읽기 실패: %s", ds, e)
+    t1 = time.time()
+    _, units = eu.build(entry, LD["split"], LD["rows"], LD["locs"])
+    loc_ix = {l: LD["row_idx"][i] for i, l in enumerate(LD["locs"])}
+    for u in units:
+        u["row_idx"] = loc_ix.get((u["src_file"], u["src_pos"]))
+    t2 = time.time()
+    recs, eps = evaluate(ctx, units, cfg, complete_episodes=not a.sample)
+    t3 = time.time()
+    S += [dumps(r) for r in recs]
+    E += [dumps(e) for e in eps]
+    U += [dumps(eu.strip_heavy(u)) for u in units]
+    sm = dataset_summary(ctx, recs, eps, dict(split=LD["split"], mode=LD["mode"], input=LD["input"], source_rows=len(LD["rows"]),
+                                              seconds=dict(read=round(t1 - t0, 1), build=round(t2 - t1, 1), rules=round(t3 - t2, 1))))
+    M.append(json.dumps(sm, ensure_ascii=False))
+    return ds, (S, E, U, M), (logging.INFO, "[%s] %s · 원본 %d → 단위 %d · %s · 보류 %d · episode %d · %.1fs (읽기 %.0f · 단위 %.0f · 규칙 %.0f)", ds, ctx["type"],
+                              len(LD["rows"]), len(recs), " ".join(f"{k}{v}" for k, v in sm["grades"].items()), sm["status"].get("hold", 0), len(eps),
+                              time.time() - t0, t1 - t0, t2 - t1, t3 - t2)
+
+
 def cmd_score(a):
     cfg = load_config(a.config)
     rr.load_adapters(candidates=a.candidates)
@@ -630,46 +680,26 @@ def cmd_score(a):
     (out / "eval_config.snapshot.json").write_text(json.dumps({k: v for k, v in cfg.items()}, ensure_ascii=False, indent=1), encoding="utf-8")
     fs, fe, fu, fsum = (open(out / n, "w", encoding="utf-8") for n in ("rule_steps.jsonl", "rule_episodes.jsonl", "units.jsonl", "rule_summary.jsonl"))
     fsum.write(json.dumps(meta, ensure_ascii=False) + "\n")
-    for ds, v in g.items():
-        if only and ds not in only:
-            continue
-        if v.get("decision") == "제외" and not a.include_excluded:
-            continue
-        entry = dict(id=ds, path=v.get("path"), split=v.get("split"), category=v.get("category"))
-        ctx = eu.context(ds, entry)
-        t0 = time.time()
-        if ctx["type"] in ("X", "pending"):
-            fsum.write(json.dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"not_scored": 1}, route=ctx["type"],
-                                       note="범위 밖 (X)" if ctx["type"] == "X" else "분류 보류"), ensure_ascii=False) + "\n")
-            continue
-        if ctx["type"] in ("T", dty.UNCLASSIFIED) and not ctx["supported"]:
-            fsum.write(json.dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"hold_adapter": 1}, route="hold_adapter",
-                                       note="T 인데 adapter 없음 → 평가 보류 (N 규칙으로 대신 채점하지 않음)"), ensure_ascii=False) + "\n")
-            continue
-        if not entry["path"] or not Path(entry["path"]).exists():
-            fsum.write(json.dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"missing_files": 1}, note="폴더 없음"), ensure_ascii=False) + "\n")
-            continue
-        try:
-            LD = load_rows(entry, a.limit, a.sample, a.seed, a.scan_cap)
-        except Exception as e:
-            fsum.write(json.dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"read_error": 1}, note=f"{type(e).__name__}: {e}"[:300]), ensure_ascii=False) + "\n")
-            log.warning("[%s] 읽기 실패: %s", ds, e)
-            continue
-        _, units = eu.build(entry, LD["split"], LD["rows"], LD["locs"])
-        loc_ix = {l: LD["row_idx"][i] for i, l in enumerate(LD["locs"])}
-        for u in units:
-            u["row_idx"] = loc_ix.get((u["src_file"], u["src_pos"]))
-        recs, eps = evaluate(ctx, units, cfg, complete_episodes=not a.sample)
-        for r in recs:
-            fs.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
-        for e in eps:
-            fe.write(json.dumps(e, ensure_ascii=False, default=str) + "\n")
-        for u in units:
-            fu.write(json.dumps(eu.strip_heavy(u), ensure_ascii=False, default=str) + "\n")
-        sm = dataset_summary(ctx, recs, eps, dict(split=LD["split"], mode=LD["mode"], input=LD["input"], source_rows=len(LD["rows"])))
-        fsum.write(json.dumps(sm, ensure_ascii=False) + "\n")
-        log.info("[%s] %s · 원본 %d → 단위 %d · %s · 보류 %d · episode %d · %.1fs", ds, ctx["type"], len(LD["rows"]), len(recs),
-                 " ".join(f"{k}{v}" for k, v in sm["grades"].items()), sm["status"].get("hold", 0), len(eps), time.time() - t0)
+    todo = [(ds, v) for ds, v in g.items() if not (only and ds not in only) and not (v.get("decision") == "제외" and not a.include_excluded)]
+    _W.update(a=a, cfg=cfg)
+    if a.workers > 1 and len(todo) > 1:
+        import multiprocessing as mp
+        # fork: 부모가 읽어 둔 adapter · 분류표를 자식이 그대로 쓴다. 결과는 원래 데이터셋 순서대로 쓴다 (imap)
+        pool = mp.get_context("fork").Pool(a.workers, maxtasksperchild=1)
+        results = pool.imap(_score_one, todo)
+    else:
+        pool, results = None, map(_score_one, todo)
+    for ds, lines, msg in results:
+        for f, L in zip((fs, fe, fu, fsum), lines):
+            for x in L:
+                f.write(x + "\n")
+        for f in (fs, fe, fu, fsum):
+            f.flush()
+        if msg:
+            log.log(msg[0], *msg[1:])
+    if pool:
+        pool.close()
+        pool.join()
     for f in (fs, fe, fu, fsum):
         f.close()
     log.info("끝: %s (rule_steps · rule_episodes · units · rule_summary)", out)
@@ -734,6 +764,7 @@ def main(argv=None):
     s.add_argument("--scan-cap", type=int, default=200_000, help="--sample 이 훑는 최대 행 수")
     s.add_argument("--candidates", action="store_true", help="검증 전 후보 adapter 도 씀 (시험용)")
     s.add_argument("--include-excluded", action="store_true")
+    s.add_argument("--workers", type=int, default=1, help="데이터셋을 동시에 몇 개 (프로세스). 공유 서버면 코어의 절반 이하 권장")
     r = sub.add_parser("rescore")
     r.add_argument("--run", type=Path, required=True)
     r.add_argument("--out", type=Path, required=True)

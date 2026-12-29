@@ -256,3 +256,35 @@ def test_browser_use_action_list():
     p = ap.parse('{"current_state": {"memo": "x"}, "action": [{"click_element": {"index": 12}}]}')
     assert (p["verb"], p["target"]["id"]) == ("click", "12")
     assert ap.parse('{"thought": "only a thought"}')["status"] == "unknown_format"
+
+
+def test_score_workers_same_output(tmp_path):
+    """--workers 2 는 직렬과 같은 줄을 같은 순서로 쓴다 (시간 기록만 다름)."""
+    from conftest import mt_rows_20, MT
+    root = tmp_path / "data"
+    g = {}
+    for k in range(3):
+        d = root / f"m{k}" / "data"
+        d.mkdir(parents=True)
+        (d / "train.jsonl").write_text("\n".join(json.dumps(r) for r in mt_rows_20(k)))
+        g[MT if k == 0 else f"{MT}{k}"] = dict(decision="통과", category="browser-use", path=str(root / f"m{k}"), split="train")
+    s1 = tmp_path / "s1.json"
+    s1.write_text(json.dumps(g))
+    outs = []
+    for w in ("1", "2"):
+        o = tmp_path / f"o{w}"
+        rv.main(["score", "--stage1", str(s1), "--out", str(o), "--workers", w])
+        outs.append(o)
+    for n in ("rule_steps.jsonl", "units.jsonl", "rule_episodes.jsonl"):
+        assert (outs[0] / n).read_text() == (outs[1] / n).read_text() != ""
+    strip = lambda p: [{k: v for k, v in json.loads(x).items() if k not in ("seconds", "at")} for x in (p / "rule_summary.jsonl").read_text().splitlines()]
+    assert strip(outs[0]) == strip(outs[1])
+
+
+def test_obs_ids_big_html_fast():
+    """12/29: backend_node_id 마다 앞부분을 다시 훑던 O(n²) 정규식 → 큰 HTML (MT-Mind2Web) 하나에 수 시간이었다."""
+    import time
+    html = "<html>" + "".join(f'<div backend_node_id="{k}"><button backend_node_id="{k + 10**6}">b</button></div>' for k in range(20000)) + "</html>"
+    t = time.time()
+    ids = rv.obs_ids(html)
+    assert time.time() - t < 5 and ids["5"] == "div" and ids[str(10**6 + 5)] == "button"
