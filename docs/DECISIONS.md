@@ -307,3 +307,5 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - parser_error "q4 not a 4-item list": tcod-webshop 답이 q1 근거 id 를 펼쳐 쓴 뒤 `scores` 를 일찍 닫아 q2 · q4 · q5 가 unit 바로 아래로 나옴 (JSON 은 유효, 끝에 "issues Berg," 같은 깨진 문자열). 점수 내용은 정상 → lenient_format 이 켜져 있을 때 scores 로 옮겨 읽게 함 (`lenient:scores_hoisted` 경고). Claude 판단 — 하영님이 켠 관대 읽기의 같은 종류로 봄. 원치 않으면 되돌림.
   - nnetnav hold: action 은 `click('225')` 인데 관찰의 id 는 9320 대 (다른 id 체계) → 관찰과 action 이 같은 화면 id 로 이어지지 않음. 데이터 특성, 처리는 하영님 결정.
   - Anish13 hold: current_state.obs 가 약 500자에서 단어 중간 ("StaticT") 에 끊김, 우리 쪽 잘림 표시 없음 → 원본 필드 자체가 짧은 것으로 추정 (확인 대기). past_actions 가 줄바꿈 문자열 하나라 history 가 한 항목으로 보이던 것은 줄마다 나누도록 adapter 수정.
+- **p20c 다시 읽기 · Anish13 원본 (12/29, 사내).** scores 옮겨 읽기로 parser_error 21 → 14 (3%), graded 67%. 남은 14 는 다른 모양 (q4 12 · q2 2), 3% 라 그대로 parser_error 로 둠 (Claude 제안).
+  - Anish13: 원본 `current_state.obs` 가 **딱 500자** (state_id · screenshot 경로 · url 과 함께) → 데이터셋 자체가 관찰을 500자로 잘라 저장. 클릭 대상 id 가 관찰에 거의 안 나와 Judge 는 구조적으로 보류할 수밖에 없음. psai 처럼 Judge 에서 뺄지 하영님 결정.
