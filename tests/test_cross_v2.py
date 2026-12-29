@@ -153,3 +153,12 @@ def test_invalid_restore(tmp_path):
     jv.main(["invalid", "--judge", str(jd), "--restore"])
     got = [json.loads(x) for x in (jd / "responses.jsonl").read_text().splitlines()]
     assert got == [dict(uid="a", content="x"), dict(uid="b", content="2")] and not (jd / "responses.invalid.jsonl").exists()
+
+
+def test_call_skips_v2_answers(tmp_path):
+    """12/29: call 이 v2 답을 '받음' 으로 못 봐서 재사용 · 이어 받기가 안 되고 전부 다시 보냈다."""
+    import stage3_judge as sj
+    p = tmp_path / "r.jsonl"
+    write(tmp_path, "r.jsonl", [dict(uid="a", content='{"units":[{"id":"s1","scores":{}}],"task":null}'),
+                                dict(uid="b", content='```json\n{"units": []}\n```'), dict(uid="c", content="oops")])
+    assert sj.done_uids(p) == {"a", "b"}

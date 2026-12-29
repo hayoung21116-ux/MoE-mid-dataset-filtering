@@ -370,6 +370,11 @@ def any_answer_ok(text) -> bool:
     """step 판정(v1–v3) 답이든 trajectory 판정(v4, stage3_traj.py) 답이든 읽히면 True."""
     if parse_answer(text)[0]:
         return True
+    if text and '"units"' in text:   # 12/29: Judge v2 답 ({"units": [...]}) — 예전엔 못 알아봐 재사용 · 이어 받기가 안 되고 전부 다시 과금됐다
+        import judge_v2
+        d = judge_v2.parse_json(text)
+        if isinstance(d, dict) and isinstance(d.get("units"), list):
+            return True
     if text and '"steps"' in text:
         import stage3_traj
         return stage3_traj.parse_traj_answer(text)[0] is not None
