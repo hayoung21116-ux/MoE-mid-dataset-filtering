@@ -192,7 +192,8 @@
 - [ ] 자동 추정 `ok` 로 점수 매겨진 데이터셋의 케이스 예시를 사람이 확인한다 (viewer 의 "자동" 표시). 맞게 읽혔으면 항목을 `adapters.json` 으로 옮긴다.
 
 ## Phase 2–4 뒤 (12/28, `docs/phase2-4-eval-v2.md`)
-- [ ] **(12/29 저녁) 사내 adapter_validate 재실행** + Reduced-A11y `metadata_1.json` head · WebSRC `unzip -l` 결과 (아직 못 받음).
+- [ ] **(12/29 저녁) 사내 adapter_validate 재실행** + WebSRC zip 확장자별 개수 (`unzip -Z1`). Reduced-A11y metadata 는 받음 (sibling join).
+- [ ] Reduced-A11y: a11y tree 파일을 event 시각에 맞춰 관찰로 잇기 (지금 관찰 = 창 · 포커스 요소).
 - [x] **(12/29 오후) 사내 `peek_rows.py --preset v2-check3 --fail-only -k 50 --steps 4` + webagent-dom `--show conversation[1].content` + adapter_validate 재실행** → AutoDroid · wcag · webchain join · neulab · webagent-dom 과제 글 확인.
 - [ ] **하영님 결정 (12/29 오후):** WebEvolver world model 파일 (next_state 로 따로?), isaiahbjork mind2web (관찰 없음 → S?), lamshiu (숫자뿐 → X/pending?), a11ybridge (E 유지?).
 - [x] **(12/29) 사내 `peek_rows.py --preset v2-check2 --all-files` 결과 붙여 넣기** → WM-webarena · web-value 정규식, webchain 과제 파일, WebEvolver world model 파일, Mozilla 3, WebSRC csv.

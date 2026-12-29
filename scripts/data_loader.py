@@ -374,7 +374,8 @@ def data_files(entry: dict, adapter_files: list[str] | None = None) -> tuple[dic
     adapter_files = adapter_files or acfg.get("files")   # 12/29: E 설정 (e_fields.json) 의 files 도
     if acfg.get("join"):   # 12/29: 다른 파일의 열을 key 로 붙임 (webchain: actions 행 + traces 의 user_query) → row_filter 로 실어 모든 읽기 경로에 같게
         j = acfg["join"]
-        tok = f"join:{j['file']}:{j['left']}={j['right']}:{','.join(j['cols'])}"
+        tok = (f"join:sibling:{j['sibling']}:{','.join(j['cols'])}" if j.get("sibling")   # 12/29: 같은 폴더의 json (Reduced-A11y metadata_N.json)
+               else f"join:{j['file']}:{j['left']}={j['right']}:{','.join(j['cols'])}")
         spec = dict(spec, row_filter=tok + (JOIN_SEP + spec["row_filter"] if spec.get("row_filter") else ""))
     inc = spec["include"] or list(adapter_files or [])
     spec = dict(spec, include=inc, source="dataset_types.csv" if spec["include"] else "adapters.json files" if inc else "자동")
@@ -417,6 +418,8 @@ def _split_join(row_filter: str):
         return row_filter or "", None
     tok, _, rest = row_filter.partition(JOIN_SEP)
     _, fname, keys, cols = tok.split(":", 3)
+    if fname == "sibling":
+        return rest, dict(sibling=keys, cols=cols.split(","))
     left, _, right = keys.partition("=")
     return rest, dict(file=fname, left=left, right=right, cols=cols.split(","))
 
@@ -442,6 +445,24 @@ def _joiner(j: dict | None, root: Path | None):
     return f
 
 
+def _sibling(j: dict | None, f: Path):
+    """파일 f 와 같은 폴더의 json (glob) 에서 cols (최상위 key) 를 읽어 행마다 `join` 아래 붙인다. 없으면 그대로."""
+    if not j or not j.get("sibling"):
+        return None
+    key = (str(f.parent), j["sibling"], tuple(j["cols"]))
+    if key not in _JOINS:
+        got = {}
+        for g in sorted(f.parent.glob(j["sibling"]))[:1]:
+            try:
+                d = json.loads(g.read_text(encoding="utf-8"))
+                got = {c: d.get(c) for c in j["cols"] if isinstance(d, dict) and c in d}
+            except (OSError, ValueError):
+                got = {}
+        _JOINS[key] = got
+    got = _JOINS[key]
+    return (lambda r: {**r, "join": got} if isinstance(r, dict) and got else r)
+
+
 def _row_skip(rf: str):
     m = re.match(r"has:(.+)$", rf or "")
     if not m:
@@ -454,7 +475,7 @@ def iter_rows_loc(files: list[Path], limit: int | None = None, root: Path | None
     """(상대 파일 이름, 파일 안 위치, 행). iter_rows 와 같은 순서 · 같은 행 (row_filter 로 뺀 행은 빼고 셈).
     압축 안 json (row_filter `archive:.json`) 은 json 을 풀어 list 면 원소마다 한 행, 위치는 `<압축 안 파일>#<원소>`."""
     row_filter, join = _split_join(row_filter)
-    add = _joiner(join, root)
+    add0 = _joiner(None if (join or {}).get("sibling") else join, root)
     skip = _row_skip(row_filter)
     n = 0
     for f in files:
@@ -481,6 +502,7 @@ def iter_rows_loc(files: list[Path], limit: int | None = None, root: Path | None
                     if limit is not None and n >= limit:
                         return
             continue
+        add = _sibling(join, f) or add0
         k = 0
         for r in iter_rows([f], None if (limit is None or row_filter) else limit - n):   # 행을 빼는 설정이 있으면 끝까지 (그 파일 안에서)
             pos = k

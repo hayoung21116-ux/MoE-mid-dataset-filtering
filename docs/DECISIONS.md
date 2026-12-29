@@ -274,3 +274,5 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - wcag: 파일 3개 중 `pairs.jsonl` 만 (다른 2개는 열이 달라 0% — 이름 미확인).
   - webagent-dom 과제 글 = DOM 뒤 `Task:` 줄 (확인됨), 뒤에 `Previous actions:` JSON.
   - peek `--fail-only` 는 action target 만 (평가값 · 다음 화면은 action 꼴이 아니어도 정상).
+- **Reduced-A11y 과제 글 (12/29, 하영님이 metadata_1.json head 를 붙여 넣음).** 과제 폴더 (`<조건>/<번호>/`) 마다 앱별 event 파일 · 시점별 a11y tree 파일 · `metadata_N.json`. metadata 의 `task` = task_id · task_title · instruction · context · task_group · difficulty · success, `session.applications` = 앱별 event 파일 · a11y tree 파일 · 웹 탭 (url · dom · a11y 경로). → 같은 폴더 json 을 붙이는 `join: {"sibling": "metadata_*.json", "cols": ["task"]}` 추가, 과제 = `join.task.instruction`, 성공 여부 meta. a11y tree 를 시점에 맞춰 관찰로 잇는 것은 아직 (event timestamp ↔ 파일 이름 시각).
+- WebSRC `unzip -l | grep -v .html` 결과가 `Archive:` 줄뿐이라 판단 못 함 → 확장자별 개수로 다시 확인.

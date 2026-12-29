@@ -240,3 +240,17 @@ def test_glob_without_folder_matches_basename():
     import dataset_types as dty
     assert dty.match("data/actions.parquet", "actions.parquet") and not dty.match("data/traces.parquet", "actions.parquet")
     assert dty.match("x/full_sft_openhands.jsonl", "*full_sft_*")
+
+
+def test_sibling_metadata_join(tmp_path):
+    import data_loader as dl
+    d = tmp_path / "A11y" / "Default" / "1"
+    d.mkdir(parents=True)
+    (d / "1_explorer.exe.json").write_text('[{"timestamp": 1.0, "event": {"type": "key_press", "key": "Enter"}, "window": {"application": "explorer.exe"}, "cursor_position": [1, 2]}]')
+    (d / "1_explorer.exe_17_a11y_tree.json").write_text('{"tree": 1}')
+    (d / "metadata_1.json").write_text('{"task": {"instruction": "Search on Chrome", "success": true}, "session": {}}')
+    sp, split, spec = dl.data_files(dict(id="berkeley-hci/Reduced-A11y-CUA", path=str(tmp_path / "A11y")))
+    assert [f.name for f in sp[split]] == ["1_explorer.exe.json"]
+    rows = [r for _, _, r in dl.iter_rows_loc(sp[split], 5, tmp_path / "A11y", spec["row_filter"])]
+    st = steps("berkeley-hci/Reduced-A11y-CUA", rows[0])[0]
+    assert st["instruction"] == "Search on Chrome" and st["meta"]["success"] is True
