@@ -500,6 +500,12 @@ def validate(rq: dict, content) -> dict:
             res[i] = dict(error="parser_error: unit id 중복")
             continue
         x = L[0]
+        if LENIENT["on"] and isinstance(x.get("scores"), dict):
+            # 12/29 p20c: 근거 id 를 펼쳐 쓴 뒤 scores 를 일찍 닫아 q2 · q4 · q5 가 unit 바로 아래로 나온 답 (tcod-webshop) → scores 로 옮겨 읽는다
+            up = [q for q in masks[i] if q in x and q not in x["scores"]]
+            if up:
+                x = dict(x, scores=dict(x["scores"], **{q: x[q] for q in up}))
+                warns.append(f"{i}:lenient:scores_hoisted")
         sc, err = {}, None
         for q, on in masks[i].items():
             v = (x.get("scores") or {}).get(q)

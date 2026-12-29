@@ -162,3 +162,20 @@ def test_call_skips_v2_answers(tmp_path):
     write(tmp_path, "r.jsonl", [dict(uid="a", content='{"units":[{"id":"s1","scores":{}}],"task":null}'),
                                 dict(uid="b", content='```json\n{"units": []}\n```'), dict(uid="c", content="oops")])
     assert sj.done_uids(p) == {"a", "b"}
+
+
+def test_lenient_hoists_scores_closed_early():
+    import judge_v2 as jv
+    units = [U(0, instruction="buy", obs="[1] RootWebArea 'x'\n[13] button 'Go'")]
+    rq = jv.finish(jv.t_request([dict(u, _scale=None) for u in units], [], True, CFG, {}), CFG)
+    sid = rq["units"][0]["id"]
+    bad = ('{"units":[{"id":"%s","scores":{"q1":[5,"scored","x","goal","%s.obs"]},"q2":[null,"not_applicable","n",[]],'
+           '"q4":[3,"scored","r",["goal"]],"q5":[null,"not_applicable","n",[]]},"issues Berg,"],"recovered_at":null}' % (sid, sid))
+    jv.LENIENT["on"] = False
+    assert jv.validate(rq, bad)["units"][sid].get("error")
+    jv.LENIENT["on"] = True
+    try:
+        V = jv.validate(rq, bad)
+        assert not V["units"][sid].get("error") and V["units"][sid]["scores"]["q4"][0] == 3 and f"{sid}:lenient:scores_hoisted" in V["warnings"]
+    finally:
+        jv.LENIENT["on"] = False

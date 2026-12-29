@@ -303,3 +303,7 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - Mind2Web reward/value-model: 범위를 주자 hold 20 → 12 · 13, 나머지는 C/B (explanation 이 관찰에 없는 변화를 사실처럼 씀 → q2 낮음). E 데이터셋도 대부분 graded (selenium A 18, html-to-markdown A 15, crawlerlm B 12).
   - 변별 약한 문항: q4 296/485 가 3, E p1 98/100 이 5, p4 는 5 만 (20). E issue code 는 목록이 없어 Judge 가 새 이름을 지어냄 (location_detail_omitted 등) → 집계가 흩어짐. SCHEMA_E 에 code 목록을 줄지 하영님 결정.
   - hold 가 남은 곳: Anish13 19/20, isaiahbjork/web-agent-mind2web 19/20, nnetnav 14/21, webagent-dom 12, webagent_policy_rationale 11, WM-webarena 10, cloot2 8 — 데이터 쪽 원인 (관찰 끊김 · 없음) 확인 대기.
+- **p20c 표본으로 본 남은 원인 (12/29).**
+  - parser_error "q4 not a 4-item list": tcod-webshop 답이 q1 근거 id 를 펼쳐 쓴 뒤 `scores` 를 일찍 닫아 q2 · q4 · q5 가 unit 바로 아래로 나옴 (JSON 은 유효, 끝에 "issues Berg," 같은 깨진 문자열). 점수 내용은 정상 → lenient_format 이 켜져 있을 때 scores 로 옮겨 읽게 함 (`lenient:scores_hoisted` 경고). Claude 판단 — 하영님이 켠 관대 읽기의 같은 종류로 봄. 원치 않으면 되돌림.
+  - nnetnav hold: action 은 `click('225')` 인데 관찰의 id 는 9320 대 (다른 id 체계) → 관찰과 action 이 같은 화면 id 로 이어지지 않음. 데이터 특성, 처리는 하영님 결정.
+  - Anish13 hold: current_state.obs 가 약 500자에서 단어 중간 ("StaticT") 에 끊김, 우리 쪽 잘림 표시 없음 → 원본 필드 자체가 짧은 것으로 추정 (확인 대기). past_actions 가 줄바꿈 문자열 하나라 history 가 한 항목으로 보이던 것은 줄마다 나누도록 adapter 수정.
