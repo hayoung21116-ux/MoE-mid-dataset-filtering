@@ -671,6 +671,9 @@ def cmd_score(a):
     g = json.loads(a.stage1.read_text())
     only = set(x.strip() for x in (a.only or "").split(",") if x.strip())
     out = a.out
+    if (out / "rule_summary.jsonl").exists() and (out / "rule_summary.jsonl").stat().st_size and not a.overwrite:
+        # 12/29: 같은 --out 으로 다시 돌리면 끝난 결과 (rule-v2-1229b, 96 데이터셋) 가 시작하자마자 비워졌다
+        raise SystemExit(f"{out} 에 이미 결과가 있음 — 새 폴더를 주거나 --overwrite")
     out.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
                         handlers=[logging.FileHandler(out / "rule_v2.log", encoding="utf-8"), logging.StreamHandler()], force=True)
@@ -764,6 +767,7 @@ def main(argv=None):
     s.add_argument("--scan-cap", type=int, default=200_000, help="--sample 이 훑는 최대 행 수")
     s.add_argument("--candidates", action="store_true", help="검증 전 후보 adapter 도 씀 (시험용)")
     s.add_argument("--include-excluded", action="store_true")
+    s.add_argument("--overwrite", action="store_true", help="결과가 있는 --out 폴더를 덮어씀")
     s.add_argument("--workers", type=int, default=1, help="데이터셋을 동시에 몇 개 (프로세스). 공유 서버면 코어의 절반 이하 권장")
     r = sub.add_parser("rescore")
     r.add_argument("--run", type=Path, required=True)

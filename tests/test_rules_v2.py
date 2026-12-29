@@ -304,3 +304,14 @@ def test_rule_check_report(tmp_path):
     rule_check.main(["--rule", str(tmp_path / "o"), "--out", str(tmp_path / "c.md")])
     t = (tmp_path / "c.md").read_text()
     assert "끝까지 돎: 예" in t and f"`{MT}`" in t and "nobody/missing" in t and "## 5." in t
+
+
+def test_score_refuses_existing_out(tmp_path):
+    import pytest
+    o = tmp_path / "o"
+    o.mkdir()
+    (o / "rule_summary.jsonl").write_text('{"type": "run"}\n')
+    (tmp_path / "s1.json").write_text("{}")
+    with pytest.raises(SystemExit):
+        rv.main(["score", "--stage1", str(tmp_path / "s1.json"), "--out", str(o)])
+    rv.main(["score", "--stage1", str(tmp_path / "s1.json"), "--out", str(o), "--overwrite"])
