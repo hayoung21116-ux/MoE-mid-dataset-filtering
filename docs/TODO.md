@@ -192,6 +192,7 @@
 - [ ] 자동 추정 `ok` 로 점수 매겨진 데이터셋의 케이스 예시를 사람이 확인한다 (viewer 의 "자동" 표시). 맞게 읽혔으면 항목을 `adapters.json` 으로 옮긴다.
 
 ## Phase 2–4 뒤 (12/28, `docs/phase2-4-eval-v2.md`)
+- [ ] **(12/29 밤) 사내 실제 Judge 시험: `prepare --per-dataset 20` → `stage3_judge.py call --dry-run` → `--limit 20` → 전체 → score → cross_v2.** 비용 · 응답 형식 오류율 확인.
 - [ ] **(12/29 밤) 사내 Rule v2 (--sample 200 --candidates) → judge_v2 prepare → mock random → score → cross_v2** 로그 받기.
 - [x] **(12/29 저녁) 사내 adapter_validate 재실행** — T 52 · 4 · 2, E 20 valid. — WebSRC (csv + 페이지 html join) · Reduced-A11y (metadata sibling join) · webchain · AutoDroid · neulab 이 바뀌었는지.
 - [ ] Reduced-A11y: a11y tree 파일을 event 시각에 맞춰 관찰로 잇기 (지금 관찰 = 창 · 포커스 요소).

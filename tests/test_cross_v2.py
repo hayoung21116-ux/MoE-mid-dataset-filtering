@@ -68,3 +68,18 @@ def test_mock_end_to_end(tmp_path):
     assert [j["grade"] for j in ju] == ["A", "A", "A"] and je[0]["status"] == "graded"
     jv.main(["mock", "--judge", str(jd)])                          # 같은 uid 는 다시 만들지 않음 (중복 과금 없음)
     assert len((jd / "responses.jsonl").read_text().splitlines()) == 1
+
+
+def test_prepare_per_dataset_sample(tmp_path):
+    import judge_v2 as jv
+    rd = tmp_path / "rule"
+    rd.mkdir()
+    units = [dict(dataset=f"d/{k}", kind="S", step_uid=f"{k}-{e}-{s}", episode_uid=f"{k}-{e}", source_uid=f"{k}-{e}")
+             for k in "ab" for e in range(5) for s in range(2)]
+    write(rd, "units.jsonl", units)
+    (tmp_path / "s1.json").write_text("{}")
+    jv.main(["prepare", "--rule", str(rd), "--stage1", str(tmp_path / "s1.json"), "--out", str(tmp_path / "j"), "--per-dataset", "2"])
+    t = [json.loads(x) for x in (tmp_path / "j" / "targets.jsonl").read_text().splitlines()]
+    for k in "ab":
+        kept = {x["step_uid"].rsplit("-", 1)[0] for x in t if x["dataset"] == f"d/{k}" and x["state"] != "not_sampled"}
+        assert len(kept) == 2 and sum(x["dataset"] == f"d/{k}" and x["state"] == "not_sampled" for x in t) == 6   # episode 통째로

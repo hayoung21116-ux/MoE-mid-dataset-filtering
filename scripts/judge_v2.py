@@ -289,9 +289,22 @@ def cmd_prepare(a):
         for ds, L in listed.items():
             if only and ds not in only:
                 continue
+            if a.per_dataset:   # 12/29: 데이터셋마다 trajectory N개 (episode 단위로 통째, 없으면 행 단위) — 나머지는 not_sampled 로 남김
+                key = lambda u: u.get("episode_uid") or u.get("source_uid") or u["step_uid"]
+                eps = sorted({key(u) for u in L})
+                pick = set(random.Random(f"{a.seed}:{ds}").sample(eps, min(a.per_dataset, len(eps))))
+                for u in L:
+                    if key(u) not in pick:
+                        ft.write(json.dumps(dict(step_uid=u["step_uid"], dataset=ds, state="not_sampled"), ensure_ascii=False) + "\n")
+                n_ns = sum(key(u) not in pick for u in L)
+                L = [u for u in L if key(u) in pick]
+            else:
+                n_ns = 0
             v = g.get(ds) or {}
             entry = dict(id=ds, path=v.get("path"), split=v.get("split"), category=v.get("category"))
             c = collections.Counter(targets=len(L))
+            if n_ns:
+                c["not_sampled"] = n_ns
             kind = L[0]["kind"]
             if kind == "S":
                 c["deferred_S"] = len(L)
@@ -706,6 +719,8 @@ def main(argv=None):
     s.add_argument("--only")
     s.add_argument("--reuse", type=Path, action="append", help="예전 responses.jsonl (같은 요청 uid 면 재사용)")
     s.add_argument("--candidates", action="store_true", help="Rule 을 --candidates 로 돌렸으면 같이")
+    s.add_argument("--per-dataset", type=int, help="데이터셋마다 trajectory (episode, 없으면 원본 행) N개만 판정 대상으로 (시험 · 보정용)")
+    s.add_argument("--seed", type=int, default=0, help="--per-dataset 표본 seed")
     m = sub.add_parser("mock")
     m.add_argument("--judge", type=Path, required=True)
     m.add_argument("--mode", default="good", choices=("good", "random", "malformed"))
