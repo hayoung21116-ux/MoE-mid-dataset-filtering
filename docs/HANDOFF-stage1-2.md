@@ -116,6 +116,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 3. 지금 상태 (2026-12-28)
 
+- **사내 adapter-check (12/29 밤):** T valid 52 · partial 4 · failed 2, E valid 20 (전부), S 18 · 1. 남은 T: WPRM · lamshiu (failed, 유형 결정 대기), WebCoT obs 79% (planner 차례, 정상), psai obs 20% (event 안 tree 드묾), isaiahbjork mind2web obs 0% (관찰 없음, S 후보), mind2web-utg instruction 0% (과제 없음). 다음 = Rule v2 → Judge prepare → mock → score → cross_v2 사내 실행.
 - **join 세 가지 (12/29 저녁):** 키 (webchain traces), 같은 폴더 json (Reduced-A11y metadata), 같은 압축 안 파일 (WebSRC 페이지 html). 모두 data_files → row_filter 로 실려 읽기 경로 공통. pytest 88.
 - **peek-1229c (12/29 저녁):** 사내 T valid 49 · partial 6 · failed 3 (webchain 파일 glob · AutoDroid JSON 줄바꿈 고침 → 다음 실행에서 오를 것), E 18 · 1 · 1. pytest 86.
 - **peek-1229b (12/29 오후):** 사내 adapter-check T valid 49 · partial 7 · failed 2, E 16 · 2 · 2. 다른 파일 열 붙이기 (`join`, webchain), E `files`, neulab · WebEvolver 중복 · 다른 target 파일 제외, peek `--fail-only` · `--show`. pytest 82. 다음은 `--preset v2-check3 --fail-only`.
