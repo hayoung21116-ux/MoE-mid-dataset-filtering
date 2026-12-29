@@ -194,6 +194,7 @@
 ## Phase 2–4 뒤 (12/28, `docs/phase2-4-eval-v2.md`)
 - [ ] **(12/29 밤) Judge 시험 다음:** 사내 동기화 → `prepare --exclude anaisleila/computer-use-data-psai --per-dataset 20 --reuse <이전 responses>` → `invalid` → `call --limit 40 --shuffle` → score → judge_check. psai 실제 a11y 스냅숏 위치 확인 (DuckTrack a11y_snaps json 이 데이터에 있나).
 - [ ] **Rule v2 재실행 (빠른 버전):** 돌던 job 끝나면 (또는 중단하고) `--workers 6` 으로 다시. 로그의 (읽기 · 단위 · 규칙) 초로 느린 데이터셋 확인.
+- [ ] **Judge p20b 전체 후속:** responses.invalid.jsonl 줄 수 · 사유 확인 (116 = 형식 오류?). hold 몰린 데이터셋 표본 (`judge_check --dataset X --status hold`) 으로 원인 (관찰 끊김 · 없음) 확인. 형식 관대 읽기 · q4 앵커는 하영님 결정.
 - [ ] **Judge p20b 후속:** `invalid` → `call --max-tokens 8000` 으로 잘림 · 형식 오류 재요청. Anish13 current_state.obs 가 원본에서 끊겼는지 peek 로 확인. q4 앵커 변별 (3 몰림) 하영님 판단.
 - [ ] **하영님 결정:** Judge 형식 오류를 관대하게 읽을지 (근거 id 펼침 · status 'ok') vs 다시 보내기만.
 - [x] **(12/29 밤) 사내 실제 Judge 시험: `prepare --per-dataset 20` → `stage3_judge.py call --dry-run` → `--limit 20` → 전체 → score → cross_v2.** 비용 · 응답 형식 오류율 확인.

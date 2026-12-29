@@ -46,6 +46,8 @@ def main(argv=None):
     p.add_argument("-k", type=int, default=5, help="사람이 읽을 표본 수")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--out", type=Path)
+    p.add_argument("--dataset", help="표본을 이 이름이 들어간 데이터셋에서만")
+    p.add_argument("--status", help="표본을 이 등급 · 상태 (hold · C · parser_error …) 에서만")
     a = p.parse_args(argv)
     reqs = {r["uid"]: r for r in read_jsonl(a.judge / "requests.jsonl")}
     resp = {}
@@ -154,7 +156,8 @@ def main(argv=None):
 
     # 6. 표본
     rng = random.Random(a.seed)
-    pick = rng.sample(got, min(a.k, len(got)))
+    pool = [u for u in got if (not a.dataset or a.dataset in u.get("dataset", "")) and (not a.status or a.status in (u.get("grade"), u.get("status")))]
+    pick = rng.sample(pool, min(a.k, len(pool)))
     L += ["## 6. 표본 (직접 읽고 점수 · 메모가 입력과 맞는지 본다)", ""]
     for u in pick:
         rq = reqs.get(u["request_uid"]) or {}

@@ -290,3 +290,8 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - Rule A → Judge C 6 · hold 7: Rule 이 놓친 것 (wrong_target · unsupported_claim) 을 Judge 가 잡음.
 - **Rule v2 가 느렸던 진짜 원인 (12/29, 하영님 · 사내 Claude 보고 → 합성 데이터로 재현).** MT-Mind2Web 하나에 약 4시간. 사내 Claude 는 slim_row 를 의심했지만 slim_row 는 desktop 데이터셋에만 동작해 무관. 원인은 `rules_v2.obs_ids`: backend_node_id 마다 관찰 앞부분 전체에 `<(\w+)[^<>]*$` 정규식을 다시 돌려 O(n²) 이상. 합성 MT 꼴 (3행 × 4 step, 1,500 노드) 이 100초 넘게 안 끝남 → 마지막 '<' 만 보도록 고친 뒤 20행 × 18 step × 3,000 노드가 12.6초. 결과는 같음 (테스트). Claude 판단 (성능 버그, 규칙 변경 아님).
 - **`rules_v2.py score --workers N` (12/29, 하영님 요청 "16개 코어 쓰게").** 데이터셋 단위로 프로세스 병렬, 출력 순서 · 내용은 직렬과 같음 (테스트). 공유 서버라 코어 절반 이하 권장. 한 데이터셋 안은 나누지 않음 → 전체 시간 ≥ 가장 느린 데이터셋. summary 에 읽기 · 단위 · 규칙 초를 남겨 다음에 어디가 느린지 바로 보이게 함.
+- **Judge 표본 전체 p20b (12/29, 하영님 실행).** 요청 498 전부 성공 (call.log), 입력 약 125만 · 출력 약 25만 token, 22분. judge_check 에는 응답 382 만 잡힘 → 116 은 `invalid` 가 형식 오류로 옮긴 것으로 추정 (확인 대기). 맞다면 첫 응답 형식 오류 ≈ 23%, 그리고 한 번 다시 보낸 6개도 같은 형식으로 또 틀림 → 다시 보내기로는 안 줄어듦.
+  - 단위 390: graded 58% · hold 41% · parser_error 2%. 근거 빈 비율 0%, hash 불일치 0.
+  - hold 는 데이터셋에 몰림: Anish13 19/19 (관찰이 약 500자에서 끊김, 두 표본 모두), Mind2Web reward-model 20/20 · value-model 18/20, isaiahbjork/web-agent-mind2web 19/20 (관찰 없음), nnetnav 14/19, webagent-dom 12/19, webagent_policy_rationale 11/20, WM-webarena 10/20. 원인 확인용으로 judge_check `--dataset` · `--status` 표본 필터 추가.
+  - 표본 읽기: webagent_policy_rationale 에서 날짜 · 시간이 기본값 (Today 1:00 AM) 인 채 제출하는 것을 잡아 C, webagent-dom 은 4성 근거 없음을 unsupported_claim, isaiahbjork 은 관찰 없음으로 맞게 보류.
+  - Rule A → Judge C 56 · hold 72. q4 는 394 중 267 이 3 (변별 없음), E p1 은 28 중 27 이 5.
