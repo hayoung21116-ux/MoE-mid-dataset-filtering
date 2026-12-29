@@ -276,6 +276,7 @@ def cmd_prepare(a):
     for u in read_jsonl(a.rule / "units.jsonl"):
         listed[u["dataset"]].append(u)
     only = set(x.strip() for x in (a.only or "").split(",") if x.strip())
+    excl = set(x.strip() for x in (a.exclude or "").split(",") if x.strip())
     a.out.mkdir(parents=True, exist_ok=True)
     reuse = {}
     for p in a.reuse or []:
@@ -287,7 +288,7 @@ def cmd_prepare(a):
     seen_uids = set()
     with open(a.out / "requests.jsonl", "w", encoding="utf-8") as fr, open(a.out / "targets.jsonl", "w", encoding="utf-8") as ft:
         for ds, L in listed.items():
-            if only and ds not in only:
+            if (only and ds not in only) or ds in excl:
                 continue
             if a.per_dataset:   # 12/29: 데이터셋마다 trajectory N개 (episode 단위로 통째, 없으면 행 단위) — 나머지는 not_sampled 로 남김
                 key = lambda u: u.get("episode_uid") or u.get("source_uid") or u["step_uid"]
@@ -606,6 +607,40 @@ def role_key(rq: dict) -> str:
     return "T" if rq["kind"] == "T" else {"pair": "E_pair", "annotation": "E_annotation", "qa": "E_qa"}.get(rq.get("e_role"), "E_raw")
 
 
+def cmd_invalid(a):
+    """schema 검증에 실패한 응답 (parser_error) 을 responses.invalid.jsonl 로 옮긴다 → 다음 `stage3_judge.py call` 이 그 요청만 다시 보낸다.
+    같은 요청이 이미 --max-tries 번 실패했으면 옮기지 않고 남겨 둔다 (parser_error 로 확정, 무한 재과금 방지)."""
+    reqs = {r["uid"]: r for r in read_jsonl(a.judge / "requests.jsonl")}
+    rp, ip = a.judge / "responses.jsonl", a.judge / "responses.invalid.jsonl"
+    tries = collections.Counter(r["uid"] for r in read_jsonl(ip))
+    keep, moved, final = [], [], collections.Counter()
+    for r in read_jsonl(rp):
+        rq = reqs.get(r["uid"])
+        bad = None
+        if rq and not r.get("error"):
+            V = validate(rq, r.get("content"))
+            errs = [x["error"] for x in V["units"].values() if x.get("error")] + ([V["episode"]["error"]] if isinstance(V.get("episode"), dict) and V["episode"].get("error") else [])
+            bad = errs[0] if errs else None
+        if bad and tries[r["uid"]] + 1 < a.max_tries:
+            moved.append(dict(r, invalid_reason=bad))
+            tries[r["uid"]] += 1
+        else:
+            keep.append(r)
+            if bad:
+                final[bad[:80]] += 1
+    if moved:
+        with open(ip, "a", encoding="utf-8") as f:
+            for r in moved:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        with open(rp, "w", encoding="utf-8") as f:
+            for r in keep:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    print(f"judge v2 invalid: 응답 {len(keep) + len(moved)}개 중 형식 오류 {len(moved)}개를 다시 보낼 대상으로 옮김 → {ip.name}"
+          + (f" · {a.max_tries}번 실패해 확정 {sum(final.values())}개: {dict(final)}" if final else ""))
+    for r in moved[:5]:
+        print(f"  {r['uid']}: {r['invalid_reason']}")
+
+
 def cmd_score(a):
     cfg = rv.load_config(a.config)
     J = cfg["judge"]
@@ -717,6 +752,7 @@ def main(argv=None):
     s.add_argument("--out", type=Path, required=True)
     s.add_argument("--config", type=Path)
     s.add_argument("--only")
+    s.add_argument("--exclude", help="뺄 데이터셋 (쉼표). 관찰이 비어 판정이 보류만 될 데이터셋 등")
     s.add_argument("--reuse", type=Path, action="append", help="예전 responses.jsonl (같은 요청 uid 면 재사용)")
     s.add_argument("--candidates", action="store_true", help="Rule 을 --candidates 로 돌렸으면 같이")
     s.add_argument("--per-dataset", type=int, help="데이터셋마다 trajectory (episode, 없으면 원본 행) N개만 판정 대상으로 (시험 · 보정용)")
@@ -725,12 +761,15 @@ def main(argv=None):
     m.add_argument("--judge", type=Path, required=True)
     m.add_argument("--mode", default="good", choices=("good", "random", "malformed"))
     m.add_argument("--seed", type=int, default=0)
+    v = sub.add_parser("invalid", help="형식 오류 응답을 옮겨 다음 call 이 다시 보내게")
+    v.add_argument("--judge", type=Path, required=True)
+    v.add_argument("--max-tries", type=int, default=2, help="한 요청을 최대 몇 번까지 받을지 (기본 2 = 한 번만 다시)")
     c = sub.add_parser("score")
     c.add_argument("--judge", type=Path, required=True)
     c.add_argument("--out", type=Path)
     c.add_argument("--config", type=Path)
     a = p.parse_args(argv)
-    {"prepare": cmd_prepare, "mock": cmd_mock, "score": cmd_score}[a.cmd](a)
+    {"prepare": cmd_prepare, "mock": cmd_mock, "score": cmd_score, "invalid": cmd_invalid}[a.cmd](a)
 
 
 if __name__ == "__main__":

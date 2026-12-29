@@ -90,3 +90,30 @@ def test_prepare_per_dataset_sample(tmp_path):
     for k in "ab":
         kept = {x["step_uid"].rsplit("-", 1)[0] for x in t if x["dataset"] == f"d/{k}" and x["state"] != "not_sampled"}
         assert len(kept) == 2 and sum(x["dataset"] == f"d/{k}" and x["state"] == "not_sampled" for x in t) == 6   # episode 통째로
+
+
+def test_invalid_moves_bad_answers_once(tmp_path):
+    import judge_v2 as jv
+    units = [U(0, instruction="buy", obs="[1] RootWebArea 'x'\n[13] button 'Go'")]
+    rq = jv.finish(jv.t_request([dict(u, _scale=None) for u in units], [], True, CFG, {}), CFG)
+    rq["dataset"], rq["episode_uid"] = "x/web", "ep1"
+    jd = tmp_path / "j"
+    jd.mkdir()
+    write(jd, "requests.jsonl", [rq])
+    bad = dict(uid=rq["uid"], content='{"units":[{"id":"s1","scores":{"q1":[5,"scored","ok","goal","s1.obs"]}}]}')
+    write(jd, "responses.jsonl", [bad])
+    jv.main(["invalid", "--judge", str(jd)])
+    assert (jd / "responses.jsonl").read_text() == "" and len((jd / "responses.invalid.jsonl").read_text().splitlines()) == 1
+    write(jd, "responses.jsonl", [bad])                            # 다시 받아도 또 틀리면 확정 (두 번째는 옮기지 않음)
+    jv.main(["invalid", "--judge", str(jd)])
+    assert len((jd / "responses.jsonl").read_text().splitlines()) == 1
+
+
+def test_prepare_exclude(tmp_path):
+    import judge_v2 as jv
+    rd = tmp_path / "rule"
+    rd.mkdir()
+    write(rd, "units.jsonl", [dict(dataset=d, kind="S", step_uid=d, episode_uid=None, source_uid=d) for d in ("a/x", "b/y")])
+    (tmp_path / "s1.json").write_text("{}")
+    jv.main(["prepare", "--rule", str(rd), "--stage1", str(tmp_path / "s1.json"), "--out", str(tmp_path / "j"), "--exclude", "a/x"])
+    assert [json.loads(x)["dataset"] for x in (tmp_path / "j" / "targets.jsonl").read_text().splitlines()] == ["b/y"]

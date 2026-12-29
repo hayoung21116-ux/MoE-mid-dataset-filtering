@@ -68,6 +68,8 @@ def main(argv=None):
                  + (f" · 시간 평균 {statistics.mean(sec):.1f}s" if sec else ""))
         rest = len(reqs) - len(R)
         L.append(f"- 남은 {rest:,}개 예상: 입력 {statistics.mean(pt) * rest:,.0f} · 출력 {statistics.mean(ct) * rest:,.0f} token")
+    per = collections.Counter(r.get("dataset") for r in reqs.values())
+    L.append("- 요청이 많은 데이터셋 (비용이 가는 곳): " + " · ".join(f"`{k}` {v} ({pct(v, len(reqs))})" for k, v in per.most_common(6)))
     for r in err[:5]:
         L.append(f"  - 오류 `{r['uid']}`: {short(r.get('error'), 200)}")
     if fin.get("length"):

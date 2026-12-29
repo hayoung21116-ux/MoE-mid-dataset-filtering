@@ -58,6 +58,7 @@ def agentnet_step(row) -> dict | None:
                 raw_output=act + (f"\n# {nl}" if nl else ""), history=[])
 
 
+PATH_ONLY = re.compile(r"(?:[A-Za-z]:\\|/|\\\\)[^\n]{0,400}\.(?:json|html?|png|jpe?g|txt|xml)")   # 내용 없이 파일 경로 하나
 WEBSHOP_TASK = re.compile(r"Instruction:\s*\[SEP\]\s*(.*?)\s*\[SEP\]", re.S)
 ACK = re.compile(r"(?i)(ok|okay|sure|understood|got it|alright)[.!]?")
 ADC_ACTIONS = ("api_action", "code_action", "message_action")
@@ -215,10 +216,12 @@ def events_steps(row, cfg: dict) -> list[dict] | None:
     dom = row.get(cfg.get("dom", "dom_snaps_file"))
     skip = {str(x).lower() for x in cfg.get("skip_actions") or []}
     okey = cfg.get("obs_from_event")
-    out, hist, last_tree = [], [], ""
+    out, hist, last_tree, last_ref = [], [], "", ""
     for k, e in enumerate(ev):
         if isinstance(e, dict) and okey and e.get(okey):
             last_tree = e[okey] if isinstance(e[okey], str) else json.dumps(e[okey], ensure_ascii=False, default=str)
+            if PATH_ONLY.fullmatch(last_tree.strip()):   # 12/29 Judge 시험: psai 의 tree 는 내용이 아니라 녹화 PC 의 파일 경로 → 관찰 아님 (참조로만)
+                last_ref, last_tree = last_tree.strip(), ""
         if isinstance(e, dict) and str(e.get("action") or e.get("type") or "").lower() in skip:
             continue
         ev_ = {x: y for x, y in e.items() if x != okey} if isinstance(e, dict) and okey else e
@@ -226,7 +229,7 @@ def events_steps(row, cfg: dict) -> list[dict] | None:
         img = screens[k] if screens else None
         obs, kind = (str(img), "image_ref") if img else (last_tree, "ax") if last_tree else ("", "text")
         out.append(dict(instruction=str(instr or "").strip(), obs=obs, obs_kind=kind,
-                        target=act, raw_output=act, history=list(hist), meta=dict(image=img, dom=dom)))
+                        target=act, raw_output=act, history=list(hist), meta=dict(image=img, dom=dom, obs_ref=last_ref or None)))
         hist.append(act[:300])
     return out
 

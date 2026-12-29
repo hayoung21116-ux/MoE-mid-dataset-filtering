@@ -273,3 +273,10 @@ def test_websrc_csv_in_zip_with_page_html(tmp_path):
     ds = "X-LANCE/WebSRC_v1.0"
     f = eu.e_fields(rows[0], eu.context(ds), eu.cfg_of(ds))
     assert (f["question"], f["answer"]) == ("What's the name of this player?", "Devin Britton") and 'tid="3"' in f["source"]
+
+
+def test_psai_path_only_tree_is_not_observation():
+    ev = [{"time_stamp": 1, "action": "app_opened", "app_name": "armsvc.exe"},
+          {"time_stamp": 2, "action": "scroll", "x": 1, "y": 2, "dy": -1, "accessibility_tree": "C:\\Users\\Admin\\a11y_snaps\\a11y_click_1.json"}]
+    st = steps("anaisleila/computer-use-data-psai", {"task_name": "t", "events": json.dumps(ev), "screenshots": None})
+    assert len(st) == 1 and st[0]["obs"] == "" and st[0]["meta"]["obs_ref"].endswith("a11y_click_1.json")
