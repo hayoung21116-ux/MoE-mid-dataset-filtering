@@ -66,7 +66,7 @@ def load_rows(ds: str, cache: Path, n: int = 300) -> list[dict]:
 
 # --------------------------------------------------------------------------- 공통 도구
 
-AX_LINE = re.compile(r"\[(\d+)\]\s+([A-Za-z]+)\s*'([^']*)'?")
+AX_LINE = re.compile(r"\[([A-Za-z]{0,3}\d+)\]\s+([A-Za-z]+)\s*'([^']*)'?")   # 12/29: BrowserGym bid (a180 · b12) 도
 INTERACTIVE = {"link", "button", "textbox", "searchbox", "combobox", "checkbox", "radio", "menuitem",
                "option", "tab", "switch", "slider", "spinbutton", "listbox", "menuitemcheckbox"}
 TEXT_INPUT = {"textbox", "searchbox", "combobox", "textarea", "input"}

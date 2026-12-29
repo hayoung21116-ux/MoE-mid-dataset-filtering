@@ -315,3 +315,9 @@ def test_score_refuses_existing_out(tmp_path):
     with pytest.raises(SystemExit):
         rv.main(["score", "--stage1", str(tmp_path / "s1.json"), "--out", str(o)])
     rv.main(["score", "--stage1", str(tmp_path / "s1.json"), "--out", str(o), "--overwrite"])
+
+
+def test_browsergym_alnum_bids_are_ids():
+    """12/29 rule-check-1229c: Workarena · webagent-r1-distill 의 bid (a180) 를 AX id 로 못 읽어 Grounding 실패 182 · 178."""
+    ids = rv.obs_ids("RootWebArea 'Loaner'\n\t[a180] combobox 'How long'\n\t[31] generic ''")
+    assert ids["a180"] == "combobox" and ids["31"] == "generic"
