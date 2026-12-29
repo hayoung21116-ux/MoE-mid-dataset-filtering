@@ -150,8 +150,11 @@ def peek(entry: dict, k: int, steps_max: int, all_files: bool = False, fail_only
         return L + [""]
     steps = rr.build_steps(ds, [rr.slim_row(ds, r) for _, _, r in rows])
     if fail_only:   # 12/29: action 으로 못 읽은 step 만 (형식 확인용)
+        tt = (cfg or {}).get("target_type") or dty.target_type(ds) or "action"
         def bad(st):
             out = st.get("target") or st.get("raw_output") or ""
+            if tt != "action" and not (st.get("adapt_error") or st.get("hold")):   # 평가값 · 다음 화면은 action 꼴이 아니어도 정상
+                return not out
             return st.get("adapt_error") or st.get("hold") or not out or ap.parse(out, (cfg or {}).get("action_format"))["status"] != "parsed"
         shown = [st for st in steps if bad(st)]
         L += ["", f"adapter 결과 — action 으로 못 읽은 step (행 {len(rows)}개 · step {len(steps)}개 중 {len(shown)}개, 앞 {steps_max}개):", "```"]

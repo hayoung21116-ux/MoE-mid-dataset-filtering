@@ -206,3 +206,37 @@ def test_e_config_files_fallback(tmp_path):
     (d / "agent_choices.csv").write_text("model,reply\nq,4\n")
     sp, split, spec = dl.data_files(dict(id="MHkhan50/a11ybridge-web-agents", path=str(d)))
     assert [f.name for f in sp[split]] == ["pages.jsonl"]
+
+
+# ---- 12/29 peek-1229c
+AUTODROID_OUT = '\n{\n    "plan": "Plan:  \n1. Open the Camera app.  \n2. Check mode.",\n    "script": "# Step 1\\n$main_screen__launchers_grid.match(\'Camera\').tap()\\ncamera_mode = $camera_interface__camera_mode_tab.match(\'Photo\').get_attributes()\\nif camera_mode[\'selected\'] == \'false\':\\n    $camera_interface__camera_mode_tab.match(\'Photo\').tap()\\n\\n# Step 3\\n$camera_interface__shutter_button.tap()\\nback()  # Assume this returns."\n}\n'
+
+
+def test_autodroid_raw_newlines_and_chained_match():
+    p = ap.parse(AUTODROID_OUT)
+    assert (p["status"], p["format"], p["verb"]) == ("parsed", "script", "click")
+    assert p["target"]["id"] == "main_screen__launchers_grid.match('Camera')" and p["sequence"] == ["click", "click", "click", "back"]
+
+
+def test_bare_verbs_and_finish_tag():
+    assert [ap.parse(x)["verb"] for x in ("goback", "restart", "<finish> </finish>")] == ["back", "restart", "stop"]
+    assert ap.parse("hello")["status"] == "unknown_format"
+
+
+def test_neulab_full_std_task_and_ack():
+    row = {"id": "webshop_0", "content": [
+        {"class_": "text_observation", "content": "You are web shopping.\nI will give you instructions.", "source": "user"},
+        {"class_": "message_action", "content": "Ok."},
+        {"class_": "text_observation", "content": "WebShop [SEP] Instruction: [SEP] i need oolong tea [SEP] Search", "source": "user"},
+        {"class_": "api_action", "function": "search", "kwargs": {"keywords": "oolong tea"}},
+        {"class_": "text_observation", "content": "Your solution has been verified as correct.", "source": "user"},
+        {"class_": "message_action", "content": "<finish> </finish>", "description": "done"}]}
+    st = steps("neulab/agent-data-collection", row)
+    assert len(st) == 2 and st[0]["instruction"] == "i need oolong tea"
+    assert [parsed(x)["verb"] for x in st] == ["type", "stop"]
+
+
+def test_glob_without_folder_matches_basename():
+    import dataset_types as dty
+    assert dty.match("data/actions.parquet", "actions.parquet") and not dty.match("data/traces.parquet", "actions.parquet")
+    assert dty.match("x/full_sft_openhands.jsonl", "*full_sft_*")

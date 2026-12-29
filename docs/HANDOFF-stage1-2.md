@@ -116,6 +116,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 3. 지금 상태 (2026-12-28)
 
+- **peek-1229c (12/29 저녁):** 사내 T valid 49 · partial 6 · failed 3 (webchain 파일 glob · AutoDroid JSON 줄바꿈 고침 → 다음 실행에서 오를 것), E 18 · 1 · 1. pytest 86.
 - **peek-1229b (12/29 오후):** 사내 adapter-check T valid 49 · partial 7 · failed 2, E 16 · 2 · 2. 다른 파일 열 붙이기 (`join`, webchain), E `files`, neulab · WebEvolver 중복 · 다른 target 파일 제외, peek `--fail-only` · `--show`. pytest 82. 다음은 `--preset v2-check3 --fail-only`.
 - **peek-1229 (12/29):** parser 공통 형식 (태그 action · tool_call · OpenHands XML · 메서드 script · 좌표 dict) 과 adapter 15곳 · E 설정 6개 고침, pytest 76. 남은 확인은 `peek_rows.py --preset v2-check2 --all-files`, 유형 재검토 5개는 하영님 결정 (DECISIONS 12/29).
 - **사내 adapter-check-v2 (12/29):** T 35/17/6 · E 9/2/9 · S 18/1/0. parser (browser-use) · validator (이미지 관찰) 편향 고침, 나머지는 `peek_rows.py --preset v2-check` 결과 대기 (DECISIONS 12/29).

@@ -98,6 +98,8 @@ def match(rel: str, pat: str) -> bool:
     rel = rel.replace("\\", "/")
     if fnmatch.fnmatch(rel, pat):
         return True
+    if "/" not in pat and fnmatch.fnmatch(rel.rsplit("/", 1)[-1], pat):   # 12/29: 폴더 없는 이름 (actions.parquet) 은 하위 폴더 안 파일 이름에도
+        return True
     if pat.startswith("**/") and (fnmatch.fnmatch(rel, pat[3:]) or fnmatch.fnmatch(rel.rsplit("/", 1)[-1], pat[3:])):
         return True
     if pat.endswith("/**"):

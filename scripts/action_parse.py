@@ -33,7 +33,7 @@ VERB_ALIAS = {
     "go_back": "back", "goback": "back", "back": "back", "go_backward": "back", "navigate_back": "back", "navigate_back_page": "back",
     "go_forward": "forward", "forward": "forward",
     "new_tab": "tab", "tab_focus": "tab", "close_tab": "tab", "switch_tab": "tab",
-    "wait": "wait", "noop": "wait", "sleep": "wait",
+    "wait": "wait", "noop": "wait", "sleep": "wait", "restart": "restart", "start_over": "restart",
     "stop": "stop", "answer": "stop", "finish": "stop", "done": "stop", "exit": "stop", "terminate": "stop", "complete": "stop",
     "send_msg_to_user": "stop", "report_infeasible": "stop", "status": "stop", "final_answer": "stop", "respond": "stop",
     "swipe": "swipe", "fling": "swipe", "long_press": "long_press", "longpress": "long_press", "drag": "drag",
@@ -42,7 +42,7 @@ VERB_ALIAS = {
     "click_element_by_index": "click", "go_to_url": "goto", "search_google": "goto", "open_tab": "tab", "send_keys": "key",
     "select_dropdown_option": "select", "scroll_to_text": "scroll", "keyboard_press": "key", "keyboard_type": "type",
 }
-TARGETLESS = {"stop", "wait", "goto", "back", "forward", "tab", "key", "open_app", "scroll"}  # 대상 연결 검사를 건너뛰는 verb
+TARGETLESS = {"stop", "wait", "goto", "back", "forward", "tab", "key", "open_app", "scroll", "restart"}  # 대상 연결 검사를 건너뛰는 verb
 ID_KEYS = ("bid", "element_id", "element", "id", "index", "ref", "backend_node_id", "node_id", "target_id", "selector", "uid", "xpath")
 TEXT_KEYS = ("text", "value", "content", "query", "keys", "keywords", "message", "answer", "argument")
 CODE_BLOCK = re.compile(r"```(?:[a-zA-Z]+[ \t]*\n)?\s*(.+?)\s*```", re.S)
@@ -58,7 +58,8 @@ SEL_TAGS = ("selector", "element", "target", "element_id")
 VAL_TAGS = ("value", "text", "input", "argument")
 XML_FUNC = re.compile(r"<function=([\w.-]+)>(.*?)</function>", re.S)
 XML_PARAM = re.compile(r"<parameter=([\w.-]+)>\s*(.*?)\s*</parameter>", re.S)
-METHOD = re.compile(r"^\s*\$?([A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*|\[[^\]]*\])*)\.([A-Za-z_]\w*)\((.*)\)\s*;?\s*$", re.S)
+METHOD = re.compile(r"^\s*\$?([A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*(?:\([^()]*\))?|\[[^\]]*\])*)\.([A-Za-z_]\w*)\((.*)\)\s*;?\s*$", re.S)
+TRAIL_COMMENT = re.compile(r"\s+#[^'\"]*$")
 CTRL_LINE = re.compile(r"^\s*(#|//|(if|elif|else|for|while|try|except|finally|with)\b.*:\s*$|pass\s*$|\}?\s*$)")
 SCRIPT_KEYS = ("script", "code", "actions", "action_sequence", "commands")
 COORDS = re.compile(rf"^\s*[\(\[]\s*({NUM})\s*,\s*({NUM})\s*[\)\]]\s*$")
@@ -158,6 +159,7 @@ def _method(s: str):
 
 
 def _call(line: str):
+    line = TRAIL_COMMENT.sub("", line)   # `back()  # 설명` (AutoDroid script)
     m = FUNC.match(line)
     if m and m.group(1).lower() not in ("print",):
         return _from_func(m.group(1), m.group(2), line)
@@ -285,7 +287,7 @@ def _try_json(s: str):
             return None
         s2 = m.group(0)
     try:
-        d = json.loads(s2)
+        d = json.loads(s2, strict=False)   # 12/29: 문자열 안 실제 줄바꿈 허용 (AutoDroid {"plan": "Plan:⏎1. …"})
     except ValueError:
         try:
             d = ast.literal_eval(s2)
@@ -304,6 +306,10 @@ def _single(s: str, declared: str | None = None):
     s = s.strip()
     if not s:
         return None
+    if re.fullmatch(r"[A-Za-z][A-Za-z_ ]{1,20}", s) and _verb(s) not in ("", "other", "type", "click", "select", "hover"):
+        return _out("bare", _verb(s), {}, {}, None, s)   # 12/29: 인자 없는 한 단어 (goback · restart · stop, WebCoT · WebEvolver)
+    if s.startswith("<") and (m := re.fullmatch(r"<(finish|stop|submit|done|answer|exit)>\s*(.*?)\s*</\1>", s, re.S | re.I)):
+        return _out("tag", "stop", {"text": m.group(2)} if m.group(2) else {}, {}, None, s)   # <finish> </finish> (neulab message_action)
     m = M2W.match(s)
     if m:   # Mind2Web: "[span]  Foo -> CLICK" / "[textbox] Search -> TYPE: shoes"
         op = m.group(3).strip().lower()

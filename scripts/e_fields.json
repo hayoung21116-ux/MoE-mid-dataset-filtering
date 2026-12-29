@@ -80,7 +80,10 @@
         ]
       }
     },
-    "_note": "WCAG 위반 HTML → 고친 HTML + 설명"
+    "_note": "WCAG 위반 HTML → 고친 HTML + 설명. 12/29 peek-1229c: 파일 3개 중 pairs.jsonl 만 쌍 (나머지 2개는 source · output 0% 라 다른 꼴로 추정, 이름 미확인)",
+    "files": [
+      "pairs.jsonl"
+    ]
   },
   "creative-graphic-design/Rico": {
     "e_role": "raw",

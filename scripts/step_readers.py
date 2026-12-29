@@ -58,6 +58,8 @@ def agentnet_step(row) -> dict | None:
                 raw_output=act + (f"\n# {nl}" if nl else ""), history=[])
 
 
+WEBSHOP_TASK = re.compile(r"Instruction:\s*\[SEP\]\s*(.*?)\s*\[SEP\]", re.S)
+ACK = re.compile(r"(?i)(ok|okay|sure|understood|got it|alright)[.!]?")
 ADC_ACTIONS = ("api_action", "code_action", "message_action")
 ADC_OBS = ("web_observation", "text_observation", "image_observation")
 
@@ -72,7 +74,7 @@ def adc_steps(row) -> list[dict] | None:
         return chat_steps(row, {"messages": "conversations"})
     if not isinstance(items, list) or not items:
         return None
-    task, last_obs, kind, hist, out = "", "", "text", [], []
+    task, last_obs, kind, hist, out, task_set = "", "", "text", [], [], False
     for it in items:
         if not isinstance(it, dict):
             continue
@@ -89,6 +91,9 @@ def adc_steps(row) -> list[dict] | None:
                 txt = str(it.get("content") or "")
                 if not task and str(it.get("source") or "user") == "user":
                     task = txt
+                m = WEBSHOP_TASK.search(txt)
+                if m and not task_set:   # 12/29: 첫 user 글은 역할 소개 ("You are web shopping…"), 과제는 WebShop 화면의 Instruction
+                    task, task_set = m.group(1).strip(), True
                 last_obs, kind = txt, "text"
         elif c in ADC_ACTIONS:
             if c == "api_action":
@@ -96,6 +101,8 @@ def adc_steps(row) -> list[dict] | None:
             else:
                 act = str(it.get("content") or it.get("code") or "")
             thought = str(it.get("description") or "")
+            if c == "message_action" and ACK.fullmatch(act.strip()):   # 12/29: 역할 소개에 답한 "Ok." 는 행동이 아님 → step 아님 (원본 그대로)
+                continue
             out.append(dict(instruction=task, obs=last_obs, obs_kind=kind, target=act, history=list(hist),
                             raw_output=(thought + "\n" if thought else "") + act))
             hist.append(act)

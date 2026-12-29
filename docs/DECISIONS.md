@@ -266,3 +266,11 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - parser: script 열 (`{"plan", "script"}`) 은 대입 · 조건 줄이 섞여도 행동 호출만 모음, OpenHands `execute_ipython_cell` 의 code 안 행동, long_tap.
   - 설정: web-value `Score: 0.29` 변형, WM-webarena (`User objective:` · `Current action:`), isaiahbjork mind2web 은 conversation[1] 이 'Task:' 한 줄뿐이라 관찰 없음 (보류가 맞음, S 재분류 후보), webagent-dom 과제 정규식은 추정, Reduced-A11y 는 event 파일만, Mozilla 3개 (forms_en-GB · non-standard · relevant-tabs) E 설정.
   - 아직: AutoDroid (action 꼴 4% — 못 읽은 출력 확인 필요), wcag pair 33%, WebSRC (zip 안 질문 파일), Reduced-A11y 과제 (metadata_N.json), lamshiu (숫자 상태 · 전이뿐 → T 로 읽을 글 없음).
+- **peek-1229c · adapter-check (12/29 저녁, 사내).** T valid 49 · partial 6 · failed 3, E 18 · 1 · 1. 고침:
+  - **webchain 읽을 파일 없음:** `files: ["actions.parquet"]` 이 하위 폴더 안 파일과 안 맞았음 → 폴더 없는 glob 은 파일 이름에도 맞춘다 (`dataset_types.match`).
+  - **AutoDroid action 꼴 4%:** 출력 JSON 문자열 안에 실제 줄바꿈 (엄격한 JSON 아님) → `strict=False`. script 의 `$x.match('Camera').tap()` (호출이 이어진 대상), 줄 끝 `# 주석`.
+  - WebCoT · WebEvolver 의 인자 없는 한 단어 `goback` · `restart` (새 verb restart, 대상 검사 없음), neulab `<finish> </finish>` → stop.
+  - **neulab full_std (Claude 판단):** 첫 user 글은 역할 소개라 과제는 WebShop 화면의 `Instruction: [SEP] … [SEP]` 로. 역할 소개에 답한 `Ok.` 는 step 으로 만들지 않음 (원본은 그대로).
+  - wcag: 파일 3개 중 `pairs.jsonl` 만 (다른 2개는 열이 달라 0% — 이름 미확인).
+  - webagent-dom 과제 글 = DOM 뒤 `Task:` 줄 (확인됨), 뒤에 `Previous actions:` JSON.
+  - peek `--fail-only` 는 action target 만 (평가값 · 다음 화면은 action 꼴이 아니어도 정상).
