@@ -11,7 +11,7 @@
     #    AZURE_GPT4o_API_BASE 가 있으면 인자 없이 그걸 쓴다 (주소 = <BASE>/openai/deployments/<MODEL>/chat/completions?api-version=…, 헤더 api-key)
     python scripts/stage3_judge.py ping                     # Azure 설정이면 이것만으로 확인
     #    사내 (12/17): portforward_gpt.sh 로 9090 을 연 뒤 proxy 를 붙여 부른다
-    #      https_proxy=http://127.0.0.1:9090 http_proxy=http://127.0.0.1:9090 python scripts/stage3_judge.py ping
+    #      12/30 부터 기본값: 환경에 https_proxy 가 없으면 --proxy http://127.0.0.1:9090 을 쓴다 (포트가 닫혀 있으면 바로 멈춤)
     #    아래는 OpenAI 식 gateway 일 때
     export OPENAI_API_KEY=...      # 키는 환경 변수로만. 인자 · 파일에 쓰지 않는다 (read -s OPENAI_API_KEY 로 넣으면 history 에도 안 남는다)
     export OPENAI_BASE_URL=https://<사내 gateway>/v1      # 또는 --url 로 전체 주소
@@ -408,6 +408,18 @@ def apply_api_env(a):
         a.base_url = a.base_url or env("OPENAI_BASE_URL", "https://api.openai.com/v1")
 
 
+def _check_proxy(px: str):
+    """proxy 가 이 컴퓨터 (127.0.0.1 · localhost) 인데 포트가 닫혀 있으면 바로 멈춘다 (요청마다 연결 거부가 나지 않게)."""
+    import socket
+    u = urllib.parse.urlparse(px)
+    if u.hostname not in ("127.0.0.1", "localhost") or not u.port:
+        return
+    try:
+        socket.create_connection((u.hostname, u.port), timeout=3).close()
+    except OSError:
+        raise SystemExit(f"proxy {px} 에 연결할 수 없습니다 — 사내에서는 portforward_gpt.sh 로 {u.port} 포트를 먼저 연다 (proxy 없이 부르려면 --no-proxy)")
+
+
 class Gateway:
     """API 를 부르는 곳. 사내 gateway 는 OpenAI 와 주소 · 키 헤더 · 인증서가 다를 수 있어 인자로 맞춘다 (값은 하영님이 사내에서 확인)."""
 
@@ -432,8 +444,17 @@ class Gateway:
             if hasattr(ssl, "VERIFY_X509_STRICT"):
                 ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT   # Python 3.13+ 기본값. 사내 proxy CA 는 이 엄격 검사에 걸리는 일이 많다 (확인은 그대로 함)
         handlers = [urllib.request.HTTPSHandler(context=ctx)] if ctx else []
+        self.proxy = None
         if a.no_proxy:                                     # 사내 주소인데 환경의 proxy 를 타면 막힌다
             handlers.append(urllib.request.ProxyHandler({}))
+        else:
+            # 12/30 하영님: 사내에서는 항상 portforward_gpt.sh 가 연 127.0.0.1:9090 proxy 를 붙여 불렀다. 환경 변수가 없으면 이것을 쓴다
+            # (--proxy 로 바꾸거나 --no-proxy 로 끈다. 환경의 https_proxy 가 있으면 그것이 먼저)
+            px = os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY") or getattr(a, "proxy", None)
+            if px:
+                self.proxy = px
+                handlers.append(urllib.request.ProxyHandler({"http": px, "https": px}))
+                _check_proxy(px)
         self.opener = urllib.request.build_opener(*handlers)
         self.timeout = a.timeout
 
@@ -443,7 +464,7 @@ class Gateway:
             return json.load(r)
 
     def shown(self) -> str:                                 # 로그용: 키는 가린다
-        return f"{self.url} headers={[k for k in self.headers]}"
+        return f"{self.url} headers={[k for k in self.headers]}" + (f" proxy={self.proxy}" if self.proxy else "")
 
 
 def body_of(req: dict, a) -> dict:
@@ -598,7 +619,7 @@ def cmd_ping(a):
     px = {} if a.no_proxy else getproxies()
     mask = lambda u: re.sub(r"//[^/@]*@", "//***@", u)
     print(f"Python {sys.version.split()[0]} · {ssl.OPENSSL_VERSION}")
-    print("proxy:", "안 씀 (--no-proxy)" if a.no_proxy else ("우회 (no_proxy 에 걸림)" if proxy_bypass(host) else mask(px.get("https", "없음"))))
+    print("proxy:", "안 씀 (--no-proxy)" if a.no_proxy else mask(gw.proxy or px.get("https", "없음")))
     if a.insecure:
         print("CA: 확인 안 함 (--insecure)")
     elif a.ca_bundle:
@@ -851,7 +872,8 @@ def add_gw_args(p):
     p.add_argument("--auth-prefix", default=None, help="키 앞 글자 (기본: azure 는 없음, 아니면 Bearer)")
     p.add_argument("--header", action="append", help="더 보낼 헤더 'Name: value' (비밀이 아닌 것만, 여러 번)")
     p.add_argument("--ca-bundle", default=os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("SSL_CERT_FILE"), help="사내 인증서 파일")
-    p.add_argument("--no-proxy", action="store_true", help="환경의 http(s)_proxy 를 쓰지 않음 (사내 주소)")
+    p.add_argument("--no-proxy", action="store_true", help="proxy 를 쓰지 않음 (환경 변수 · --proxy 모두)")
+    p.add_argument("--proxy", default="http://127.0.0.1:9090", help="환경에 https_proxy 가 없을 때 쓸 proxy (사내 기본: portforward_gpt.sh 의 127.0.0.1:9090). 끄려면 --no-proxy")
     p.add_argument("--insecure", action="store_true", help="TLS 인증서를 확인하지 않음 (self-signed certificate 오류가 나고 사내 인증서 파일이 없을 때만)")
     p.add_argument("--timeout", type=int, default=300)
 
