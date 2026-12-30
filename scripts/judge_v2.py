@@ -270,10 +270,94 @@ def rebuild_units(entry: dict, units_listed: list[dict]) -> tuple[list[dict], di
     return units, dict(rows_wanted=len(wanted), rows_found=len(rows))
 
 
+def dataset_requests(ds: str, L: list[dict], entry: dict, cfg: dict, per_dataset=None, seed=0, fresh=None):
+    """데이터셋 하나의 Judge 요청 (12/30: cmd_prepare 와 run_pipeline 이 같이 쓴다).
+    L = Rule 단위 목록. fresh = 같은 단위의 본문 (없으면 원본에서 다시 만든다 — prepare. 파이프라인은 Rule 이 만든 단위를 그대로 준다).
+    반환: (요청 목록 [finish 된 것], targets 줄 목록, coverage dict)."""
+    J = cfg["judge"]
+    targets = []
+    if per_dataset:   # 12/29: 데이터셋마다 trajectory N개 (episode 단위로 통째, 없으면 행 단위) — 나머지는 not_sampled 로 남김
+        key = lambda u: u.get("episode_uid") or u.get("source_uid") or u["step_uid"]
+        eps = sorted({key(u) for u in L})
+        pick = set(random.Random(f"{seed}:{ds}").sample(eps, min(per_dataset, len(eps))))
+        for u in L:
+            if key(u) not in pick:
+                targets.append(dict(step_uid=u["step_uid"], dataset=ds, state="not_sampled"))
+        n_ns = sum(key(u) not in pick for u in L)
+        L = [u for u in L if key(u) in pick]
+    else:
+        n_ns = 0
+    c = collections.Counter(targets=len(L))
+    if n_ns:
+        c["not_sampled"] = n_ns
+    if not L:
+        return [], targets, dict(dataset=ds, kind=None, **c)
+    kind = L[0]["kind"]
+    if kind == "S":
+        c["deferred_S"] = len(L)
+        targets += [dict(step_uid=u["step_uid"], dataset=ds, state="deferred_S") for u in L]
+        return [], targets, dict(dataset=ds, kind=kind, **c)
+    st = {}
+    if fresh is None:
+        try:
+            fresh, st = rebuild_units(entry, L)
+        except Exception as e:
+            c["read_error"] = len(L)
+            return [], targets, dict(dataset=ds, kind=kind, note=f"{type(e).__name__}: {e}"[:200], **c)
+    F = {u["step_uid"]: u for u in fresh}
+    ok = []
+    for u in L:
+        f = F.get(u["step_uid"])
+        state = "join_missing" if f is None else "join_hash_mismatch" if f["input_hash"] != u["input_hash"] else \
+            "pre_input_hold" if f.get("hold") else "ok"
+        c[state] += 1
+        targets.append(dict(step_uid=u["step_uid"], dataset=ds, state=state, input_hash=u["input_hash"]))
+        if state == "ok":
+            ok.append(f)
+    ctx = eu.context(ds, entry)
+    reqs = []
+    if kind == "E":
+        reqs = [e_request(u, cfg) for u in ok]
+    else:
+        eps = collections.defaultdict(list)
+        for u in ok:
+            u["_scale"] = ctx.get("value_scale")
+            eps[u["episode_uid"] or u["step_uid"]].append(u)
+        for ep, U in eps.items():
+            U.sort(key=lambda u: (u["step_index"] if u.get("step_index") is not None else 1e9, u.get("sub") or 0))
+            nxt = {U[k]["step_uid"]: U[k + 1].get("obs") for k in range(len(U) - 1)}
+            W = list(windows(U, J["window"]["max_steps"], J["window"]["overlap"]))
+            for cx, part in W:
+                rq = t_request(part, cx, len(U) > 1 and len(W) == 1, cfg, next_obs=nxt)
+                rq["episode_uid"] = U[0]["episode_uid"] if len(U) > 1 else None
+                rq["windowed"] = len(W) > 1
+                reqs.append(rq)
+    done = []
+    for rq in reqs:
+        rq = finish(rq, cfg)
+        rq["dataset"] = ds          # 기록용 (메시지에는 없음)
+        if rq["chars"] > J["budget"]["request_chars"]:
+            rq["over_budget"] = True
+        done.append(rq)
+    return done, targets, dict(dataset=ds, kind=kind, **st, **c)
+
+
+def keep_new(reqs: list[dict], cov: dict, seen_uids: set) -> list[dict]:
+    """같은 uid (같은 입력 · prompt) 는 한 번만. coverage 에 요청 수 · 단위 수를 더한다."""
+    out = []
+    for rq in reqs:
+        if rq["uid"] in seen_uids:
+            continue
+        seen_uids.add(rq["uid"])
+        out.append(rq)
+        cov["requests"] = cov.get("requests", 0) + 1
+        cov["units_requested"] = cov.get("units_requested", 0) + len(rq["units"])
+    return out
+
+
 def cmd_prepare(a):
     cfg = rv.load_config(a.config)
     rr.load_adapters(candidates=a.candidates)
-    J = cfg["judge"]
     g = json.loads(a.stage1.read_text())
     listed = collections.defaultdict(list)
     for u in read_jsonl(a.rule / "units.jsonl"):
@@ -294,76 +378,15 @@ def cmd_prepare(a):
         for ds, L in listed.items():
             if (only and ds not in only) or ds in excl:
                 continue
-            if a.per_dataset:   # 12/29: 데이터셋마다 trajectory N개 (episode 단위로 통째, 없으면 행 단위) — 나머지는 not_sampled 로 남김
-                key = lambda u: u.get("episode_uid") or u.get("source_uid") or u["step_uid"]
-                eps = sorted({key(u) for u in L})
-                pick = set(random.Random(f"{a.seed}:{ds}").sample(eps, min(a.per_dataset, len(eps))))
-                for u in L:
-                    if key(u) not in pick:
-                        ft.write(json.dumps(dict(step_uid=u["step_uid"], dataset=ds, state="not_sampled"), ensure_ascii=False) + "\n")
-                n_ns = sum(key(u) not in pick for u in L)
-                L = [u for u in L if key(u) in pick]
-            else:
-                n_ns = 0
             v = g.get(ds) or {}
             entry = dict(id=ds, path=v.get("path"), split=v.get("split"), category=v.get("category"))
-            c = collections.Counter(targets=len(L))
-            if n_ns:
-                c["not_sampled"] = n_ns
-            kind = L[0]["kind"]
-            if kind == "S":
-                c["deferred_S"] = len(L)
-                cov.append(dict(dataset=ds, kind=kind, **c))
-                for u in L:
-                    ft.write(json.dumps(dict(step_uid=u["step_uid"], dataset=ds, state="deferred_S"), ensure_ascii=False) + "\n")
-                continue
-            try:
-                fresh, st = rebuild_units(entry, L)
-            except Exception as e:
-                c["read_error"] = len(L)
-                cov.append(dict(dataset=ds, kind=kind, note=f"{type(e).__name__}: {e}"[:200], **c))
-                continue
-            F = {u["step_uid"]: u for u in fresh}
-            ok = []
-            for u in L:
-                f = F.get(u["step_uid"])
-                state = "join_missing" if f is None else "join_hash_mismatch" if f["input_hash"] != u["input_hash"] else \
-                    "pre_input_hold" if f.get("hold") else "ok"
-                c[state] += 1
-                ft.write(json.dumps(dict(step_uid=u["step_uid"], dataset=ds, state=state, input_hash=u["input_hash"]), ensure_ascii=False) + "\n")
-                if state == "ok":
-                    ok.append(f)
-            ctx = eu.context(ds, entry)
-            reqs = []
-            if kind == "E":
-                reqs = [e_request(u, cfg) for u in ok]
-            else:
-                eps = collections.defaultdict(list)
-                for u in ok:
-                    u["_scale"] = ctx.get("value_scale")
-                    eps[u["episode_uid"] or u["step_uid"]].append(u)
-                for ep, U in eps.items():
-                    U.sort(key=lambda u: (u["step_index"] if u.get("step_index") is not None else 1e9, u.get("sub") or 0))
-                    nxt = {U[k]["step_uid"]: U[k + 1].get("obs") for k in range(len(U) - 1)}
-                    W = list(windows(U, J["window"]["max_steps"], J["window"]["overlap"]))
-                    for cx, part in W:
-                        rq = t_request(part, cx, len(U) > 1 and len(W) == 1, cfg, next_obs=nxt)
-                        rq["episode_uid"] = U[0]["episode_uid"] if len(U) > 1 else None
-                        rq["windowed"] = len(W) > 1
-                        reqs.append(rq)
-            for rq in reqs:
-                rq = finish(rq, cfg)
-                rq["dataset"] = ds          # 기록용 (메시지에는 없음)
-                if rq["chars"] > J["budget"]["request_chars"]:
-                    rq["over_budget"] = True
-                if rq["uid"] in seen_uids:
-                    continue
-                seen_uids.add(rq["uid"])
+            reqs, tg, c = dataset_requests(ds, L, entry, cfg, a.per_dataset, a.seed)
+            for t in tg:
+                ft.write(json.dumps(t, ensure_ascii=False) + "\n")
+            for rq in keep_new(reqs, c, seen_uids):
                 fr.write(json.dumps(rq, ensure_ascii=False) + "\n")
                 n_req += 1
-                c["requests"] += 1
-                c["units_requested"] += len(rq["units"])
-            cov.append(dict(dataset=ds, kind=kind, **st, **c))
+            cov.append(c)
     # 같은 uid 의 예전 응답 재사용 (같은 입력 · prompt · 설정)
     if reuse:
         with open(a.out / "responses.jsonl", "a", encoding="utf-8") as fo:

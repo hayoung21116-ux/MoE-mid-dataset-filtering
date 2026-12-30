@@ -42,6 +42,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 | 파일 | 역할 |
 |---|---|
+| **`run_pipeline.py`** | **한 명령으로 Rule → Judge (12/30)**. 데이터셋마다 원본 한 번 읽기 → Rule · Judge 요청 → 바로 API. `--max-requests` 상한 · `--no-call` · `--mock` · `--resume` · `--reuse`. 끝나면 Judge score · rule_check · judge_check |
 | `stage1_dataset_gates.py` | Stage 1 CLI. 데이터셋 gate → `stage1_gates.json` |
 | `data_loader.py` | 폴더 훑기 · 형식별 행 읽기 · 실행 폴더 이름 |
 | `dataset_types.py` · `dataset_types.csv` | 유형 T/E/S/X · target_type · 입력 파일 · 행 필터 |
@@ -83,7 +84,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 3. 지금 상태 (2026-12-28)
 
-**12/30:** Judge 시험 p20e 까지 마침 (graded 86%). 코드 리팩터링으로 실행 경로 파일만 남김 (2절). 다음은 전체 Rule 실행 → Judge 전체 규모 · 예산 결정.
+**12/30:** Judge 시험 p20e 까지 마침 (graded 86%). 코드 리팩터링으로 실행 경로 파일만 남김 (2절). `run_pipeline.py` 로 Rule · Judge 를 한 명령으로. 다음은 사내에서 전체 실행 (먼저 `--no-call` 로 요청 수 확인 → 예산 정하고 `--max-requests`).
 
 - **사내 adapter-check (12/29 밤):** T valid 52 · partial 4 · failed 2, E valid 20 (전부), S 18 · 1. 남은 T: WPRM · lamshiu (failed, 유형 결정 대기), WebCoT obs 79% (planner 차례, 정상), psai obs 20% (event 안 tree 드묾), isaiahbjork mind2web obs 0% (관찰 없음, S 후보), mind2web-utg instruction 0% (과제 없음). 다음 = Rule v2 → Judge prepare → mock → score → cross_v2 사내 실행.
 - **join 세 가지 (12/29 저녁):** 키 (webchain traces), 같은 폴더 json (Reduced-A11y metadata), 같은 압축 안 파일 (WebSRC 페이지 html). 모두 data_files → row_filter 로 실려 읽기 경로 공통. pytest 88.
@@ -161,7 +162,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 5. 이 세션에서 시험하는 법
 
-12/30 리팩터링으로 `tests/` 와 시험용 가짜 폴더 도구 (`make_test_root.py`) 를 지웠다. 지금은 `python -m py_compile scripts/*.py` 와
+12/30 리팩터링으로 `tests/` 와 시험용 가짜 폴더 도구 (`make_test_root.py`) 를 지웠다. run_pipeline 을 만들 때는 f3ebeca 의 tests 를 scratchpad 로 꺼내 지운 모듈과 함께 돌렸다 (109 + 파이프라인 = 따로 돌린 결과와 같은지 3개, 112 passed). 지금은 `python -m py_compile scripts/*.py` 와
 각 CLI `--help` 로만 확인하고, 동작 확인은 사내 로그로 한다. 지우기 직전 tests 는 git 기록 (커밋 f3ebeca) 에 있다
 (지운 뒤 코드에 그대로 돌리면 95 passed, 실패 2 는 지운 파일을 참조하는 것).
 

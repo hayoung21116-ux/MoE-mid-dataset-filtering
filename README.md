@@ -2,6 +2,19 @@
 
 MoE mid-training 데이터 (browser-use · GUI agent trajectory) 필터링 코드. 12/30 리팩터링으로 전체 실행에 필요한 파일만 남겼다.
 
+**한 번에 (12/30~, 권장):** Rule 과 Judge 를 데이터셋마다 이어서 돈다. 원본은 한 번만 읽고, Rule 이 끝난 데이터셋의 Judge 요청은 바로 API 로 간다.
+
+```bash
+python scripts/run_pipeline.py --stage1 <stage1_gates.json> --out runs/<이름> --candidates --workers 6 \
+    --api-type azure --judge-workers 4 --max-tokens 8000 --max-requests <예산 상한> [--reuse <예전 responses.jsonl>]
+```
+
+- `--max-requests` 가 없으면 API 로 보내지 않는다 (예산 상한). 다 쓰면 보내기만 멈추고, 남은 요청은 `stage3_judge.py call` 로 이어서.
+- `--no-call` 요청 수만 보기 · `--no-judge` Rule 만 · `--mock good` 과금 없는 시험 · `--resume` 같은 폴더로 다시 (받은 답은 다시 안 보냄)
+- 출력: `<out>/rule/` · `<out>/judge/` · `rule_check.md` · `judge_check.md` · `pipeline.log`
+
+**단계별로 (예전 방식, 그대로 쓸 수 있음):**
+
 | 단계 | 명령 | 출력 |
 |---|---|---|
 | Stage 1 데이터셋 gate | `python scripts/stage1_dataset_gates.py --data-root <데이터 폴더>` | `runs/<실행>/stage1/stage1_gates.json` |

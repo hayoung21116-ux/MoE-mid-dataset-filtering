@@ -460,27 +460,9 @@ def body_of(req: dict, a) -> dict:
     return b
 
 
-def cmd_call(a):
-    setup_logging(a.requests.parent / "call.log")
-    key = os.environ.get(a.key_env)
-    if not key and not a.dry_run:
-        raise SystemExit(f"환경 변수 {a.key_env} 에 API 키가 없습니다 (키는 인자 · 파일에 쓰지 않는다)")
-    out = a.out or a.requests.parent / "responses.jsonl"
-    skip = done_uids(out)
-    reqs = [r for r in read_jsonl(a.requests) if r["uid"] not in skip]
-    if a.shuffle:
-        random.Random(0).shuffle(reqs)
-    if a.limit:
-        reqs = reqs[:a.limit]
-    gw = Gateway(a, key)
-    log.info("call: %s → %s (%d행, 이미 받음 %d) model=%s workers=%d rpm=%s", a.requests, gw.shown(), len(reqs), len(skip), a.model, a.workers, a.rpm or "-")
-    if a.dry_run:
-        if reqs:
-            print(json.dumps(body_of(reqs[0], a), ensure_ascii=False, indent=1)[:6000])
-        return
+def make_one(a, gw):
+    """요청 하나를 보내는 함수 (재시도 · --rpm 간격 포함). cmd_call 과 run_pipeline 이 같이 쓴다 (12/30)."""
     lock, gap, last = threading.Lock(), (60.0 / a.rpm if a.rpm else 0.0), [0.0]
-    n_ok, n_err, usage = [0], [0], collections.Counter()
-    fout = out.open("a", encoding="utf-8")
 
     def one(req):
         for attempt in range(a.retries + 1):
@@ -504,6 +486,31 @@ def cmd_call(a):
                 msg = f"{type(e).__name__}: {e}"[:300]
             time.sleep(min(60, 2 ** attempt + random.random()))
         return dict(uid=req["uid"], error=msg)
+
+    return one
+
+
+def cmd_call(a):
+    setup_logging(a.requests.parent / "call.log")
+    key = os.environ.get(a.key_env)
+    if not key and not a.dry_run:
+        raise SystemExit(f"환경 변수 {a.key_env} 에 API 키가 없습니다 (키는 인자 · 파일에 쓰지 않는다)")
+    out = a.out or a.requests.parent / "responses.jsonl"
+    skip = done_uids(out)
+    reqs = [r for r in read_jsonl(a.requests) if r["uid"] not in skip]
+    if a.shuffle:
+        random.Random(0).shuffle(reqs)
+    if a.limit:
+        reqs = reqs[:a.limit]
+    gw = Gateway(a, key)
+    log.info("call: %s → %s (%d행, 이미 받음 %d) model=%s workers=%d rpm=%s", a.requests, gw.shown(), len(reqs), len(skip), a.model, a.workers, a.rpm or "-")
+    if a.dry_run:
+        if reqs:
+            print(json.dumps(body_of(reqs[0], a), ensure_ascii=False, indent=1)[:6000])
+        return
+    n_ok, n_err, usage = [0], [0], collections.Counter()
+    fout = out.open("a", encoding="utf-8")
+    one = make_one(a, gw)
 
     n_left_all = sum(1 for r in read_jsonl(a.requests) if r["uid"] not in skip)   # --limit 밖까지 포함한 남은 행
     t0 = last_log = time.time()
@@ -796,6 +803,31 @@ def cmd_compare(a):
 
 
 # --------------------------------------------------------------------------- 명령
+def add_api_args(p):
+    p.add_argument("--model", default=None, help="모델 이름. Azure 면 deployment 이름 (기본: Azure 는 $AZURE_API_MODEL, 아니면 gpt-6)")
+    p.add_argument("--api-type", default=os.environ.get("API_TYPE", "openai"), choices=["openai", "azure"],
+                   help="azure 면 ~/.bashrc 의 AZURE_* 환경 변수를 쓴다 (기본: 환경 변수 API_TYPE)")
+    p.add_argument("--max-tokens", type=int, default=4000, help="max_completion_tokens (추론 모델은 생각 token 도 여기서 씀)")
+    p.add_argument("--temperature", type=float, default=None, help="안 주면 보내지 않음 (모델 기본값)")
+    p.add_argument("--reasoning-effort", default=None, help="안 주면 보내지 않음 (low · medium · high)")
+    p.add_argument("--no-json-mode", dest="json_mode", action="store_false", help="response_format=json_object 를 보내지 않음")
+    p.add_argument("--extra-body", default=None, help="요청 body 에 더할 JSON (예: '{\"seed\": 1}')")
+
+def add_gw_args(p):
+    p.add_argument("--base-url", default=None,
+                   help="openai: <base-url>/chat/completions (기본 $OPENAI_BASE_URL). azure: <base-url>/openai/deployments/<model>/chat/completions (기본 $AZURE_GPT4o_API_BASE)")
+    p.add_argument("--url", default=os.environ.get("JUDGE_URL"), help="전체 주소를 그대로 쓸 때 (--base-url 무시). 환경 변수 JUDGE_URL 로도")
+    p.add_argument("--api-version", default=None, help="?api-version= 값 (azure 기본 $AZURE_API_VERSION)")
+    p.add_argument("--key-env", default=None, help="API 키가 든 환경 변수 이름 (기본: azure 는 AZURE_GPT4o_API_KEY, 아니면 OPENAI_API_KEY)")
+    p.add_argument("--auth-header", default=None, help="키를 넣는 헤더 (기본: azure 는 api-key, 아니면 Authorization)")
+    p.add_argument("--auth-prefix", default=None, help="키 앞 글자 (기본: azure 는 없음, 아니면 Bearer)")
+    p.add_argument("--header", action="append", help="더 보낼 헤더 'Name: value' (비밀이 아닌 것만, 여러 번)")
+    p.add_argument("--ca-bundle", default=os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("SSL_CERT_FILE"), help="사내 인증서 파일")
+    p.add_argument("--no-proxy", action="store_true", help="환경의 http(s)_proxy 를 쓰지 않음 (사내 주소)")
+    p.add_argument("--insecure", action="store_true", help="TLS 인증서를 확인하지 않음 (self-signed certificate 오류가 나고 사내 인증서 파일이 없을 때만)")
+    p.add_argument("--timeout", type=int, default=300)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd")
@@ -809,29 +841,7 @@ def main(argv=None):
     p.add_argument("--limit", type=int, default=0, help="시험용: 데이터셋마다 앞 N개 후보만")
     p.add_argument("--nice", type=int, default=10)
 
-    def api_args(p):
-        p.add_argument("--model", default=None, help="모델 이름. Azure 면 deployment 이름 (기본: Azure 는 $AZURE_API_MODEL, 아니면 gpt-6)")
-        p.add_argument("--api-type", default=os.environ.get("API_TYPE", "openai"), choices=["openai", "azure"],
-                       help="azure 면 ~/.bashrc 의 AZURE_* 환경 변수를 쓴다 (기본: 환경 변수 API_TYPE)")
-        p.add_argument("--max-tokens", type=int, default=4000, help="max_completion_tokens (추론 모델은 생각 token 도 여기서 씀)")
-        p.add_argument("--temperature", type=float, default=None, help="안 주면 보내지 않음 (모델 기본값)")
-        p.add_argument("--reasoning-effort", default=None, help="안 주면 보내지 않음 (low · medium · high)")
-        p.add_argument("--no-json-mode", dest="json_mode", action="store_false", help="response_format=json_object 를 보내지 않음")
-        p.add_argument("--extra-body", default=None, help="요청 body 에 더할 JSON (예: '{\"seed\": 1}')")
-
-    def gw_args(p):
-        p.add_argument("--base-url", default=None,
-                       help="openai: <base-url>/chat/completions (기본 $OPENAI_BASE_URL). azure: <base-url>/openai/deployments/<model>/chat/completions (기본 $AZURE_GPT4o_API_BASE)")
-        p.add_argument("--url", default=os.environ.get("JUDGE_URL"), help="전체 주소를 그대로 쓸 때 (--base-url 무시). 환경 변수 JUDGE_URL 로도")
-        p.add_argument("--api-version", default=None, help="?api-version= 값 (azure 기본 $AZURE_API_VERSION)")
-        p.add_argument("--key-env", default=None, help="API 키가 든 환경 변수 이름 (기본: azure 는 AZURE_GPT4o_API_KEY, 아니면 OPENAI_API_KEY)")
-        p.add_argument("--auth-header", default=None, help="키를 넣는 헤더 (기본: azure 는 api-key, 아니면 Authorization)")
-        p.add_argument("--auth-prefix", default=None, help="키 앞 글자 (기본: azure 는 없음, 아니면 Bearer)")
-        p.add_argument("--header", action="append", help="더 보낼 헤더 'Name: value' (비밀이 아닌 것만, 여러 번)")
-        p.add_argument("--ca-bundle", default=os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("SSL_CERT_FILE"), help="사내 인증서 파일")
-        p.add_argument("--no-proxy", action="store_true", help="환경의 http(s)_proxy 를 쓰지 않음 (사내 주소)")
-        p.add_argument("--insecure", action="store_true", help="TLS 인증서를 확인하지 않음 (self-signed certificate 오류가 나고 사내 인증서 파일이 없을 때만)")
-        p.add_argument("--timeout", type=int, default=300)
+    api_args, gw_args = add_api_args, add_gw_args
 
     p = sub.add_parser("ping", help="gateway 에 짧은 요청 하나 (주소 · 키 · 모델 확인)")
     gw_args(p)

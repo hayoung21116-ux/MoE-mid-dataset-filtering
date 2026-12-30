@@ -269,3 +269,5 @@
 - [ ] 나중: GUI-360 보류 단위는 이미지를 보는 Judge 로.
 - [x] 코드 리팩터링: 실행 경로 파일만 남김 (12/30 끝남)
 - [ ] (선택) stage3_judge 의 v1 의존 (stage3_pick · stage3_traj) 정리 — 하영님이 12/30 에 보류
+- [x] run_pipeline.py: Rule · Judge 한 명령 (12/30 끝남)
+- [ ] **사내:** run_pipeline 전체 실행 — 먼저 `--no-call` 로 요청 수 · 글자 수 확인 → 예산 정하고 `--max-requests` 로 다시 (`--resume`).

@@ -631,25 +631,28 @@ def _score_one(item):
     if ctx["type"] in ("X", "pending"):
         M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"not_scored": 1}, route=ctx["type"],
                             note="범위 밖 (X)" if ctx["type"] == "X" else "분류 보류")))
-        return ds, (S, E, U, M), None
+        return ds, (S, E, U, M), None, None
     if ctx["type"] in ("T", dty.UNCLASSIFIED) and not ctx["supported"]:
         M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"hold_adapter": 1}, route="hold_adapter",
                             note="T 인데 adapter 없음 → 평가 보류 (N 규칙으로 대신 채점하지 않음)")))
-        return ds, (S, E, U, M), None
+        return ds, (S, E, U, M), None, None
     if not entry["path"] or not Path(entry["path"]).exists():
         M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"missing_files": 1}, note="폴더 없음")))
-        return ds, (S, E, U, M), None
+        return ds, (S, E, U, M), None, None
     try:
         LD = load_rows(entry, a.limit, a.sample, a.seed, a.scan_cap)
     except Exception as e:
         M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"read_error": 1}, note=f"{type(e).__name__}: {e}"[:300])))
-        return ds, (S, E, U, M), (logging.WARNING, "[%s] 읽기 실패: %s", ds, e)
+        return ds, (S, E, U, M), None, (logging.WARNING, "[%s] 읽기 실패: %s", ds, e)
     t1 = time.time()
     _, units = eu.build(entry, LD["split"], LD["rows"], LD["locs"])
     loc_ix = {l: LD["row_idx"][i] for i, l in enumerate(LD["locs"])}
     for u in units:
         u["row_idx"] = loc_ix.get((u["src_file"], u["src_pos"]))
     t2 = time.time()
+    extra = None
+    if _W.get("judge_hook"):   # 12/30 run_pipeline: 같은 단위로 Judge 요청도 (원본을 다시 읽지 않음). 규칙보다 먼저 = prepare 가 다시 만든 단위와 같은 상태
+        extra = _W["judge_hook"](ds, entry, units)
     recs, eps = evaluate(ctx, units, cfg, complete_episodes=not a.sample)
     t3 = time.time()
     S += [dumps(r) for r in recs]
@@ -658,7 +661,7 @@ def _score_one(item):
     sm = dataset_summary(ctx, recs, eps, dict(split=LD["split"], mode=LD["mode"], input=LD["input"], source_rows=len(LD["rows"]),
                                               seconds=dict(read=round(t1 - t0, 1), build=round(t2 - t1, 1), rules=round(t3 - t2, 1))))
     M.append(json.dumps(sm, ensure_ascii=False))
-    return ds, (S, E, U, M), (logging.INFO, "[%s] %s · 원본 %d → 단위 %d · %s · 보류 %d · episode %d · %.1fs (읽기 %.0f · 단위 %.0f · 규칙 %.0f)", ds, ctx["type"],
+    return ds, (S, E, U, M), extra, (logging.INFO, "[%s] %s · 원본 %d → 단위 %d · %s · 보류 %d · episode %d · %.1fs (읽기 %.0f · 단위 %.0f · 규칙 %.0f)", ds, ctx["type"],
                               len(LD["rows"]), len(recs), " ".join(f"{k}{v}" for k, v in sm["grades"].items()), sm["status"].get("hold", 0), len(eps),
                               time.time() - t0, t1 - t0, t2 - t1, t3 - t2)
 
@@ -692,7 +695,7 @@ def cmd_score(a):
         results = pool.imap(_score_one, todo)
     else:
         pool, results = None, map(_score_one, todo)
-    for ds, lines, msg in results:
+    for ds, lines, extra, msg in results:
         for f, L in zip((fs, fe, fu, fsum), lines):
             for x in L:
                 f.write(x + "\n")
@@ -700,6 +703,8 @@ def cmd_score(a):
             f.flush()
         if msg:
             log.log(msg[0], *msg[1:])
+        if _W.get("on_dataset"):   # 12/30 run_pipeline: 데이터셋이 끝날 때마다 (Rule 파일을 쓴 뒤) Judge 요청을 넘긴다
+            _W["on_dataset"](ds, extra)
     if pool:
         pool.close()
         pool.join()

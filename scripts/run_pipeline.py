@@ -1,0 +1,245 @@
+"""한 명령으로 Rule v2 → Judge v2 (12/30 하영님 요청: Stage 2 · 3 을 따로 돌리는 것이 비효율적이고 설명하기 어려움).
+
+데이터셋마다:
+  1. 원본을 한 번 읽어 단위를 만든다 (rules_v2 와 같은 코드, --workers 로 데이터셋 병렬).
+  2. 같은 단위로 Judge 요청을 만든다. 예전처럼 judge_v2 prepare 가 원본을 다시 읽지 않으니 hash 가 어긋날 일이 없다.
+  3. Rule 결과를 쓰고, 요청은 바로 API 로 보낸다 (--judge-workers). 그동안 다른 데이터셋의 Rule 은 계속 돈다.
+끝나면 Judge 점수 (judge_v2 score) · rule_check.md · judge_check.md 까지 만든다.
+
+출력 (--out 하나에 모두):
+  <out>/rule/   rule_steps · rule_episodes · units · rule_summary · rule_v2.log   (rules_v2 score 와 같은 형식)
+  <out>/judge/  requests · targets · responses · prepare_coverage · judge_units · judge_episodes   (judge_v2 와 같은 형식)
+  <out>/rule_check.md · judge_check.md · pipeline.log
+
+예산: 요청은 Rule 과 함께 만들어지므로 시작할 때 전체 수를 모른다. 그래서 --max-requests (API 로 보낼 최대 요청 수) 가
+반드시 있어야 보낸다. 다 쓰면 보내기만 멈추고 Rule · 요청 만들기는 끝까지 간다. 남은 요청은
+`stage3_judge.py call --requests <out>/judge/requests.jsonl` 로 이어서 보낸다 (이미 받은 uid 는 건너뜀).
+
+  python scripts/run_pipeline.py --stage1 <stage1_gates.json> --out runs/<이름> --candidates --workers 6 \\
+      --api-type azure --judge-workers 4 --max-tokens 8000 --max-requests 5000 [--reuse <예전 responses.jsonl>]
+  --no-judge   Rule 만 (rules_v2 score 와 같음)
+  --no-call    요청까지만 만들고 보내지 않음 (수 · token 을 먼저 보고 싶을 때)
+  --mock good  API 대신 가짜 답 (시험용, 과금 없음)
+  --resume     같은 --out 으로 다시: Rule 은 다시 돌리고, 이미 받은 Judge 답은 다시 보내지 않는다
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import concurrent.futures as cf
+import json
+import logging
+import os
+import random
+import threading
+import time
+from pathlib import Path
+
+import judge_check
+import judge_v2 as jv
+import rule_check
+import rules_v2 as rv
+import stage3_judge as s3
+
+plog = logging.getLogger("pipeline")
+
+
+class JudgeRun:
+    """Judge 쪽 상태. hook 은 Rule 자식 프로세스에서, on_dataset · 응답 처리는 부모 프로세스에서 돈다."""
+
+    def __init__(self, a, cfg, jdir: Path):
+        self.a, self.cfg, self.dir = a, cfg, jdir
+        jdir.mkdir(parents=True, exist_ok=True)
+        self.excl = set(cfg["judge"].get("exclude_datasets") or []) | {x.strip() for x in (a.judge_exclude or "").split(",") if x.strip()}
+        self.resp_path = jdir / "responses.jsonl"
+        self.done = s3.done_uids(self.resp_path)          # --resume: 이미 받은 답
+        self.reuse = {}
+        for p in a.reuse or []:
+            for r in jv.read_jsonl(p):
+                if r.get("content") and not r.get("error"):
+                    self.reuse[r["uid"]] = r
+        self.fr = open(jdir / "requests.jsonl", "w", encoding="utf-8")
+        self.ft = open(jdir / "targets.jsonl", "w", encoding="utf-8")
+        self.fo = open(self.resp_path, "a", encoding="utf-8")
+        self.lock = threading.Lock()
+        self.seen: set = set()
+        self.cov: list = []
+        self.n = collections.Counter()      # requests · reused · already · sent · ok · err · unsent · datasets
+        self.usage = collections.Counter()
+        self.t0 = self.last_log = time.time()
+        self.calling = not (a.no_call or a.no_judge)
+        self.ex = None
+        self.one = None
+        if self.calling and not a.mock:
+            s3.apply_api_env(a)
+            key = os.environ.get(a.key_env)
+            if not key:
+                raise SystemExit(f"환경 변수 {a.key_env} 에 API 키가 없습니다 (키는 인자 · 파일에 쓰지 않는다)")
+            gw = s3.Gateway(a, key)
+            self.one = s3.make_one(a, gw)
+            plog.info("Judge API: %s model=%s workers=%d 상한 %d 요청", gw.shown(), a.model, a.judge_workers, a.max_requests)
+        elif self.calling:
+            rng = random.Random(0)
+            self.one = lambda rq: dict(uid=rq["uid"], content=jv.mock_answer(rq, a.mock, rng), finish="stop", model="mock")
+
+    # ---- Rule 자식 프로세스에서 (fork 로 받은 상태만 읽는다)
+    def hook(self, ds: str, entry: dict, units: list[dict]):
+        if ds in self.excl:
+            return dict(excluded=True)
+        reqs, tg, cov = jv.dataset_requests(ds, units, entry, self.cfg, self.a.judge_per_dataset, self.a.judge_seed,
+                                             fresh=[dict(u) for u in units])   # 얕은 복사: Judge 가 붙이는 _scale 이 Rule 의 units.jsonl 에 새지 않게
+        return dict(reqs=reqs, targets=tg, cov=cov)
+
+    # ---- 부모 프로세스: 데이터셋 하나가 끝날 때마다
+    def on_dataset(self, ds: str, extra):
+        if not extra or extra.get("excluded"):
+            return
+        for t in extra["targets"]:
+            self.ft.write(json.dumps(t, ensure_ascii=False) + "\n")
+        self.ft.flush()
+        new = jv.keep_new(extra["reqs"], extra["cov"], self.seen)
+        self.cov.append(extra["cov"])
+        self.n["datasets"] += 1
+        for rq in new:
+            self.fr.write(json.dumps(rq, ensure_ascii=False) + "\n")
+            self.n["requests"] += 1
+            if rq["uid"] in self.done:
+                self.n["already"] += 1
+            elif rq["uid"] in self.reuse:
+                self.write(dict(self.reuse[rq["uid"]], reused=True))
+                self.done.add(rq["uid"])
+                self.n["reused"] += 1
+            elif not self.calling:
+                self.n["unsent"] += 1
+            elif not self.a.mock and self.n["sent"] >= self.a.max_requests:
+                if not self.n["unsent"]:
+                    plog.warning("Judge: 상한 %d 요청에 닿음 — 이제부터 요청은 만들기만 하고 보내지 않는다", self.a.max_requests)
+                self.n["unsent"] += 1
+            else:
+                self.n["sent"] += 1
+                if self.ex is None:
+                    self.ex = cf.ThreadPoolExecutor(self.a.judge_workers)
+                self.ex.submit(self.send, rq).add_done_callback(self.failed)
+        self.fr.flush()
+        self.progress()
+
+    def send(self, rq):
+        res = self.one(rq)
+        res.update(prompt_version=rq.get("prompt_version"), at=time.strftime("%Y-%m-%dT%H:%M:%S"))
+        self.write(res)
+        with self.lock:
+            if res.get("error"):
+                self.n["err"] += 1
+                if self.n["err"] <= 5:
+                    plog.warning("%s: %s", res["uid"], res["error"])
+            else:
+                self.n["ok"] += 1
+                self.usage.update({k: v for k, v in (res.get("usage") or {}).items() if isinstance(v, int)})
+        self.progress()
+
+    @staticmethod
+    def failed(fu):
+        if fu.exception():
+            plog.error("Judge 보내기 오류: %r", fu.exception())
+
+    def write(self, r: dict):
+        with self.lock:
+            self.fo.write(json.dumps(r, ensure_ascii=False) + "\n")
+            self.fo.flush()
+
+    def progress(self, final=False):
+        if not final and time.time() - self.last_log < self.a.progress:
+            return
+        self.last_log = time.time()
+        n = self.n
+        plog.info("Judge: 데이터셋 %d · 요청 %d (재사용 %d · 이미 받음 %d · 보냄 %d%s · 안 보냄 %d) · 응답 성공 %d · 실패 %d · token 입력 %s 출력 %s · 경과 %.0f분",
+                  n["datasets"], n["requests"], n["reused"], n["already"], n["sent"],
+                  f"/{self.a.max_requests}" if self.calling and not self.a.mock else "", n["unsent"], n["ok"], n["err"],
+                  f"{self.usage['prompt_tokens']:,}", f"{self.usage['completion_tokens']:,}", (time.time() - self.t0) / 60)
+
+    def close(self):
+        if self.ex:
+            plog.info("Rule 끝. 남은 Judge 응답을 기다림 …")
+            self.ex.shutdown(wait=True)
+        for f in (self.fr, self.ft, self.fo):
+            f.close()
+        with open(self.dir / "prepare_coverage.jsonl", "w", encoding="utf-8") as f:
+            for x in self.cov:
+                f.write(json.dumps(x, ensure_ascii=False) + "\n")
+        (self.dir / "eval_config.snapshot.json").write_text(json.dumps(self.cfg, ensure_ascii=False, indent=1), encoding="utf-8")
+        self.progress(final=True)
+        if self.n["unsent"]:
+            plog.warning("보내지 않은 요청 %d개 → 이어서: python scripts/stage3_judge.py call --requests %s --api-type %s --workers %d --max-tokens %d",
+                         self.n["unsent"], self.dir / "requests.jsonl", self.a.api_type, self.a.judge_workers, self.a.max_tokens)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--stage1", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True, help="새 폴더 (rule/ · judge/ · 점검 md 가 여기에)")
+    p.add_argument("--resume", action="store_true", help="같은 --out 으로 다시: Rule 은 다시, 이미 받은 Judge 답은 다시 보내지 않음")
+    p.add_argument("--config", type=Path)
+    p.add_argument("--types", type=Path)
+    p.add_argument("--only", help="이 데이터셋만 (쉼표)")
+    p.add_argument("--candidates", action="store_true", help="검증 전 후보 adapter 도 씀")
+    p.add_argument("--include-excluded", action="store_true")
+    p.add_argument("--workers", type=int, default=1, help="Rule: 데이터셋을 동시에 몇 개 (프로세스)")
+    p.add_argument("--limit", type=int, help="Rule: 데이터셋마다 앞 N행 (시험용)")
+    p.add_argument("--sample", type=int, help="Rule: 데이터셋마다 표본 N행 (없으면 전체)")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--scan-cap", type=int, default=200_000)
+    g = p.add_argument_group("Judge")
+    g.add_argument("--no-judge", action="store_true", help="Rule 만")
+    g.add_argument("--no-call", action="store_true", help="요청까지만 만들고 보내지 않음")
+    g.add_argument("--mock", choices=("good", "random", "malformed"), help="API 대신 가짜 답 (시험용, 과금 없음)")
+    g.add_argument("--max-requests", type=int, help="API 로 보낼 최대 요청 수 (보낼 때 필수). 재사용 · 이미 받은 답은 세지 않음")
+    g.add_argument("--judge-workers", type=int, default=4, help="동시 API 요청 수")
+    g.add_argument("--judge-per-dataset", type=int, help="데이터셋마다 trajectory N개만 판정 (없으면 전체)")
+    g.add_argument("--judge-seed", type=int, default=0)
+    g.add_argument("--judge-exclude", help="eval_config exclude_datasets 에 더해 뺄 데이터셋 (쉼표)")
+    g.add_argument("--reuse", type=Path, action="append", help="예전 responses.jsonl (같은 요청 uid 면 다시 보내지 않고 씀)")
+    g.add_argument("--progress", type=int, default=60, help="진행 로그 간격 (초)")
+    s3.add_api_args(g)
+    s3.add_gw_args(g)
+    g.add_argument("--rpm", type=float, default=0, help="분당 요청 상한 (0 이면 없음)")
+    g.add_argument("--retries", type=int, default=5)
+    a = p.parse_args(argv)
+    calling = not (a.no_judge or a.no_call or a.mock)
+    if calling and not a.max_requests:
+        raise SystemExit("API 로 보내려면 --max-requests 가 필요합니다 (예산 상한). 요청 수만 보려면 --no-call")
+    out = a.out
+    if out.exists() and any(out.iterdir()) and not a.resume:
+        raise SystemExit(f"{out} 에 이미 결과가 있음 — 새 폴더를 주거나, 이어서 하려면 --resume")
+    out.mkdir(parents=True, exist_ok=True)
+    plog.setLevel(logging.INFO)
+    plog.propagate = False
+    fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+    for h in (logging.FileHandler(out / "pipeline.log", encoding="utf-8"), logging.StreamHandler()):
+        h.setFormatter(fmt)
+        plog.addHandler(h)
+    cfg = rv.load_config(a.config)
+    plog.info("시작: Rule → %s%s", out / "rule", "" if a.no_judge else f" · Judge → {out / 'judge'} ({'mock ' + a.mock if a.mock else '요청만' if a.no_call else f'상한 {a.max_requests} 요청'})")
+
+    J = None if a.no_judge else JudgeRun(a, cfg, out / "judge")
+    if J:
+        rv._W["judge_hook"] = J.hook
+        rv._W["on_dataset"] = J.on_dataset
+    ra = argparse.Namespace(stage1=a.stage1, out=out / "rule", config=a.config, types=a.types, only=a.only, limit=a.limit, sample=a.sample,
+                            seed=a.seed, scan_cap=a.scan_cap, candidates=a.candidates, include_excluded=a.include_excluded,
+                            overwrite=a.resume, workers=a.workers)
+    try:
+        rv.cmd_score(ra)
+    finally:
+        rv._W.pop("judge_hook", None)
+        rv._W.pop("on_dataset", None)
+        if J:
+            J.close()
+    rule_check.main(["--rule", str(out / "rule"), "--out", str(out / "rule_check.md")])
+    if J and (out / "judge" / "responses.jsonl").stat().st_size:
+        jv.cmd_score(argparse.Namespace(judge=out / "judge", out=None, config=a.config))
+        judge_check.main(["--judge", str(out / "judge"), "--rule", str(out / "rule"), "--out", str(out / "judge_check.md")])
+    plog.info("끝: %s (rule_check.md%s)", out, " · judge_check.md" if J else "")
+
+
+if __name__ == "__main__":
+    main()
