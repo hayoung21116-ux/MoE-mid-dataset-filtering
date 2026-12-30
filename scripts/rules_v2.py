@@ -697,6 +697,10 @@ def _score_one(item):
     ctx = eu.context(ds, entry)
     t0 = time.time()
     io0 = _io_bytes()
+    if ds in (cfg["rule"].get("exclude_datasets") or []):
+        M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"excluded_rule": 1}, route="excluded_rule",
+                            note="eval_config rule.exclude_datasets (원본을 읽지 않음)")))
+        return ds, (None, M), None, None
     if ctx["type"] in ("X", "pending"):
         M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"not_scored": 1}, route=ctx["type"],
                             note="범위 밖 (X)" if ctx["type"] == "X" else "분류 보류")))

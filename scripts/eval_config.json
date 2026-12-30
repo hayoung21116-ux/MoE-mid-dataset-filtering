@@ -5,6 +5,8 @@
   "bound_sets": {"90/70": {"A": 90, "B": 70}, "85/65": {"A": 85, "B": 65}, "80/60": {"A": 80, "B": 60}},
   "rule": {
     "version": "rule-v2.0",
+    "exclude_datasets": ["anaisleila/computer-use-data-psai"],
+    "_exclude_datasets": "12/30 하영님: Rule 에서도 뺌 (원본을 읽지 않음). psai = 단위 44만 전부 보류 · 쓰기 2.1GB, Judge 에서도 제외",
     "start": 100,
     "severity_points": {"warning": 0, "minor": 5, "moderate": 15, "major": 35},
     "_critical": "critical 은 점수가 아니라 drop (원본 · 역할을 확인했고 단위 전체가 복구 불가능할 때만)",

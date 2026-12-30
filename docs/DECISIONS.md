@@ -360,3 +360,5 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - 줄임 (12/30): ① `--no-call` 은 Judge 요청 본문 (messages) 을 쓰지 않는다 (수 · 글자 수 · uid 만, `body_dropped`). 가짜 데이터에서 judge 폴더 64MB → 4.2MB. 보내려면 같은 명령을 `--resume --max-requests` 로 다시. ② Rule 의 데이터셋별 임시 조각을 출력 폴더 (공유 볼륨) 가 아니라 로컬 임시 폴더 (`TMPDIR`, `--tmp-dir`) 에 둔다 — 조각 쓰기 · 다시 읽기가 공유 볼륨에 두 번 가지 않게. ③ 데이터셋마다 읽기 · 쓰기 바이트를 로그와 요약 (`io_gb`) 에 남긴다 (/proc/self/io rchar · wchar, mmap 읽기는 안 잡힘) → 어떤 데이터셋이 입출력을 많이 쓰는지 본다.
   - 실행 권장: `tmux` 안에서 `nice -n 19 ionice -c3`, `--workers 2` (CPU 4개).
   - 남은 것: 실제 보내는 실행에서 상한 밖 요청도 본문을 다 쓴다 (전체면 수십 GB). 본문을 보낼 것만 쓸지는 하영님 결정 대기.
+- **psai 는 Rule 에서도 뺀다 (12/30, 하영님).** 이유: 전체 실행에서 원본 3,267행 → 단위 448,336 이 전부 보류, 쓰기 2.1GB · 3분 (Judge 는 이미 제외). `eval_config.json` 의 `rule.exclude_datasets` (새 키) 에 넣으면 원본을 읽지 않고 요약에 `excluded_rule` 로만 남긴다 (rule_check 2절에 보임). config hash 가 바뀐다.
+  - 사내 전체 실행 (CPU 4 컨테이너, `--workers 2 --no-call`) 첫 로그: 작은 데이터셋은 1–3초, 입출력 거의 0. 그 뒤 로그가 한동안 안 나옴 — 로그는 Stage 1 순서대로 찍혀 큰 데이터셋 뒤에서 기다리는 것으로 봄 (확인 중).

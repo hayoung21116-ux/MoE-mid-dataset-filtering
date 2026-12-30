@@ -274,6 +274,7 @@
 - [ ] **사내:** 멈춘 실행의 원인 확인 — OOM 기록 안 보임 · 메모리 1TB (12/30). 디스크는 원인 아님. 컨테이너 상한 28GiB · oom_kill 0 (컨테이너 재시작 여부 미확인). 멈춘 데이터셋 확인 중
 - [x] Judge 쪽 큰 파일 통째 읽기 고침 (score · invalid · judge_check · stage3_judge call, 12/30)
 - [x] 멈춘 원인 = 입출력 (하영님 설명, 12/30). --no-call 본문 안 씀 · 임시 조각 로컬 · 데이터셋별 입출력 로그
+- [x] psai 를 Rule 에서도 제외 (`rule.exclude_datasets`, 12/30)
 - [ ] **사내:** 새 컨테이너 (CPU 4) 에서 `tmux` + `nice -n 19 ionice -c3` + `--workers 2 --no-call` 전체 → 데이터셋별 입출력 · 요청 수 확인
 - [ ] **하영님 결정:** 보내는 실행에서 상한 밖 요청의 본문도 쓸지 (쓰면 `stage3_judge call` 로 이어 보내기 가능 · 안 쓰면 쓰기 수십 GB 절약, 이어 보낼 때 Rule 부터 다시)
 - [x] 큰 데이터셋 메모리: MT-Mind2Web 최대 1,262MB (12/30)
