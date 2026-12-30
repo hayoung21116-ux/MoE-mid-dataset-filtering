@@ -374,3 +374,5 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - mlfoundations-utg-dev/mind2web-utg-crawl-outputs: obs 가 `state_…` id 뿐 · action `unknown` · 과제 글 없음. 12/29 peek 에서 이미 "크롤러 탐색 기록, 과제 trajectory 아님 → 유형 재검토 (하영님)" 로 남긴 것과 같음.
   - WPRM/checklist_…_axtree: adapter 가 아무것도 못 읽음. 12/29 peek 에서 "messages 가 system + user 뿐, 정답 action 없음 → 유형 재검토 (하영님)" 로 남긴 것과 같음.
   - Solaris99/AgentBank: instruction 자리에 HTML 이 들어가고 출력은 `Thought: …` 로 시작 (표본 출력이 300자에서 잘려 action 부분을 못 봄) → 전체 출력 확인 요청.
+- **WPRM checklist · mlfoundations-utg-crawl 은 X (12/30, 하영님 확정).** 둘 다 평가할 출력이 없다 (정답 action 없음 · 크롤러 기록). `dataset_types.csv` 에서 type X · status confirmed · target_type none. Rule · Judge 에서 빠지고 요약에 not_scored 로 남는다. 원본은 그대로.
+  - AgentBank: B1 근거 = `…Selection: E\nAction: CLICK` — MindAct 식 객관식 (보기 글자로 대상을 고름) 으로 보임. 대상이 보기 글자라 parser 가 "대상 없음" 으로 감점. 원본 대화 한 행을 보고 보기 → 요소 연결 · 과제 글 위치를 정한다.

@@ -48,7 +48,7 @@ isaiahbjork/web-agent-mind2web,T,proposed,행동,action,,,,,action과 coordinate
 isaiahbjork/webagent-dom,T,proposed,행동,action,,,,,current page 문구와 도구 호출. 실제 DOM 포함 검증,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 lamshiu/gui-world-model-data,T,proposed,행동,action,,,,file:*settings*|*paint*=T; *=pending,ttt_all/img-000.tar + clicks.npy. 게임과 settings·paint 분리,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 leosltl/Android-in-the-Zoo-mirror,T,proposed,행동,action,**/android_in_the_zoo.zip;**/*train*.zip,,archive:.json@**/train/**,,"train/install ZIP에서 PNG와 JSON 확인. episode_id, step_id, result_touch_yx, image_path 사용",관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
-mlfoundations-utg-dev/mind2web-utg-crawl-outputs,T,proposed,행동,action,**/execution_trace.jsonl,,has:format_version,,execution_trace.jsonl 첫 헤더 제외. from_state_id/action_type/to_state_id와 페이지 연결,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
+mlfoundations-utg-dev/mind2web-utg-crawl-outputs,X,confirmed,행동,none,**/execution_trace.jsonl,,has:format_version,,"크롤러 탐색 기록: 관찰이 state id 뿐 · action unknown · 과제 글 없음 (12/29 peek, 12/30 10행 시험)",관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,12/30 하영님: X (평가할 출력 없음)
 neulab/agent-data-collection,T,proposed,행동,action,**/*webshop*,*full_sft_*,,file:*webshop*=T; *=pending,webshop_0~2에서 text_observation과 message_action 확인. 다른 과제 별도 분리,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 rmems/browser-tool-use-episodes,T,proposed,행동,action,,,,,navigate 호출과 Observation 표식. 실제 응답과 연결,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
 shanghong/oumi-web-agent,T,proposed,행동,action,,,,,"axtree, screenshot, next_action, action_history",관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,경로 변경
@@ -65,7 +65,7 @@ LangAGI-Lab/webagent_policy_rationale_formatted,T,proposed,행동,action,,,,,화
 Marquis03/G-Skill_WebShop_SFT_Data,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
 Solaris99/AgentBank,T,proposed,행동,action,,,,field:id~(?i)mind2web|webshop|webarena|miniwob=T; *=pending,HTML 선택 예시 확인. AgentBank 내 비웹 과제 분리,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
 TIGER-Lab/BrowserAgent-Data,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
-WPRM/checklist_dataset_sharegpt_for_offline_ppo_axtree,T,proposed,행동,action,,,,,checklist와 실행 행동 구분,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
+WPRM/checklist_dataset_sharegpt_for_offline_ppo_axtree,X,confirmed,행동,none,,,,,"system + user 메시지뿐 · 정답 action 없음 (offline PPO prompt · checklist, 12/29 peek, 12/30 10행 시험)",관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,12/30 하영님: X (평가할 출력 없음)
 agent-eto/eto-sft-trajectory,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
 apurvaga/go-browse-wa,T,proposed,행동,action,,,,,화면 기반 행동 후보 | adapter_audit: builtin 이 페이지를 못 읽고 Stage 3 만 gobrowse_step 로 읽음 → 12/28 공통 reader 로 옮김,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
 ckg/AndroidControlParsed-20k,T,proposed,행동,action,,,,,화면 기반 행동 후보,관찰과 실제 행동의 대응 확인. 단일 step과 episode 구분,유지 후보
