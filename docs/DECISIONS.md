@@ -362,3 +362,7 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - 남은 것: 실제 보내는 실행에서 상한 밖 요청도 본문을 다 쓴다 (전체면 수십 GB). 본문을 보낼 것만 쓸지는 하영님 결정 대기.
 - **psai 는 Rule 에서도 뺀다 (12/30, 하영님).** 이유: 전체 실행에서 원본 3,267행 → 단위 448,336 이 전부 보류, 쓰기 2.1GB · 3분 (Judge 는 이미 제외). `eval_config.json` 의 `rule.exclude_datasets` (새 키) 에 넣으면 원본을 읽지 않고 요약에 `excluded_rule` 로만 남긴다 (rule_check 2절에 보임). config hash 가 바뀐다.
   - 사내 전체 실행 (CPU 4 컨테이너, `--workers 2 --no-call`) 첫 로그: 작은 데이터셋은 1–3초, 입출력 거의 0. 그 뒤 로그가 한동안 안 나옴 — 로그는 Stage 1 순서대로 찍혀 큰 데이터셋 뒤에서 기다리는 것으로 봄 (확인 중).
+- **10행 시험 (12/30, `--sample 10 --scan-cap 1000 --no-call`, 113개).** 끝까지 돎 · 단위가 나온 데이터셋 95 · 데이터셋 시간 합 0.1분. not_scored 16 (X · 분류 보류) · excluded_rule 1 (psai) · hold_adapter 1 (lamshiu/gui-world-model-data). 단위 1,382: graded 82% (A 1,061 · B 71 · C 0) · deferred (S) 14% · hold 4%.
+  - 전부 보류: Anish13 (B2.target_link) · isaiahbjork/web-agent-mind2web (B7.observation_present) — 둘 다 Judge 제외 중. mlfoundations-utg-dev/mind2web-utg-crawl-outputs (B9.goal_present) · WPRM/checklist_dataset_sharegpt_for_offline_ppo_axtree (B7.adapter = adapter 오류) 는 확인 필요.
+  - B 가 많은 곳: neulab/agent-data-collection (Validity 37/47) · Solaris99/AgentBank (B 8, 전체 실행에서도 A 0) · LangAGI-Lab/webagent_policy_rationale_formatted (Grounding 4).
+  - 고침: 보류 사유에 줄바꿈이 든 것 (예: `G1.action_parse\n<action 원문>`) 이 rule_check 표를 깨뜨렸다 → 요약에서 사유 이름을 첫 `:` · 공백 · 줄바꿈 앞까지만 센다.
