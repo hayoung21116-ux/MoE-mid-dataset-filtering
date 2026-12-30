@@ -17,6 +17,11 @@ declared = adapters.json "action_format" (선택). 주면 그 parser 를 먼저 
 from __future__ import annotations
 
 import ast
+import warnings
+
+# 12/30: action 문자열 (예: type("C:\Program Files")) 을 ast 로 읽을 때 Python 이 "invalid escape sequence" SyntaxWarning 을
+# 행마다 stderr 에 찍는다. 읽은 값은 같고 (백슬래시 그대로) 로그만 덮으므로 끈다.
+warnings.filterwarnings("ignore", category=SyntaxWarning)
 import json
 import re
 
