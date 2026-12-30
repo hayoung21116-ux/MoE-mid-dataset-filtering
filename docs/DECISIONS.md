@@ -342,3 +342,9 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - 예산 (하영님: 요청 수 상한): `--max-requests` 없이는 보내지 않음. 상한에 닿으면 보내기만 멈추고 요청은 계속 만든다 → 남은 것은 `stage3_judge.py call`.
   - 확인: 따로 돌린 결과 (rules_v2 score → prepare → mock → score) 와 rule_steps · rule_episodes · units · requests uid · targets · judge_units 가 같음. 상한 · resume · reuse · 결과 있는 폴더 거부도 시험. 예전 tests 109 도 바뀐 코드에서 통과. (tests 는 저장소에 다시 넣지 않음 — 12/30 하영님이 지움.)
   - 주의: Rule worker 는 fork 이고 부모에 API 스레드가 있다. rules_v2 --workers 도 원래 Pool 스레드가 있는 부모에서 fork 했으므로 같은 종류 (자식은 로그 · API 를 쓰지 않음).
+- **전체 실행 메모리: 조각 읽기 (12/30, 하영님 승인).** 첫 `run_pipeline --workers 6` 전체 실행 (표본 없이) 에서 사내 CPU 서버가 멈춤 (메모리 부족으로 추정 — 로그 확인 전). 원인: rules_v2 가 데이터셋 전체 행을 메모리에 올린 뒤 단위 · 규칙 결과 · Judge 요청을 모두 만들어 부모 프로세스로 넘겼다. 지금까지는 `--sample 200` 시험만 해서 드러나지 않음. 그때까지 안내한 `--workers 6` 도 원인 (Claude 의 안내 잘못).
+  - 고침: 원본을 `--chunk-rows` (기본 1000 행) 또는 `--chunk-mb` (기본 100 백만 자) 씩 읽는다. 조각마다 단위 → (파이프라인이면) Judge 요청 → 규칙 → worker 가 part 파일에 바로 쓰고 버린다. 부모는 데이터셋 순서대로 이어 붙인다 (프로세스 사이로 결과를 복사하지 않음). 요약은 조각마다 더하고, 중복 (input_hash · near-duplicate) 기록은 데이터셋 안에서 이어받는다.
+  - episode: 조각은 episode 경계에서 자른다 (마지막 행의 episode 를 다음 조각으로 넘김). 한 episode 가 조각보다 길면 8배까지 더 읽고, 그래도 길면 나눈다 → 요약 `episodes_split_by_chunk`. 원본 행이 episode 순서가 아니면 (같은 episode 가 뒤 조각에 또 나옴) `episodes_not_contiguous` 와 경고. 이 둘은 episode 판정이 나뉘므로 0 이 아니면 그 데이터셋만 `--chunk-rows` 를 키워 다시 본다.
+  - Judge 쪽: 요청을 메모리 목록 · 큐에 쌓지 않고 requests.jsonl 에 쓰고, 보내는 스레드가 그 파일을 따라 읽는다 (동시에 들고 있는 요청 = workers × 2). 재사용 답은 위치만 기억했다가 쓸 때 읽는다.
+  - 확인 (scratchpad): 조각 1 · 3 · 5 행 · 글자 수 상한으로 돌린 결과가 한 번에 돌린 것과 같음 (한 행 여러 episode: MT-Mind2Web 꼴 · 여러 행 한 episode: go-browse 꼴). 289MB 가짜 MT 데이터 × 3 · workers 3: 프로세스 최대 메모리 예전 603MB → 321MB (기본) · 103MB (`--chunk-mb 50`), 출력 같음. 예전 tests 포함 114 passed.
+  - 남은 한계: 1GB 보다 작은 `.json` (jsonl 아님) 파일은 loader 가 통째로 읽는다 (예전과 같음). 파일 하나가 수백 MB 면 그 데이터셋은 조각과 무관하게 메모리를 많이 쓴다. `--judge-per-dataset` 는 전체 실행에서 조각마다 적용된다 (경고) — 표본 시험은 `--sample` 과 함께.

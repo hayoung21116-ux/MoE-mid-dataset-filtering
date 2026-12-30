@@ -44,21 +44,35 @@ import stage3_judge as s3
 plog = logging.getLogger("pipeline")
 
 
+_WS: dict = {}     # Rule 자식 프로세스 안의 데이터셋별 Judge part 파일 상태
+
+
 class JudgeRun:
-    """Judge 쪽 상태. hook 은 Rule 자식 프로세스에서, on_dataset · 응답 처리는 부모 프로세스에서 돈다."""
+    """Judge 쪽. hook 은 Rule worker (자식 프로세스) 에서 돌며 요청을 part 파일에 바로 쓴다.
+    부모는 데이터셋이 끝날 때 part 를 requests.jsonl 에 이어 붙이고 (uid 중복 제거), feeder 스레드가 그 파일을 따라 읽으며 API 로 보낸다.
+    12/30: 요청 · 단위를 메모리에 모아 두지 않는다 (전체 실행에서 사내 서버 메모리가 터짐). 동시에 들고 있는 요청은 --judge-workers × 2."""
 
     def __init__(self, a, cfg, jdir: Path):
         self.a, self.cfg, self.dir = a, cfg, jdir
         jdir.mkdir(parents=True, exist_ok=True)
         self.excl = set(cfg["judge"].get("exclude_datasets") or []) | {x.strip() for x in (a.judge_exclude or "").split(",") if x.strip()}
         self.resp_path = jdir / "responses.jsonl"
+        self.req_path = jdir / "requests.jsonl"
         self.done = s3.done_uids(self.resp_path)          # --resume: 이미 받은 답
-        self.reuse = {}
-        for p in a.reuse or []:
-            for r in jv.read_jsonl(p):
-                if r.get("content") and not r.get("error"):
-                    self.reuse[r["uid"]] = r
-        self.fr = open(jdir / "requests.jsonl", "w", encoding="utf-8")
+        self.reuse = {}                                   # uid → (파일, 위치): 응답 본문은 쓸 때 읽는다
+        self.reuse_files = list(a.reuse or [])
+        for k, p in enumerate(self.reuse_files):
+            with open(p, "rb") as f:
+                while True:
+                    off = f.tell()
+                    line = f.readline()
+                    if not line:
+                        break
+                    if line.strip():
+                        r = json.loads(line)
+                        if r.get("content") and not r.get("error"):
+                            self.reuse[r["uid"]] = (k, off)
+        self.fr = open(self.req_path, "w", encoding="utf-8")
         self.ft = open(jdir / "targets.jsonl", "w", encoding="utf-8")
         self.fo = open(self.resp_path, "a", encoding="utf-8")
         self.lock = threading.Lock()
@@ -68,8 +82,9 @@ class JudgeRun:
         self.usage = collections.Counter()
         self.t0 = self.last_log = time.time()
         self.calling = not (a.no_call or a.no_judge)
-        self.ex = None
         self.one = None
+        self.rule_done = threading.Event()
+        self.feeder = None
         if self.calling and not a.mock:
             s3.apply_api_env(a)
             key = os.environ.get(a.key_env)
@@ -82,46 +97,108 @@ class JudgeRun:
             rng = random.Random(0)
             self.one = lambda rq: dict(uid=rq["uid"], content=jv.mock_answer(rq, a.mock, rng), finish="stop", model="mock")
 
-    # ---- Rule 자식 프로세스에서 (fork 로 받은 상태만 읽는다)
-    def hook(self, ds: str, entry: dict, units: list[dict]):
+    # ---- Rule 자식 프로세스에서 (fork 로 받은 상태만 읽는다). units: None = 시작 · list = 조각 · "close" = 끝
+    def hook(self, ds: str, entry: dict, units, part: Path):
         if ds in self.excl:
             return dict(excluded=True)
+        if units is None:
+            _WS[ds] = dict(fr=open(part / "requests.part.jsonl", "w", encoding="utf-8"), ft=open(part / "targets.part.jsonl", "w", encoding="utf-8"),
+                           cov=collections.Counter(), kind=None)
+            return None
+        W = _WS[ds]
+        if units == "close":
+            W["fr"].close()
+            W["ft"].close()
+            _WS.pop(ds, None)
+            cov = dict(dataset=ds, kind=W["kind"], **{k: v for k, v in W["cov"].items()})
+            return dict(cov=cov, req_part=str(part / "requests.part.jsonl"), tgt_part=str(part / "targets.part.jsonl"))
         reqs, tg, cov = jv.dataset_requests(ds, units, entry, self.cfg, self.a.judge_per_dataset, self.a.judge_seed,
                                              fresh=[dict(u) for u in units])   # 얕은 복사: Judge 가 붙이는 _scale 이 Rule 의 units.jsonl 에 새지 않게
-        return dict(reqs=reqs, targets=tg, cov=cov)
+        for t in tg:
+            W["ft"].write(json.dumps(t, ensure_ascii=False) + "\n")
+        for rq in reqs:
+            W["fr"].write(json.dumps(rq, ensure_ascii=False) + "\n")
+        W["kind"] = W["kind"] or cov.get("kind")
+        W["cov"].update({k: v for k, v in cov.items() if isinstance(v, int)})
+        return None
 
     # ---- 부모 프로세스: 데이터셋 하나가 끝날 때마다
     def on_dataset(self, ds: str, extra):
         if not extra or extra.get("excluded"):
             return
-        for t in extra["targets"]:
-            self.ft.write(json.dumps(t, ensure_ascii=False) + "\n")
-        self.ft.flush()
-        new = jv.keep_new(extra["reqs"], extra["cov"], self.seen)
-        self.cov.append(extra["cov"])
-        self.n["datasets"] += 1
-        for rq in new:
-            self.fr.write(json.dumps(rq, ensure_ascii=False) + "\n")
-            self.n["requests"] += 1
-            if rq["uid"] in self.done:
-                self.n["already"] += 1
-            elif rq["uid"] in self.reuse:
-                self.write(dict(self.reuse[rq["uid"]], reused=True))
-                self.done.add(rq["uid"])
-                self.n["reused"] += 1
-            elif not self.calling:
-                self.n["unsent"] += 1
-            elif not self.a.mock and self.n["sent"] >= self.a.max_requests:
-                if not self.n["unsent"]:
-                    plog.warning("Judge: 상한 %d 요청에 닿음 — 이제부터 요청은 만들기만 하고 보내지 않는다", self.a.max_requests)
-                self.n["unsent"] += 1
-            else:
-                self.n["sent"] += 1
-                if self.ex is None:
-                    self.ex = cf.ThreadPoolExecutor(self.a.judge_workers)
-                self.ex.submit(self.send, rq).add_done_callback(self.failed)
+        cov = extra["cov"]
+        if Path(extra["tgt_part"]).exists():
+            with open(extra["tgt_part"], encoding="utf-8") as f:
+                for line in f:
+                    self.ft.write(line)
+            self.ft.flush()
+        n_new = 0
+        if Path(extra["req_part"]).exists():
+            with open(extra["req_part"], encoding="utf-8") as f:
+                for line in f:
+                    rq = json.loads(line)
+                    if rq["uid"] in self.seen:            # 같은 uid (같은 입력 · prompt) 는 한 번만
+                        continue
+                    self.seen.add(rq["uid"])
+                    cov["requests"] = cov.get("requests", 0) + 1
+                    cov["units_requested"] = cov.get("units_requested", 0) + len(rq["units"])
+                    self.fr.write(line if line.endswith("\n") else line + "\n")
+                    n_new += 1
         self.fr.flush()
+        self.cov.append(cov)
+        with self.lock:
+            self.n["datasets"] += 1
+            self.n["requests"] += n_new
+        if self.calling and self.feeder is None:
+            self.feeder = threading.Thread(target=self.feed, name="judge-feeder", daemon=True)
+            self.feeder.start()
+        if not self.calling:
+            with self.lock:
+                for _ in range(n_new):
+                    self.n["unsent"] += 1
         self.progress()
+
+    def feed(self):
+        """requests.jsonl 을 따라 읽으며 보낸다 (Rule 이 끝날 때까지 기다리며). 동시에 들고 있는 요청은 workers × 2."""
+        sem = threading.Semaphore(self.a.judge_workers * 2)
+        ex = cf.ThreadPoolExecutor(self.a.judge_workers)
+        with open(self.req_path, encoding="utf-8") as f:
+            while True:
+                pos = f.tell()
+                line = f.readline()
+                if not line or not line.endswith("\n"):
+                    if self.rule_done.is_set() and not line:
+                        break
+                    f.seek(pos)
+                    time.sleep(0.5)
+                    continue
+                rq = json.loads(line)
+                uid = rq["uid"]
+                if uid in self.done:
+                    with self.lock:
+                        self.n["already"] += 1
+                    continue
+                if uid in self.reuse:
+                    k, off = self.reuse[uid]
+                    with open(self.reuse_files[k], "rb") as rf:
+                        rf.seek(off)
+                        self.write(dict(json.loads(rf.readline()), reused=True))
+                    self.done.add(uid)
+                    with self.lock:
+                        self.n["reused"] += 1
+                    continue
+                if not self.a.mock and self.n["sent"] >= self.a.max_requests:
+                    with self.lock:
+                        if not self.n["unsent"]:
+                            plog.warning("Judge: 상한 %d 요청에 닿음 — 이제부터 요청은 만들기만 하고 보내지 않는다", self.a.max_requests)
+                        self.n["unsent"] += 1
+                    continue
+                sem.acquire()
+                with self.lock:
+                    self.n["sent"] += 1
+                fu = ex.submit(self.send, rq)
+                fu.add_done_callback(lambda fu_: (sem.release(), self.failed(fu_)))
+        ex.shutdown(wait=True)
 
     def send(self, rq):
         res = self.one(rq)
@@ -158,9 +235,11 @@ class JudgeRun:
                   f"{self.usage['prompt_tokens']:,}", f"{self.usage['completion_tokens']:,}", (time.time() - self.t0) / 60)
 
     def close(self):
-        if self.ex:
+        self.fr.flush()
+        self.rule_done.set()
+        if self.feeder:
             plog.info("Rule 끝. 남은 Judge 응답을 기다림 …")
-            self.ex.shutdown(wait=True)
+            self.feeder.join()
         for f in (self.fr, self.ft, self.fo):
             f.close()
         with open(self.dir / "prepare_coverage.jsonl", "w", encoding="utf-8") as f:
@@ -170,7 +249,7 @@ class JudgeRun:
         self.progress(final=True)
         if self.n["unsent"]:
             plog.warning("보내지 않은 요청 %d개 → 이어서: python scripts/stage3_judge.py call --requests %s --api-type %s --workers %d --max-tokens %d",
-                         self.n["unsent"], self.dir / "requests.jsonl", self.a.api_type, self.a.judge_workers, self.a.max_tokens)
+                         self.n["unsent"], self.req_path, self.a.api_type, self.a.judge_workers, self.a.max_tokens)
 
 
 def main(argv=None):
@@ -188,6 +267,8 @@ def main(argv=None):
     p.add_argument("--sample", type=int, help="Rule: 데이터셋마다 표본 N행 (없으면 전체)")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--scan-cap", type=int, default=200_000)
+    p.add_argument("--chunk-rows", type=int, default=1000, help="한 번에 메모리에 올릴 원본 행 수 (episode 경계에서 자름). 메모리가 모자라면 줄인다")
+    p.add_argument("--chunk-mb", type=float, default=100, help="조각 하나의 원본 글자 수 상한 (백만 자). 행 수 · 글자 수 중 먼저 닿는 쪽에서 자름")
     g = p.add_argument_group("Judge")
     g.add_argument("--no-judge", action="store_true", help="Rule 만")
     g.add_argument("--no-call", action="store_true", help="요청까지만 만들고 보내지 않음")
@@ -218,6 +299,8 @@ def main(argv=None):
         h.setFormatter(fmt)
         plog.addHandler(h)
     cfg = rv.load_config(a.config)
+    if a.judge_per_dataset and not a.sample:
+        plog.warning("--judge-per-dataset %d 은 원본 조각 (--chunk-rows %d 행) 마다 적용된다 — 표본 시험이면 --sample 과 함께 쓴다", a.judge_per_dataset, a.chunk_rows)
     plog.info("시작: Rule → %s%s", out / "rule", "" if a.no_judge else f" · Judge → {out / 'judge'} ({'mock ' + a.mock if a.mock else '요청만' if a.no_call else f'상한 {a.max_requests} 요청'})")
 
     J = None if a.no_judge else JudgeRun(a, cfg, out / "judge")
@@ -226,7 +309,7 @@ def main(argv=None):
         rv._W["on_dataset"] = J.on_dataset
     ra = argparse.Namespace(stage1=a.stage1, out=out / "rule", config=a.config, types=a.types, only=a.only, limit=a.limit, sample=a.sample,
                             seed=a.seed, scan_cap=a.scan_cap, candidates=a.candidates, include_excluded=a.include_excluded,
-                            overwrite=a.resume, workers=a.workers)
+                            overwrite=a.resume, workers=a.workers, chunk_rows=a.chunk_rows, chunk_mb=a.chunk_mb)
     try:
         rv.cmd_score(ra)
     finally:

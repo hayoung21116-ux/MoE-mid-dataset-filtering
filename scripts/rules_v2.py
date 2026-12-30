@@ -489,8 +489,10 @@ def pii_reasons(text: str) -> list[str]:
     return out
 
 
-def eligibility(units: list[dict]) -> dict[str, dict]:
-    seen, near = {}, {}
+def eligibility(units: list[dict], state: dict | None = None) -> dict[str, dict]:
+    """state: 데이터셋 하나를 조각으로 나눠 볼 때 (12/30) 앞 조각의 중복 기록을 이어받는다. near 키는 hash 로 줄여 둔다 (메모리)."""
+    state = {} if state is None else state
+    seen, near = state.setdefault("seen", {}), state.setdefault("near", {})
     out = {}
     for u in units:
         text = " ".join(str(u.get(k) or "") for k in ("instruction", "obs", "output", "source", "question", "answer"))
@@ -504,10 +506,12 @@ def eligibility(units: list[dict]) -> dict[str, dict]:
             reasons.append("duplicate_of:" + seen[h])
         else:
             seen[h] = u["step_uid"]
-            nk = re.sub(r"\d+", "#", (u.get("instruction") or u.get("source") or "")[:500] + "|" + (u.get("output") or "")[:500]).lower()
-            if nk in near and nk.strip("|# "):
+            nk_ = re.sub(r"\d+", "#", (u.get("instruction") or u.get("source") or "")[:500] + "|" + (u.get("output") or "")[:500]).lower()
+            nk = hashlib.blake2b(nk_.encode(), digest_size=12).digest() if nk_.strip("|# ") else None
+            if nk is not None and nk in near:
                 reasons.append("near_duplicate_candidate:" + near[nk])   # 숫자만 다른 묶음 = 검토 후보 (가격 · 좌표 · ID 차이는 보존)
-            near.setdefault(nk, u["step_uid"])
+            if nk is not None:
+                near.setdefault(nk, u["step_uid"])
         out[u["step_uid"]] = dict(status="flagged" if reasons else "pending_review", reasons=reasons, selection=sel,
                                   contamination="not_checked", approved=False)
     return out
@@ -515,8 +519,8 @@ def eligibility(units: list[dict]) -> dict[str, dict]:
 
 # --------------------------------------------------------------------------- 데이터셋 하나
 
-def evaluate(ctx: dict, units: list[dict], cfg: dict, complete_episodes: bool = True) -> tuple[list[dict], list[dict]]:
-    elig = eligibility(units)
+def evaluate(ctx: dict, units: list[dict], cfg: dict, complete_episodes: bool = True, elig_state: dict | None = None) -> tuple[list[dict], list[dict]]:
+    elig = eligibility(units, elig_state)
     recs, parsed = [], {}
     for u in units:
         if u["kind"] in ("E",):
@@ -603,27 +607,82 @@ def load_rows(entry: dict, limit: int | None, sample: int | None, seed: int, sca
     return dict(split=split, rows=rows, locs=locs, row_idx=ridx, mode=mode, input=spec.get("source"))
 
 
+class SummaryAcc:
+    """데이터셋 요약을 조각마다 더해 간다 (12/30: 전체 실행에서 단위를 메모리에 다 들고 있지 않게)."""
+
+    def __init__(self):
+        self.g, self.st, self.hold, self.asp, self.elig, self.eps = (collections.Counter() for _ in range(6))
+        self.units = self.n_eps = 0
+
+    def add(self, recs, eps):
+        self.units += len(recs)
+        self.n_eps += len(eps)
+        self.g.update(r["grade"] for r in recs if r["status"] == "graded")
+        self.st.update(r["status"] for r in recs)
+        self.hold.update(re.sub(r":.*", "", h) for r in recs for h in (r.get("hold_reasons") or []))
+        self.asp.update(c["aspect"] for r in recs for c in r["checks"] if c["status"] == "fail" and c.get("severity") not in (None, "warning"))
+        self.elig.update(x.split(":")[0] for r in recs for x in r["eligibility"]["reasons"])
+        self.eps.update(e["status"] for e in eps)
+
+    def summary(self, ctx, extra=None) -> dict:
+        return dict(type="dataset", schema=SCHEMA, dataset=ctx["dataset"], dataset_type=ctx["type"], target_type=ctx["target_type"],
+                    e_role=ctx.get("e_role"), platform=ctx["platform"], adapter=ctx.get("adapter"), adapter_hash=ctx.get("adapter_hash"),
+                    units=self.units, status=dict(self.st), grades={k: self.g.get(k, 0) for k in GRADES}, hold_reasons=dict(self.hold.most_common(8)),
+                    fail_aspects=dict(self.asp), eligibility=dict(self.elig), episodes=self.n_eps, episode_status=dict(self.eps), **(extra or {}))
+
+
 def dataset_summary(ctx, recs, eps, extra=None) -> dict:
-    g = collections.Counter(r["grade"] for r in recs if r["status"] == "graded")
-    st = collections.Counter(r["status"] for r in recs)
-    hold_c = collections.Counter(re.sub(r":.*", "", h) for r in recs for h in (r.get("hold_reasons") or []))
-    asp = collections.Counter(c["aspect"] for r in recs for c in r["checks"] if c["status"] == "fail" and c.get("severity") not in (None, "warning"))
-    elig = collections.Counter(x.split(":")[0] for r in recs for x in r["eligibility"]["reasons"])
-    return dict(type="dataset", schema=SCHEMA, dataset=ctx["dataset"], dataset_type=ctx["type"], target_type=ctx["target_type"],
-                e_role=ctx.get("e_role"), platform=ctx["platform"], adapter=ctx.get("adapter"), adapter_hash=ctx.get("adapter_hash"),
-                units=len(recs), status=dict(st), grades={k: g.get(k, 0) for k in GRADES}, hold_reasons=dict(hold_c.most_common(8)),
-                fail_aspects=dict(asp), eligibility=dict(elig), episodes=len(eps),
-                episode_status=dict(collections.Counter(e["status"] for e in eps)), **(extra or {}))
+    acc = SummaryAcc()
+    acc.add(recs, eps)
+    return acc.summary(ctx, extra)
 
 
 _W: dict = {}
+PART_NAMES = ("rule_steps.jsonl", "rule_episodes.jsonl", "units.jsonl")
+
+
+def _row_stream(entry: dict, a):
+    """(split, 입력 설명, mode, 행 iterator[(row_idx, rel, pos, row)]). --sample 은 표본을 먼저 다 고른다 (작음).
+    전체 · --limit 은 흘려 읽는다 (12/30: 전체를 메모리에 올려 사내 CPU 서버가 멈췄다)."""
+    if a.sample:
+        LD = load_rows(entry, a.limit, a.sample, a.seed, a.scan_cap)
+        return LD["split"], LD["input"], LD["mode"], zip(LD["row_idx"], (l[0] for l in LD["locs"]), (l[1] for l in LD["locs"]), LD["rows"])
+    path = Path(entry["path"])
+    sp, split, spec = dl.data_files(entry, (rr.ADAPTERS.get(entry["id"]) or {}).get("files"))
+    if not split:
+        raise RuntimeError("읽을 데이터 파일이 없음 (파일 미확보 또는 형식 미지원)")
+    it = ((i, rel, pos, rr.slim_row(entry["id"], r)) for i, (rel, pos, r) in enumerate(dl.iter_rows_loc(sp[split], a.limit, path, spec.get("row_filter", ""))))
+    return split, spec.get("source"), (f"first {a.limit}" if a.limit else "all"), it
+
+
+def _text_size(x, cap: int) -> int:
+    """행의 대략 크기 (문자열 길이 합). cap 을 넘으면 멈춘다 (조각 크기 상한용 — 정확할 필요 없음)."""
+    n, st = 0, [x]
+    while st and n < cap:
+        v = st.pop()
+        if isinstance(v, str):
+            n += len(v)
+        elif isinstance(v, dict):
+            st.extend(v.values())
+        elif isinstance(v, (list, tuple)):
+            st.extend(v)
+        else:
+            n += 8
+    return n
+
+
+def _rss_mb() -> float:
+    import resource
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024   # Linux: KB
 
 
 def _score_one(item):
-    """데이터셋 하나 → (ds, [step 줄, episode 줄, unit 줄, summary 줄], 로그). 병렬 (--workers) 일 때 자식 프로세스에서 돈다."""
-    ds, v = item
+    """데이터셋 하나 → (ds, (part 폴더, summary 줄), Judge 결과, 로그). 병렬 (--workers) 일 때 자식 프로세스에서 돈다.
+    12/30: 행을 --chunk-rows 씩 읽어 단위 · 규칙 · (파이프라인이면) Judge 요청을 만들고 바로 part 파일에 쓴 뒤 버린다.
+    조각은 episode 경계에서 자른다 (마지막 행의 episode 를 다음 조각으로 넘김) — 행이 episode 순서로 붙어 있으면 한 번에 본 것과 같다."""
+    ds, v, part = item
     a, cfg = _W["a"], _W["cfg"]
-    S, E, U, M = [], [], [], []
+    M = []
     dumps = lambda x: json.dumps(x, ensure_ascii=False, default=str)
     entry = dict(id=ds, path=v.get("path"), split=v.get("split"), category=v.get("category"))
     ctx = eu.context(ds, entry)
@@ -631,39 +690,125 @@ def _score_one(item):
     if ctx["type"] in ("X", "pending"):
         M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"not_scored": 1}, route=ctx["type"],
                             note="범위 밖 (X)" if ctx["type"] == "X" else "분류 보류")))
-        return ds, (S, E, U, M), None, None
+        return ds, (None, M), None, None
     if ctx["type"] in ("T", dty.UNCLASSIFIED) and not ctx["supported"]:
         M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"hold_adapter": 1}, route="hold_adapter",
                             note="T 인데 adapter 없음 → 평가 보류 (N 규칙으로 대신 채점하지 않음)")))
-        return ds, (S, E, U, M), None, None
+        return ds, (None, M), None, None
     if not entry["path"] or not Path(entry["path"]).exists():
         M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"missing_files": 1}, note="폴더 없음")))
-        return ds, (S, E, U, M), None, None
-    try:
-        LD = load_rows(entry, a.limit, a.sample, a.seed, a.scan_cap)
-    except Exception as e:
-        M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"read_error": 1}, note=f"{type(e).__name__}: {e}"[:300])))
-        return ds, (S, E, U, M), None, (logging.WARNING, "[%s] 읽기 실패: %s", ds, e)
-    t1 = time.time()
-    _, units = eu.build(entry, LD["split"], LD["rows"], LD["locs"])
-    loc_ix = {l: LD["row_idx"][i] for i, l in enumerate(LD["locs"])}
-    for u in units:
-        u["row_idx"] = loc_ix.get((u["src_file"], u["src_pos"]))
-    t2 = time.time()
+        return ds, (None, M), None, None
+    part.mkdir(parents=True, exist_ok=True)
+    F = {n: open(part / n, "w", encoding="utf-8") for n in PART_NAMES}
+    acc, est = SummaryAcc(), {}
+    tm = collections.Counter()
+    n_rows = [0]
+    n_chunks = [0]
+    split_eps = [0]
+    past_eps: set = set()      # 앞 조각에서 끝난 여러 행 episode (뒤에서 또 나오면 원본 행이 episode 순서가 아님)
+    scattered = set()
     extra = None
-    if _W.get("judge_hook"):   # 12/30 run_pipeline: 같은 단위로 Judge 요청도 (원본을 다시 읽지 않음). 규칙보다 먼저 = prepare 가 다시 만든 단위와 같은 상태
-        extra = _W["judge_hook"](ds, entry, units)
-    recs, eps = evaluate(ctx, units, cfg, complete_episodes=not a.sample)
-    t3 = time.time()
-    S += [dumps(r) for r in recs]
-    E += [dumps(e) for e in eps]
-    U += [dumps(eu.strip_heavy(u)) for u in units]
-    sm = dataset_summary(ctx, recs, eps, dict(split=LD["split"], mode=LD["mode"], input=LD["input"], source_rows=len(LD["rows"]),
-                                              seconds=dict(read=round(t1 - t0, 1), build=round(t2 - t1, 1), rules=round(t3 - t2, 1))))
+    hook = _W.get("judge_hook")
+    if hook:
+        extra = hook(ds, entry, None, part)          # 시작 (제외 데이터셋이면 excluded)
+    chunk = max(1, a.chunk_rows or 10 ** 12)
+    chunk_chars = int((getattr(a, "chunk_mb", 0) or 0) * 1e6) or 10 ** 15
+
+    def process(rows, locs, ridx, final, grow_ok=True):
+        """조각 하나. 넘길 (episode 가 이어지는) 행의 수를 돌려준다."""
+        t1 = time.time()
+        _, units = eu.build(entry, split, rows, locs)
+        keep = len(rows)
+        if not final and not a.sample:
+            row_ep = {}
+            for u in units:
+                ep = u.get("episode_uid")
+                if ep and ep != u["source_uid"]:          # 여러 행에 걸친 episode (한 행 안 episode 는 넘길 필요 없음)
+                    row_ep.setdefault((u["src_file"], u["src_pos"]), ep)
+            last = row_ep.get(locs[-1])
+            if last:
+                k = len(rows)
+                while k > 0 and row_ep.get(locs[k - 1]) == last:
+                    k -= 1
+                if k == 0 and grow_ok:                   # 조각 전체가 한 episode: 더 읽는다 (최대 8번)
+                    return len(rows)
+                if k > 0:
+                    keep = k
+                else:
+                    split_eps[0] += 1                      # episode 가 너무 길어 나눔 (드묾)
+        if keep < len(rows):
+            kept = set(locs[:keep])
+            units = [u for u in units if (u["src_file"], u["src_pos"]) in kept]
+        if not a.sample and (n_chunks[0] or not final):
+            eps_here = {u["episode_uid"] for u in units if u.get("episode_uid") and u["episode_uid"] != u["source_uid"]}
+            scattered.update(eps_here & past_eps)
+            past_eps.update(eps_here)
+        loc_ix = {l: ridx[i] for i, l in enumerate(locs[:keep])}
+        for u in units:
+            u["row_idx"] = loc_ix.get((u["src_file"], u["src_pos"]))
+        t2 = time.time()
+        if hook and not (extra or {}).get("excluded"):   # 12/30 run_pipeline: 같은 단위로 Judge 요청도 (규칙보다 먼저 = prepare 가 다시 만든 단위와 같은 상태)
+            hook(ds, entry, units, part)
+        recs, eps = evaluate(ctx, units, cfg, complete_episodes=not a.sample, elig_state=est)
+        t3 = time.time()
+        for r in recs:
+            F["rule_steps.jsonl"].write(dumps(r) + "\n")
+        for e in eps:
+            F["rule_episodes.jsonl"].write(dumps(e) + "\n")
+        for u in units:
+            F["units.jsonl"].write(dumps(eu.strip_heavy(u)) + "\n")
+        acc.add(recs, eps)
+        n_rows[0] += keep
+        n_chunks[0] += 1
+        tm.update(build=t2 - t1, rules=t3 - t2)
+        return len(rows) - keep
+
+    try:
+        split, inp, mode, stream = _row_stream(entry, a)
+        rows, locs, ridx = [], [], []
+        at = chunk                                   # 이 행 수가 되면 조각을 처리 (넘긴 행 + chunk)
+        size = 0                                     # 이번 조각에 새로 읽은 행의 글자 수
+        grows = 0
+        tr = time.time()
+        for i, rel, pos, r in stream:
+            rows.append(r)
+            locs.append((rel, pos))
+            ridx.append(i)
+            if not a.sample:
+                size += _text_size(r, chunk_chars)
+            if (len(rows) >= at or size >= chunk_chars) and not a.sample:
+                tm["read"] += time.time() - tr
+                carry = process(rows, locs, ridx, final=False, grow_ok=grows < 8)
+                grows = grows + 1 if carry == len(rows) else 0
+                rows, locs, ridx = rows[len(rows) - carry:], locs[len(locs) - carry:], ridx[len(ridx) - carry:]
+                at = len(rows) + chunk
+                size = 0
+                tr = time.time()
+        tm["read"] += time.time() - tr
+        if rows:
+            process(rows, locs, ridx, final=True)
+    except Exception as e:
+        for f in F.values():
+            f.close()
+        M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"read_error": 1}, note=f"{type(e).__name__}: {e}"[:300])))
+        return ds, (part, M), (hook(ds, entry, "close", part) if hook else None), (logging.WARNING, "[%s] 읽기 실패: %s", ds, e)
+    for f in F.values():
+        f.close()
+    if hook:
+        extra = hook(ds, entry, "close", part)
+    secs = {k: round(tm[k], 1) for k in ("read", "build", "rules")}
+    sm = acc.summary(ctx, dict(split=split, mode=mode, input=inp, source_rows=n_rows[0], seconds=secs, chunks=n_chunks[0],
+                               max_rss_mb=round(_rss_mb()), **({"episodes_split_by_chunk": split_eps[0]} if split_eps[0] else {}),
+                               **({"episodes_not_contiguous": len(scattered)} if scattered else {})))
     M.append(json.dumps(sm, ensure_ascii=False))
-    return ds, (S, E, U, M), extra, (logging.INFO, "[%s] %s · 원본 %d → 단위 %d · %s · 보류 %d · episode %d · %.1fs (읽기 %.0f · 단위 %.0f · 규칙 %.0f)", ds, ctx["type"],
-                              len(LD["rows"]), len(recs), " ".join(f"{k}{v}" for k, v in sm["grades"].items()), sm["status"].get("hold", 0), len(eps),
-                              time.time() - t0, t1 - t0, t2 - t1, t3 - t2)
+    warn = None
+    if split_eps[0] or scattered:
+        warn = (logging.WARNING, "[%s] 조각 경계에 걸린 episode: 너무 길어 나눔 %d · 원본 행이 episode 순서가 아님 %d — 이 episode 들은 episode 판정이 나뉨 (--chunk-rows · --chunk-mb 를 키우면 줄어듦)",
+                ds, split_eps[0], len(scattered))
+    info = (logging.INFO, "[%s] %s · 원본 %d → 단위 %d · %s · 보류 %d · episode %d · %.1fs (읽기 %.0f · 단위 %.0f · 규칙 %.0f) · 조각 %d · 메모리 최대 %.0fMB",
+                                  ds, ctx["type"], n_rows[0], acc.units, " ".join(f"{k}{v}" for k, v in sm["grades"].items()), sm["status"].get("hold", 0),
+                                  acc.n_eps, time.time() - t0, secs["read"], secs["build"], secs["rules"], n_chunks[0], sm["max_rss_mb"])
+    return ds, (part, M), extra, [info] + ([warn] if warn else [])
 
 
 def cmd_score(a):
@@ -686,7 +831,9 @@ def cmd_score(a):
     (out / "eval_config.snapshot.json").write_text(json.dumps({k: v for k, v in cfg.items()}, ensure_ascii=False, indent=1), encoding="utf-8")
     fs, fe, fu, fsum = (open(out / n, "w", encoding="utf-8") for n in ("rule_steps.jsonl", "rule_episodes.jsonl", "units.jsonl", "rule_summary.jsonl"))
     fsum.write(json.dumps(meta, ensure_ascii=False) + "\n")
-    todo = [(ds, v) for ds, v in g.items() if not (only and ds not in only) and not (v.get("decision") == "제외" and not a.include_excluded)]
+    parts = out / "_parts"     # 12/30: worker 가 데이터셋마다 여기에 직접 쓰고, 부모는 순서대로 이어 붙인 뒤 지운다 (결과를 프로세스 사이로 복사하지 않음)
+    todo = [(ds, v, parts / f"{k:04d}") for k, (ds, v) in enumerate(g.items())
+            if not (only and ds not in only) and not (v.get("decision") == "제외" and not a.include_excluded)]
     _W.update(a=a, cfg=cfg)
     if a.workers > 1 and len(todo) > 1:
         import multiprocessing as mp
@@ -695,21 +842,30 @@ def cmd_score(a):
         results = pool.imap(_score_one, todo)
     else:
         pool, results = None, map(_score_one, todo)
-    for ds, lines, extra, msg in results:
-        for f, L in zip((fs, fe, fu, fsum), lines):
-            for x in L:
-                f.write(x + "\n")
+    import shutil
+    for ds, (part, summ), extra, msg in results:
+        if part and part.exists():
+            for f, n in zip((fs, fe, fu), PART_NAMES):
+                if (part / n).exists():
+                    with open(part / n, encoding="utf-8") as src:
+                        shutil.copyfileobj(src, f, 1 << 20)
+                    (part / n).unlink()
+        for x in summ:
+            fsum.write(x + "\n")
         for f in (fs, fe, fu, fsum):
             f.flush()
-        if msg:
-            log.log(msg[0], *msg[1:])
+        for m in ([msg] if msg and not isinstance(msg, list) else msg or []):
+            log.log(m[0], *m[1:])
         if _W.get("on_dataset"):   # 12/30 run_pipeline: 데이터셋이 끝날 때마다 (Rule 파일을 쓴 뒤) Judge 요청을 넘긴다
             _W["on_dataset"](ds, extra)
+        if part and part.exists():
+            shutil.rmtree(part, ignore_errors=True)
     if pool:
         pool.close()
         pool.join()
     for f in (fs, fe, fu, fsum):
         f.close()
+    shutil.rmtree(parts, ignore_errors=True)
     log.info("끝: %s (rule_steps · rule_episodes · units · rule_summary)", out)
 
 
@@ -774,6 +930,8 @@ def main(argv=None):
     s.add_argument("--include-excluded", action="store_true")
     s.add_argument("--overwrite", action="store_true", help="결과가 있는 --out 폴더를 덮어씀")
     s.add_argument("--workers", type=int, default=1, help="데이터셋을 동시에 몇 개 (프로세스). 공유 서버면 코어의 절반 이하 권장")
+    s.add_argument("--chunk-rows", type=int, default=1000, help="전체 · --limit 실행에서 한 번에 메모리에 올릴 원본 행 수 (episode 경계에서 자름). --sample 은 표본 전체가 한 조각")
+    s.add_argument("--chunk-mb", type=float, default=100, help="조각 하나의 원본 글자 수 상한 (백만 자). 행 수 · 글자 수 중 먼저 닿는 쪽에서 자름")
     r = sub.add_parser("rescore")
     r.add_argument("--run", type=Path, required=True)
     r.add_argument("--out", type=Path, required=True)

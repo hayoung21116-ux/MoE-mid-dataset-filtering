@@ -270,4 +270,7 @@
 - [x] 코드 리팩터링: 실행 경로 파일만 남김 (12/30 끝남)
 - [ ] (선택) stage3_judge 의 v1 의존 (stage3_pick · stage3_traj) 정리 — 하영님이 12/30 에 보류
 - [x] run_pipeline.py: Rule · Judge 한 명령 (12/30 끝남)
-- [ ] **사내:** run_pipeline 전체 실행 — 먼저 `--no-call` 로 요청 수 · 글자 수 확인 → 예산 정하고 `--max-requests` 로 다시 (`--resume`).
+- [x] 전체 실행 메모리: 조각 읽기 (12/30 끝남 — 첫 전체 실행에서 서버가 멈춤)
+- [ ] **사내:** 멈춘 실행의 원인 확인 (OOM 기록 · pipeline.log 마지막 데이터셋) → 하영님이 붙여 주면 기록
+- [ ] **사내:** 큰 데이터셋 하나로 `--workers 1` 메모리 확인 ("메모리 최대 …MB") → workers 수 결정
+- [ ] **사내:** run_pipeline 전체 `--no-call` 로 요청 수 · 글자 수 확인 → 예산 정하고 `--max-requests` 로 다시 (`--resume`). `episodes_split_by_chunk` · `episodes_not_contiguous` 가 나온 데이터셋 확인
