@@ -84,7 +84,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 3. 지금 상태 (2026-12-28)
 
-**12/30:** Judge 시험 p20e 까지 마침 (graded 86%). 코드 리팩터링으로 실행 경로 파일만 남김 (2절). `run_pipeline.py` 로 Rule · Judge 를 한 명령으로. 첫 전체 실행 (`--workers 6`, 표본 없이) 에서 사내 CPU 서버가 메모리 부족으로 멈춤 → Rule 이 데이터셋을 조각씩 읽고 바로 파일에 쓰도록 고침. 다음은 사내에서 큰 데이터셋 하나로 메모리 확인 → `--no-call` 전체 → 예산 정하고 `--max-requests`.
+**12/30:** Judge 시험 p20e 까지 마침 (graded 86%). 코드 리팩터링으로 실행 경로 파일만 남김 (2절). `run_pipeline.py` 로 Rule · Judge 를 한 명령으로. 첫 전체 실행 (`--workers 6`, 표본 없이) 에서 사내 CPU 서버가 메모리 부족으로 멈춤 → Rule 이 데이터셋을 조각씩 읽고 바로 파일에 쓰도록 고침. 사내 확인: 서버 메모리 1TB · OOM 기록 안 보임 → 메모리 원인은 불확실, 디스크 등 확인 중. MT-Mind2Web 단독은 최대 1.3GB. 멈추기 전 63개 데이터셋만으로 Judge 요청 45만+ → 전체 Judge 범위 결정 필요.
 
 - **사내 adapter-check (12/29 밤):** T valid 52 · partial 4 · failed 2, E valid 20 (전부), S 18 · 1. 남은 T: WPRM · lamshiu (failed, 유형 결정 대기), WebCoT obs 79% (planner 차례, 정상), psai obs 20% (event 안 tree 드묾), isaiahbjork mind2web obs 0% (관찰 없음, S 후보), mind2web-utg instruction 0% (과제 없음). 다음 = Rule v2 → Judge prepare → mock → score → cross_v2 사내 실행.
 - **join 세 가지 (12/29 저녁):** 키 (webchain traces), 같은 폴더 json (Reduced-A11y metadata), 같은 압축 안 파일 (WebSRC 페이지 html). 모두 data_files → row_filter 로 실려 읽기 경로 공통. pytest 88.
