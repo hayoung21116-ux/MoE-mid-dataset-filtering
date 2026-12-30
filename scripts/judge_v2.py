@@ -646,6 +646,15 @@ def unit_score(kind: str, role_key: str, sc: dict, cfg: dict, usable: bool, issu
     return res
 
 
+def read_requests_light(p: Path) -> dict:
+    """uid → 요청 (messages 본문은 뺀다). 12/30: 전체 실행의 requests.jsonl 은 수십 GB 라 본문까지 올리면 컨테이너 메모리 (28GB) 를 넘는다."""
+    out = {}
+    for r in read_jsonl(p):
+        r.pop("messages", None)
+        out[r["uid"]] = r
+    return out
+
+
 def role_key(rq: dict) -> str:
     return "T" if rq["kind"] == "T" else {"pair": "E_pair", "annotation": "E_annotation", "qa": "E_qa"}.get(rq.get("e_role"), "E_raw")
 
@@ -658,7 +667,7 @@ def cmd_invalid(a):
     """schema 검증에 실패한 응답 (parser_error) 을 responses.invalid.jsonl 로 옮긴다 → 다음 `stage3_judge.py call` 이 그 요청만 다시 보낸다.
     같은 요청이 이미 --max-tries 번 실패했으면 옮기지 않고 남겨 둔다 (parser_error 로 확정, 무한 재과금 방지)."""
     _lenient(rv.load_config(getattr(a, "config", None)))
-    reqs = {r["uid"]: r for r in read_jsonl(a.judge / "requests.jsonl")}
+    reqs = read_requests_light(a.judge / "requests.jsonl")
     rp, ip = a.judge / "responses.jsonl", a.judge / "responses.invalid.jsonl"
     if a.restore:   # 관대 읽기를 켠 뒤: 옮겨 둔 응답을 되돌려 다시 과금하지 않고 읽는다 (같은 uid 가 이미 있으면 그대로 둠)
         have = {r["uid"] for r in read_jsonl(rp)}
@@ -707,7 +716,7 @@ def cmd_score(a):
     J = cfg["judge"]
     out = a.out or a.judge
     out.mkdir(parents=True, exist_ok=True)
-    reqs = {r["uid"]: r for r in read_jsonl(a.judge / "requests.jsonl")}
+    reqs = read_requests_light(a.judge / "requests.jsonl")
     resp = {}
     for r in read_jsonl(a.judge / "responses.jsonl"):
         if r["uid"] in reqs and (r["uid"] not in resp or (resp[r["uid"]].get("error") and not r.get("error"))):

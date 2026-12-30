@@ -353,3 +353,6 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - **Judge 전체 규모:** 63개 데이터셋만으로 요청 454,121 (멈출 때까지). p20e 시험 (1,429) 의 300배 이상 → 전체 Judge 는 예산 결정 필요 (하영님).
   - 디스크는 원인 아님 (12/30): 작업 볼륨 남은 35T · 로컬 3.1T. 멈춘 실행의 출력은 13분 동안 rule 6.8G · judge 6.2G. 남은 프로세스 없음.
   - 다음 후보: 컨테이너 메모리 상한 (cgroup). `free` 는 호스트 메모리 (1TB) 를 보여 주고 컨테이너 상한은 따로일 수 있다. dmesg 도 컨테이너 안에서는 안 보일 수 있다. → `memory.max` · `memory.events` 의 oom_kill 확인 요청.
+  - cgroup (12/30): 컨테이너 메모리 상한 **28GiB** (`memory.max` 30064771072). `memory.events` oom_kill 0 — 다만 컨테이너가 다시 떴다면 숫자가 0 부터 다시 센다 (uptime 100일은 호스트). Rule 로그 마지막은 12:09:43 `vulture/miniwob-sft-data` 이고 "끝" 줄이 없음 → 그다음 데이터셋 처리 중 멈춤. 컨테이너 시작 시각 · 남은 데이터셋 확인 요청.
+  - 28GiB 기준으로 다시 보니 Judge 쪽도 큰 파일을 통째로 읽었다 → 고침 (12/30): `judge_v2 score` · `invalid` 는 requests 에서 messages 본문을 빼고 읽는다 (`read_requests_light`). `judge_check` 는 requests · judge_units · rule_steps 를 흘려 읽고 필요한 것만 (표본의 본문은 표본만 다시 읽음). `stage3_judge call` 은 줄 위치만 모아 두고 보낼 때 읽으며, 동시에 들고 있는 요청은 workers × 2. 예전 코드와 보낸 요청 · 결과가 같음 (skip · --limit · --shuffle 시험), tests 115 passed.
+  - 남은 메모리 한계: `judge_v2 score` 는 본문 없는 요청 목록 (단위 메타) 을 다 올린다 — 요청 수십만이면 수 GB.

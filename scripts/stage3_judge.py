@@ -497,42 +497,70 @@ def cmd_call(a):
         raise SystemExit(f"환경 변수 {a.key_env} 에 API 키가 없습니다 (키는 인자 · 파일에 쓰지 않는다)")
     out = a.out or a.requests.parent / "responses.jsonl"
     skip = done_uids(out)
-    reqs = [r for r in read_jsonl(a.requests) if r["uid"] not in skip]
+    # 12/30: 요청 본문을 다 올리지 않는다 (전체 실행의 requests.jsonl 은 수십 GB, 컨테이너 메모리 28GB). 줄 위치만 모아 두고 보낼 때 읽는다
+    offs = []
+    with open(a.requests, "rb") as f:
+        while True:
+            off = f.tell()
+            line = f.readline()
+            if not line:
+                break
+            if line.strip() and json.loads(line)["uid"] not in skip:
+                offs.append(off)
+    n_left_all = len(offs)                               # --limit 밖까지 포함한 남은 행
     if a.shuffle:
-        random.Random(0).shuffle(reqs)
+        random.Random(0).shuffle(offs)
     if a.limit:
-        reqs = reqs[:a.limit]
+        offs = offs[:a.limit]
+
+    def iter_reqs():
+        with open(a.requests, "rb") as f:
+            for off in offs:
+                f.seek(off)
+                yield json.loads(f.readline())
+
+    n_send = len(offs)
     gw = Gateway(a, key)
-    log.info("call: %s → %s (%d행, 이미 받음 %d) model=%s workers=%d rpm=%s", a.requests, gw.shown(), len(reqs), len(skip), a.model, a.workers, a.rpm or "-")
+    log.info("call: %s → %s (%d행, 이미 받음 %d) model=%s workers=%d rpm=%s", a.requests, gw.shown(), n_send, len(skip), a.model, a.workers, a.rpm or "-")
     if a.dry_run:
-        if reqs:
-            print(json.dumps(body_of(reqs[0], a), ensure_ascii=False, indent=1)[:6000])
+        if offs:
+            print(json.dumps(body_of(next(iter_reqs()), a), ensure_ascii=False, indent=1)[:6000])
         return
     n_ok, n_err, usage = [0], [0], collections.Counter()
     fout = out.open("a", encoding="utf-8")
     one = make_one(a, gw)
 
-    n_left_all = sum(1 for r in read_jsonl(a.requests) if r["uid"] not in skip)   # --limit 밖까지 포함한 남은 행
     t0 = last_log = time.time()
 
     def progress(k: int, final=False):
         el = time.time() - t0
         rate = k / el if el else 0.0                     # 행/초 (동시 요청 포함한 실제 속도)
-        left = (len(reqs) - k) / rate if rate else 0
+        left = (n_send - k) / rate if rate else 0
         eta = (dt.datetime.now() + dt.timedelta(seconds=left)).strftime("%H:%M")
         log.info("%d/%d (%.0f%%) 성공 %d · 실패 %d · 경과 %s · %.1f행/분 · 남은 약 %s (끝 %s 예상) · token 입력 %s 출력 %s",
-                 k, len(reqs), 100 * k / max(1, len(reqs)), n_ok[0], n_err[0], hms(el), rate * 60, hms(left), eta,
+                 k, n_send, 100 * k / max(1, n_send), n_ok[0], n_err[0], hms(el), rate * 60, hms(left), eta,
                  f"{usage['prompt_tokens']:,}", f"{usage['completion_tokens']:,}")
         rest = n_left_all - k
         if final and rest > 0 and rate:
             log.info("이 속도(workers %d)면 %s 의 남은 %d행은 약 %s 걸림 · 입력 token 약 %s", a.workers, a.requests.name, rest, hms(rest / rate),
                      f"{usage['prompt_tokens'] // max(1, n_ok[0]) * rest:,}" if n_ok[0] else "?")
 
+    def bounded(ex):
+        """동시에 들고 있는 요청은 workers × 2 (12/30). 끝난 순서대로 (fu, 요청의 prompt_version)."""
+        pend = {}
+        for r in iter_reqs():
+            pend[ex.submit(one, r)] = r.get("prompt_version")
+            if len(pend) >= a.workers * 2:
+                done, _ = cf.wait(pend, return_when=cf.FIRST_COMPLETED)
+                for fu in done:
+                    yield fu, pend.pop(fu)
+        for fu in cf.as_completed(list(pend)):
+            yield fu, pend.pop(fu)
+
     with cf.ThreadPoolExecutor(a.workers) as ex:
-        futs = {ex.submit(one, r): r for r in reqs}
-        for k, fu in enumerate(cf.as_completed(futs), 1):  # 끝난 순서대로 (느린 요청 하나가 진행 표시를 막지 않게)
+        for k, (fu, pv) in enumerate(bounded(ex), 1):  # 끝난 순서대로 (느린 요청 하나가 진행 표시를 막지 않게)
             res = fu.result()
-            res.update(prompt_version=futs[fu].get("prompt_version"), at=dt.datetime.now().isoformat(timespec="seconds"))
+            res.update(prompt_version=pv, at=dt.datetime.now().isoformat(timespec="seconds"))
             fout.write(json.dumps(res, ensure_ascii=False) + "\n")
             fout.flush()
             if res.get("error"):
@@ -542,7 +570,7 @@ def cmd_call(a):
             else:
                 n_ok[0] += 1
                 usage.update({k2: v for k2, v in (res.get("usage") or {}).items() if isinstance(v, int)})
-            if k == len(reqs):
+            if k == n_send:
                 progress(k, final=True)
             elif k == 5 or time.time() - last_log >= a.progress:   # 처음 5행에서 한 번 (첫 예상), 그 뒤 --progress 초마다
                 progress(k)

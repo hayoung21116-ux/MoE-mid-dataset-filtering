@@ -24,6 +24,15 @@ import statistics
 from pathlib import Path
 
 
+def iter_jsonl(p: Path):
+    if not p.exists():
+        return
+    with open(p, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                yield json.loads(line)
+
+
 def read_jsonl(p: Path) -> list[dict]:
     if not p.exists():
         return []
@@ -49,12 +58,14 @@ def main(argv=None):
     p.add_argument("--dataset", help="표본을 이 이름이 들어간 데이터셋에서만 (쉼표로 여러 개: 데이터셋마다 k 개)")
     p.add_argument("--status", help="표본을 이 등급 · 상태 (hold · C · parser_error …) 에서만")
     a = p.parse_args(argv)
-    reqs = {r["uid"]: r for r in read_jsonl(a.judge / "requests.jsonl")}
+    # 12/30: 큰 파일은 흘려 읽고 필요한 것만 남긴다 (전체 실행의 requests · rule_steps 는 수십 GB, 컨테이너 메모리 28GB)
+    reqs = {}
+    for r in iter_jsonl(a.judge / "requests.jsonl"):
+        reqs[r["uid"]] = dict(dataset=r.get("dataset"))
     resp = {}
-    for r in read_jsonl(a.judge / "responses.jsonl"):
+    for r in iter_jsonl(a.judge / "responses.jsonl"):
         resp[r["uid"]] = r   # 마지막 것
-    units = read_jsonl(a.judge / "judge_units.jsonl")
-    got = [u for u in units if u["request_uid"] in resp]
+    got = [u for u in iter_jsonl(a.judge / "judge_units.jsonl") if u["request_uid"] in resp]
     L = [f"# Judge 시험 점검 (`{a.judge.name}`)", ""]
 
     # 1. 통신
@@ -134,8 +145,10 @@ def main(argv=None):
     # 5. Rule 대비
     rule = {}
     if a.rule:
-        for r in read_jsonl(a.rule / "rule_steps.jsonl"):
-            rule[r["step_uid"]] = r
+        need = {u["step_uid"] for u in got}
+        for r in iter_jsonl(a.rule / "rule_steps.jsonl"):
+            if r["step_uid"] in need:
+                rule[r["step_uid"]] = r
         x = collections.Counter()
         n_mis = 0
         for u in got:
@@ -165,8 +178,10 @@ def main(argv=None):
     else:
         pick = rng.sample(pool, min(a.k, len(pool)))
     L += ["## 6. 표본 (직접 읽고 점수 · 메모가 입력과 맞는지 본다)", ""]
+    want = {u["request_uid"] for u in pick}
+    full = {r["uid"]: r for r in iter_jsonl(a.judge / "requests.jsonl") if r["uid"] in want} if want else {}
     for u in pick:
-        rq = reqs.get(u["request_uid"]) or {}
+        rq = full.get(u["request_uid"]) or {}
         msgs = rq.get("messages") or []
         user = next((m.get("content") for m in reversed(msgs) if m.get("role") == "user"), "")
         if isinstance(user, list):
