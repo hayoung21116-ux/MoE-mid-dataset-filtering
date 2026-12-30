@@ -280,7 +280,10 @@
 - [x] WPRM · mlfoundations-utg → X (하영님 12/30)
 - [x] AgentBank 객관식 형식 · Task: 줄 instruction (12/30) · `Selection: A` 만 있는 답
 - [x] 사내 proxy 127.0.0.1:9090 기본값 (12/30)
-- [ ] **사내:** portforward_gpt.sh 로 9090 열고 `stage3_judge.py ping` → Judge 10행 `--resume`
+- [x] Judge 10행 시험 (12/30): 701 요청 · 오류 0
+- [ ] parser_error "q4 not a 4-item list" 17건: 답 원문 형식 확인 후 lenient 로 읽을지 (형식만, 점수 규칙은 그대로)
+- [ ] isaiahbjork/webagent-dom Judge hold 10/10 원인 확인
+- [ ] **하영님 결정:** max_tokens 8000 유지/상향 (잘림 6/701) · 전체 Judge 범위 · 예산 (10행 기준 요청당 입력 3.3k · 출력 0.5k token)
 - [ ] WootzappLab/browser-agent-tasks: S 인데 10행에 62초 — 이유 확인
 - [ ] **사내:** 새 컨테이너 (CPU 4) 에서 `tmux` + `nice -n 19 ionice -c3` + `--workers 2 --no-call` 전체 → 데이터셋별 입출력 · 요청 수 확인
 - [ ] **하영님 결정:** 보내는 실행에서 상한 밖 요청의 본문도 쓸지 (쓰면 `stage3_judge call` 로 이어 보내기 가능 · 안 쓰면 쓰기 수십 GB 절약, 이어 보낼 때 Rule 부터 다시)
