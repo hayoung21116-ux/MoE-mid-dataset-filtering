@@ -184,6 +184,8 @@ def extract(spec, row: dict, msgs):
             val = d if isinstance(d, str) else json.dumps(d, ensure_ascii=False)
         except ValueError:
             pass
+    if spec.get("compact") == "android_vh":   # 12/30 하영님: RICO 화면 구조 JSON 을 요소당 한 줄로 (Judge 한도 안에 화면 전체)
+        val = compact_android_vh(val)
     rx = spec.get("regex")
     if not rx:
         return [] if spec.get("all") else val
@@ -195,6 +197,47 @@ def extract(spec, row: dict, msgs):
         return [m.group(1) if pat.groups else m.group(0) for m in pat.finditer(val)]
     m = pat.search(val)
     return (m.group(1) if pat.groups else m.group(0)).strip() if m else ""
+
+
+def compact_android_vh(val: str) -> str:
+    """Android view hierarchy (RICO) → 요소당 한 줄: 들여쓰기 · class 끝 이름 · text · resource-id · content-desc · bounds · clickable.
+    요소는 지우지 않는다 (보이지 않는 요소는 표시만). ancestors · pressed · draw 같은 반복 키만 뺀다. JSON 이 아니면 그대로."""
+    try:
+        d = json.loads(val) if isinstance(val, str) else val
+    except ValueError:
+        return val
+    if not isinstance(d, dict):
+        return val
+    root = (d.get("activity") or {}).get("root") if isinstance(d.get("activity"), dict) else d.get("root", d)
+    if not isinstance(root, dict):
+        return val
+    lines = [f"activity: {d['activity_name']}"] if d.get("activity_name") else []
+
+    def walk(n, depth):
+        if not isinstance(n, dict):
+            return
+        cls = str(n.get("class") or (n.get("ancestors") or ["?"])[0]).rsplit(".", 1)[-1]
+        parts = [cls]
+        if n.get("text"):
+            parts.append("'" + str(n["text"]).replace("\n", " ")[:80] + "'")
+        rid = str(n.get("resource-id") or "").rsplit("/", 1)[-1]
+        if rid:
+            parts.append(f"id={rid}")
+        desc = [x for x in (n.get("content-desc") or []) if x] if isinstance(n.get("content-desc"), list) else ([n["content-desc"]] if n.get("content-desc") else [])
+        if desc:
+            parts.append("desc=" + repr(str(desc[0])[:60]))
+        if isinstance(n.get("bounds"), list):
+            parts.append("bounds=" + json.dumps(n["bounds"], separators=(",", ":")))
+        if n.get("clickable"):
+            parts.append("clickable")
+        if n.get("visible-to-user") is False or n.get("visibility") not in (None, "visible"):
+            parts.append("hidden")
+        lines.append("  " * depth + " ".join(parts))
+        for c in n.get("children") or []:
+            walk(c, depth + 1)
+
+    walk(root, 0)
+    return "\n".join(lines)
 
 
 def last_block_or_line(text: str) -> str:

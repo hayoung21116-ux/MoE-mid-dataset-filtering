@@ -316,3 +316,25 @@ def test_htmlrag_question_separate():
                         {"role": "assistant", "content": "<div>Alabama 45-40</div>"}]}
     f = eu.e_fields(row, {"e_role": "qa"}, cfg)
     assert f["source"] == "<div>Alabama 45-40</div>" and f["question"].startswith("**Question**: **Who won?**") and f["answer"]
+
+
+def test_rico_sca_view_hierarchy_compact():
+    """12/30 하영님: 요소마다 반복 키가 많아 Judge 한도 안에 화면 위쪽만 → 요소당 한 줄 (요소는 그대로)."""
+    vh = {"activity_name": "app/.Main", "activity": {"root": {
+        "class": "android.widget.FrameLayout", "bounds": [0, 0, 1440, 2392], "ancestors": ["a", "b"], "pressed": "not_pressed",
+        "content-desc": [None], "visibility": "visible", "children": [
+            {"class": "android.widget.ImageButton", "resource-id": "com.x:id/btnHeaderPrev", "bounds": [914, 84, 1086, 256],
+             "clickable": True, "content-desc": [None], "visibility": "visible", "visible-to-user": True},
+            {"class": "android.widget.TextView", "text": "Mood", "bounds": [10, 300, 200, 360], "visibility": "invisible"}]}}}
+    row = {"captions": "open item next to the mood", "view_hierarchy": json.dumps(vh), "bbox": [0.1, 0.2, 0.3, 0.4]}
+    st = steps("bevaya/RICO-SCA", row)[0]
+    assert "ancestors" not in st["obs"] and "pressed" not in st["obs"]
+    assert "  ImageButton id=btnHeaderPrev bounds=[914,84,1086,256] clickable" in st["obs"]
+    assert "TextView 'Mood' bounds=[10,300,200,360] hidden" in st["obs"]
+
+
+def test_mozilla_field_detection_fields_before_html():
+    cfg = json.load(open(eu.E_CONFIG_PATH, encoding="utf-8"))["Mozilla/smart-form-fill-field-detection"]
+    row = {"title": "Checkout", "url": "u", "html": "<head>" + "x" * 50000 + "</head>", "fields": '[{"id": "f1"}]', "expected": '{"f1": "email"}'}
+    f = eu.e_fields(row, {"e_role": "annotation"}, cfg)
+    assert f["source"].index("f1") < f["source"].index("<head>")

@@ -263,5 +263,5 @@
 - [ ] **agentnet-success (11.97B) G 규칙.** 구조 (`check` 의 열 출력) 를 받아 adapter → G1–G13.
 - [ ] **Android 의 B1 · B4 · B6 · B8 · B9 · B13 → G 로 옮기기** (지금은 G2–G7 만 G).
 - [ ] G12 (B9 사전) 가 데스크톱 과제 문장에서 오탐하는지 확인 (사전은 browser 관찰로 만듦).
-- [ ] **하영님 결정 대기 (12/30):** Mozilla field-detection (fields 를 html 앞으로 · 또는 HTML 정리), RICO-SCA 화면 구조 압축.
+- [x] Mozilla field-detection fields 순서 · RICO-SCA 화면 구조 압축 (12/30 끝남)
 - [ ] **사내:** 12/30 수정 반영 Rule 1229e → Judge p20e (--reuse p20d, 바뀐 데이터셋만 새 요청).

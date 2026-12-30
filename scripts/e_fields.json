@@ -7,13 +7,13 @@
         "concat": [
           "title",
           "url",
-          "html",
-          "fields"
+          "fields",
+          "html"
         ]
       },
       "output": "expected"
     },
-    "_note": "html + 입력칸 목록 (fields) → 칸 종류 (expected, 예: {\"f1\": \"bday\"})"
+    "_note": "html + 입력칸 목록 (fields) → 칸 종류 (expected, 예: {\"f1\": \"bday\"}) · 12/30 하영님 (Judge p20d 보류 19/20): html 이 최대 25만 자라 뒤에 붙은 fields 가 잘림 → fields 를 html 앞으로"
   },
   "Mozilla/smart-form-fill-e2e": {
     "e_role": "annotation",

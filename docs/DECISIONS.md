@@ -328,4 +328,5 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - GUI-360: 원본 control_rect 를 버리고 이름만 넘겨 좌표 클릭을 확인 못 함 → 컨트롤 줄 끝에 `@[l,t,r,b]` (gui_rules.compact_screen). Rule 관찰도 바뀜.
   - Reduced-A11y: 원본에 화면 트리 없음 (창 · 포커스 · 커서 아래 요소뿐) → mouse_move 행은 단위로 만들지 않음 (adapter skip_actions + skip_path, ⓐ안). click 은 커서 아래 요소로 확인.
   - HtmlRAG: user 글 = HTML (최대 19만 자) 뒤에 `**Question**` · 과제 설명 → 앞에서 잘려 질문이 사라짐. e_fields.json 으로 HTML 은 r1.src, 질문 · 과제는 r1.q, 답은 assistant.
-  - 보류 (하영님 질문 중): Mozilla field-detection HTML 정리, RICO-SCA 화면 구조 압축.
+  - Mozilla field-detection (12/30 하영님 확인): HTML 을 고치는 대신 원문 순서만 바꿈 — fields (입력칸 목록) 를 html 앞으로 (e_fields.json). html 이 최대 25만 자라 뒤의 fields 가 잘렸음.
+  - RICO-SCA (12/30 하영님 확인): 화면 구조 JSON 을 요소당 한 줄로 압축 (class 끝 이름 · text · resource-id · content-desc · bounds · clickable · hidden). 요소는 지우지 않고 반복 키 (ancestors · pressed · draw …) 만 뺌. adapter obs spec `"compact": "android_vh"`.
