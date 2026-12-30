@@ -619,7 +619,7 @@ class SummaryAcc:
         self.n_eps += len(eps)
         self.g.update(r["grade"] for r in recs if r["status"] == "graded")
         self.st.update(r["status"] for r in recs)
-        self.hold.update(re.split(r"[:\s]", h.strip(), 1)[0] for r in recs for h in (r.get("hold_reasons") or []))
+        self.hold.update(re.split(r"[:\s]", h.strip(), maxsplit=1)[0] for r in recs for h in (r.get("hold_reasons") or []))
         self.asp.update(c["aspect"] for r in recs for c in r["checks"] if c["status"] == "fail" and c.get("severity") not in (None, "warning"))
         self.elig.update(x.split(":")[0] for r in recs for x in r["eligibility"]["reasons"])
         self.eps.update(e["status"] for e in eps)
