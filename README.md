@@ -1,17 +1,17 @@
 # MoE-mid-dataset-filtering
 
-MoE mid-training 데이터(browser-use · GUI agent trajectory) 필터링 코드.
+MoE mid-training 데이터 (browser-use · GUI agent trajectory) 필터링 코드. 12/30 리팩터링으로 전체 실행에 필요한 파일만 남겼다.
 
-- **Stage 1** `scripts/stage1_dataset_gates.py` — 데이터셋 단위 gate 5개 (권리 · 벤치마크 · 텍스트 관찰 · 출처 · 중복) → 통과 / 보류 / 제외
-- **Stage 2** `scripts/stage2_row_scores.py` — 행 단위 규칙(R1–R13, G1–G4) 점수 → 등급 A / B / C / drop.
-  새 데이터셋은 `scripts/adapters.json` 에 항목을 추가해 붙인다 (`check` 명령으로 확인)
-- 결과 보기: `scripts/stage1_viewer.html` 에 `stage1_gates.json` (또는 `stage1_partial.jsonl`) 을, `scripts/stage2_viewer.html` 에 `stage2_summary.jsonl` (+ `stage2_rows.jsonl` · `verify_samples.csv` · `adapter_todo.jsonl`) 을 끌어 놓는다. 둘은 형식이 달라 서로 바꿔 쓸 수 없다
-- 문서: `docs/HANDOFF-stage1-2.md` (먼저) → `docs/DECISIONS.md` (왜 · 목적) → `docs/TODO.md` (할 일) → `docs/stage1-2-run.md` (실행법) → `docs/row-filter-rules.md` (규칙)
+| 단계 | 명령 | 출력 |
+|---|---|---|
+| Stage 1 데이터셋 gate | `python scripts/stage1_dataset_gates.py --data-root <데이터 폴더>` | `runs/<실행>/stage1/stage1_gates.json` |
+| Stage 2 Rule v2 | `python scripts/rules_v2.py score --stage1 <stage1_gates.json> --out runs/<이름> --candidates --workers 6` | `rule_summary.jsonl` 등 |
+| Rule 점검 | `python scripts/rule_check.py --rule runs/<rule> --out <md>` | md |
+| Stage 3 Judge 요청 | `python scripts/judge_v2.py prepare --rule runs/<rule> --stage1 <…> --out runs/<judge> --candidates [--reuse <responses.jsonl>]` | `requests.jsonl` |
+| Judge 호출 | `python scripts/stage3_judge.py call --requests runs/<judge>/requests.jsonl --api-type azure` | `responses.jsonl` |
+| 형식 오류 재시도 · 점수 | `python scripts/judge_v2.py invalid` · `score --judge runs/<judge>` | 등급 |
+| Judge 점검 | `python scripts/judge_check.py --judge runs/<judge> --rule runs/<rule> --out <md>` | md |
 
-```bash
-python scripts/stage1_dataset_gates.py --data-root /group-volume/lit/data/MoE_mid-training
-python scripts/stage2_row_scores.py score --stage1 latest --draft     # 앞 300행 초안
-python scripts/stage2_row_scores.py score --stage1 latest             # 전체
-```
-
-사내 서버에서는 `git pull` 로 갱신한다. 결과(`runs/`)는 커밋하지 않는다.
+- 설정: `scripts/adapters.json` (T adapter) · `scripts/e_fields.json` (E 근거 열) · `scripts/eval_config.json` (숫자 · Judge 제외 목록) · `scripts/dataset_types.csv` (유형 T/E/S/X)
+- 문서: `docs/HANDOFF-stage1-2.md` → `docs/DECISIONS.md` → `docs/TODO.md`. 설계: `docs/RULE_V2.md` · `docs/JUDGE_V2.md` · `docs/SCORE-RULES.md`
+- API 키 · 게이트웨이 주소는 환경 변수로만. 결과 (`runs/`) 는 커밋하지 않는다.

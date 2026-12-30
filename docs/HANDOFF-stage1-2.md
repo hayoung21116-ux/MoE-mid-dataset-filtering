@@ -35,43 +35,28 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ---
 
-## 2. 파일 지도 (`scripts/`)
+## 2. 파일 지도 (`scripts/`, 12/30 리팩터링 뒤)
 
-| 파일 | 줄 | 역할 |
-|---|---|---|
-| `data_loader.py` | ~300 | 폴더 훑기 · 형식별 행 읽기 · 실행 폴더 이름. Stage 1 · 2 가 같이 쓴다 |
-| `stage1_dataset_gates.py` | ~560 | Stage 1 CLI. 데이터셋마다 앞 50행 + 카드로 gate 판정 |
-| `stage2_row_scores.py` | ~390 | Stage 2 CLI (`score`, `precision`). 규칙 본체는 `row_rules_sim.py` 에서 가져온다 |
-| `row_rules_sim.py` | ~800 | **규칙 본체**. 원래 HF 300행으로 규칙을 시뮬레이션하던 스크립트. 데이터셋별 adapter, B1–B13, G1–G4, 점수 |
-| `download_datasets.py` | ~520 | 하영님 다운로드 스크립트(우리가 수정). 이미 받은 것 건너뜀, browser-use · gui-agent 만 |
-| `make_test_root.py` | ~110 | 이 세션에서 시험할 가짜 사내 폴더를 만든다 (네트워크 필요) |
-| `stage3_pick.py` | ~240 | Stage 3 후보 고르기 (12/16). `stage2_rows.jsonl` → `stage3/stage3_candidates.jsonl`. LLM 은 안 부른다 |
-| `stage3_judge.py` | ~560 | Stage 3 GPT-6 판정 (12/17). `prepare`(후보 + 원본 → `judge/requests.jsonl`) · `call`(API, 이어서 보냄) · `export-batch` · `report`(`judgments.jsonl` · `stage3_judge.md` · `human_check.csv`) |
-| `stage3_traj.py` | ~830 | Stage 3 trajectory 판정, 프롬프트 v4 (12/21). `pick`(데이터셋마다 trajectory 5%, 30–2,000) · `prepare`(요청 · label_scan) · `report`(규칙 등급 × LLM 점수 등급 표 · 라벨 비교 · human_check_traj.csv · cross_rule_llm_steps.csv · cross_rule_llm_traj.csv). call 은 `stage3_judge.py` 것을 씀 |
-| `gui_rules.py` | ~460 | GUI 규칙 G1–G13 (12/23): GUI-360 읽기 (`slim_gui360` · `adapt_gui360`) · `desktop_rules` · Android 예전 G 이름 옮김 · 평가표 `SHEET` |
-| `runs_layout.py` | ~160 | 예전 runs 폴더를 새 구조로 옮김 (`plan` / `apply`, rename 만) (12/23) |
-| `stage3_llm_score.json` | — | LLM step 점수 설정 (12/23): q 가중치 · trajectory 보정 · wasted · q3 · 등급 선. `report --score-config` 로 바꿀 수 있음 |
-| `stage3_viewer.html` | ~280 | Stage 3 후보 보기 (12/17). 데이터셋 × 묶음 표, 묶음 · branch · 데이터셋 · 등급 · 케이스로 거르기, 행마다 "왜 뽑혔고 판정 뒤 어떻게 되나", 원본 행 불러오기 (`viewer_server.py` 의 `/row`) |
-| `cross_viewer.html` | ~260 | 규칙 등급 × LLM 점수 등급 cross table (12/24). step · trajectory 단위, 데이터셋별, 칸을 누르면 표본 목록 (무작위 · 점수 순 · 찾기), 표본을 누르면 규칙 케이스 · q 점수와 이유 · 점수 계산 · 같은 trajectory 의 step · LLM 이 본 원문 (`viewer_server.py` 의 `/traj`) |
-| `stage3_cell_check.py` | ~60 | cross table 한 칸의 step 을 데이터셋마다 센다 (raw 모드 · AGENT OUTPUT 없음 · action 안 보임 · q1 ≤ 1 · 추론 없음 · problem) + 표본 (12/24) |
-| `docs/gui-image-datasets-survey.md` | — | 이미지 있는 GUI agent 데이터셋 조사 (12/24), 지금 목록과 겹치지 않는 것 |
-| `dataset_types.csv` · `dataset_types.py` | — | 공식 유형 T/E/S/X · target_type · 입력 파일 · 행 필터 · 혼합 단위 (12/28) |
-| `step_readers.py` | ~220 | Stage 2 · 3 공통 reader (go-browse · agentnet · neulab) + 공통 `GENERIC` (chat_steps · aitw_step · events_steps) (12/28) |
-| `adapter_validate.py` | ~300 | adapter 검증: 추출률 · valid/partial/failed · 원문 ↔ 추출 표본 (12/28) |
-| `action_parse.py` | ~290 | 형식 중립 action parser (Mind2Web · bbox · 좌표 · JSON · tool call · Android · 함수 · bracket · 자연어) (12/28 Phase 2) |
-| `eval_units.py` | ~360 | Rule v2 · Judge v2 공통 단위 (step · episode · record, input_hash, 표현 속성, E 역할) (12/28) |
-| `rules_v2.py` | ~750 | **Rule v2** (`score` · `rescore`): check 레코드 · issue 별 최대 감점 · hold · episode · eligibility (12/28) |
-| `judge_v2.py` | ~720 | **Judge v2** (`prepare` · `mock` · `score`). 호출은 `stage3_judge.py call` (12/28) |
-| `cross_v2.py` · `eval_v2_viewer.html` | ~310 · ~90 | Rule × Judge 교차표 · coverage · 다양성 · viewer (12/28) |
-| `peek_rows.py` | ~170 | 원본 행 열 구조 + adapter 추출 결과를 짧게 (사내에서 붙여 넣기용, `--preset v2-check`) (12/29) |
-| `rule_check.py` | — | Rule v2 실행 점검: 끝까지 돌았나 · 느린 데이터셋 · 평가 못 한 데이터셋과 이유 · 데이터셋별 등급 · 보류 사유 · 변별 없는 곳 (12/29) |
-| `judge_check.py` | — | Judge 시험 응답 점검: 통신 (오류 · 잘림 · token) · 형식 (parser_error) · 문항별 점수 분포 · 근거 빈 비율 · Rule 교차 · 사람이 읽을 표본 (12/29) |
-| `e_fields.json` | — | E 데이터셋 역할 (e_role) · 필수 근거 열 (source · output · question · answer) (12/29) |
-| `eval_config.json` | — | v2 의 모든 숫자 (감점 · 경계 · 가중치 · 상한 · 창 · selection_preview) (12/28) |
-| `tests/` | — | pytest 62개: step 매핑 · Stage 2↔3 정렬 · 파일 선택 · adapter (Phase 1) + Rule v2 · Judge v2 · cross · reader (12/28) |
-| `docs/phase2-4-eval-v2.md` · `docs/RULE_V2.md` · `docs/JUDGE_V2.md` | — | Phase 2–4 보고서 · 설계 원문 (12/28) |
-| `docs/phase1-types-adapters.md` | — | Phase 1 보고서 (12/28) |
-| `docs/dataset-kinds-draft.md` | — | 데이터셋 종류 초안 (traj · action 없음 · 제외), 하영님 검토 대기 (12/24) |
+12/30 하영님 요청으로 전체 실행 경로 (stage1 → rules_v2 → judge_v2 prepare/score → stage3_judge call → rule_check · judge_check) 가 쓰는 파일만 남겼다.
+지운 것 (git 기록에 있음): v1 Stage 2 (`stage2_row_scores` · `stage2_generic` · `stage2_autoconfig`), viewer html 5개 · `viewer_server`, `cross_v2`, `peek_rows`, `adapter_validate`, `download_datasets`, `make_test_root`, `runs_layout`, `count_tokens` · `token_table`, `stage3_cell_check`, `stage3_llm_score.json`, `tests/` 전체, 옛 문서 18개.
+
+| 파일 | 역할 |
+|---|---|
+| `stage1_dataset_gates.py` | Stage 1 CLI. 데이터셋 gate → `stage1_gates.json` |
+| `data_loader.py` | 폴더 훑기 · 형식별 행 읽기 · 실행 폴더 이름 |
+| `dataset_types.py` · `dataset_types.csv` | 유형 T/E/S/X · target_type · 입력 파일 · 행 필터 |
+| `rules_v2.py` | **Rule v2** (`score` · `rescore`, `--workers`, `--overwrite`) |
+| `row_rules_sim.py` | adapter 등록 · step 만들기 (`build_steps` · `adapt`) · AX id 읽기. 이름은 예전 그대로 |
+| `stage2_adapters.py` · `adapters.json` | adapter spec (path · regex · concat · compact · skip_actions …) |
+| `step_readers.py` | 공통 reader (chat_steps · events_steps …) |
+| `gui_rules.py` | GUI-360 읽기 · 컨트롤 목록 (`@[l,t,r,b]`) · 데스크톱 규칙 |
+| `action_parse.py` | 형식 중립 action parser |
+| `text_fields.py` | 행에서 텍스트 뽑기 (eval_units 가 씀) |
+| `eval_units.py` · `e_fields.json` | Rule · Judge 공통 단위 (step · episode · record, input_hash, E 역할 · 근거 열) |
+| `judge_v2.py` | **Judge v2** (`prepare` · `mock` · `invalid` · `score`) |
+| `stage3_judge.py` | Judge API 호출 (`call`, 이미 받은 uid 건너뜀). v1 모듈 `stage3_pick` · `stage3_traj` 를 아직 import 함 (정리 보류, 12/30 하영님) |
+| `rule_check.py` · `judge_check.py` | 사내 결과 점검 md |
+| `eval_config.json` | v2 의 숫자 · Judge 설정 (lenient_format · exclude_datasets · max_tokens · budget) |
 
 ### 2.1 `data_loader.py`
 - `scan_root(root)` → `[{id, path, category, downloading}]`. `.cache/huggingface/download/**/*.incomplete` 가 있으면 받는 중.
@@ -96,27 +81,9 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 - CPU 배려: `--nice 10`(기본), `--rows 50`, `--resume`(죽으면 이어 하기), MemoryError → 보류로 두고 계속, 데이터셋마다 `gc.collect()`.
 - 결과 폴더: `--out` 없으면 `runs/<MMDD-HHMM>/stage1`. `--resume` 만 주면 가장 최근 것을 이어 간다.
 
-### 2.3 `stage2_row_scores.py` + `row_rules_sim.py`
-- `score`: Stage 1 통과 + 보류 데이터셋 (제외는 뺌, `--only-passed` 면 통과만. 12/11 기본값 변경) → `rs.supported(ds)` 인 것만 → 행 읽기 → `rs.score_dataset` → 출력 3개.
-  - `--stage1 latest` 이면 가장 최근 `runs/*/stage1/stage1_gates.json`. 결과는 같은 실행 폴더의 `stage2/`(있으면 `stage2-HHMMSS/`).
-- `row_rules_sim.py` 구조:
-  - `DATASETS` (9개) · `adapt(ds, rows)` — **데이터셋 이름으로 if 분기하는 adapter**. 행을 공통 step 형태
-    `{instruction, obs, obs_kind, target, history, raw_output, prev_obs, targets, …}` 로 바꾼다.
-  - 규칙 함수 `r1 … r13`, `g_rules`. 각자 `(case, points, note)` 를 돌려준다. 치명(critical)은 points 대신 `CRIT`.
-  - `PLAN` = 규칙마다 적용할 데이터셋. `B3_DATASETS` · `B5_DATASETS`(rows 단위 규칙), `GUI_DATASETS`, `VOCAB_DATASETS`.
-  - `score_dataset` 는 행별 adapter 실패 → `ADAPT-ERR`, 규칙 예외 → `<rule>-ERR` (0점) 로 기록하고 계속한다.
-  - B10 · B11 · B12 는 **보류** (PLAN 에서 주석 처리, 점수에 안 들어감). `EVAL_BENCHMARKS` 는 빈 set (WebArena 로 평가 안 함).
-- 점수: 행 = 100 + 감점 합. A ≥ 90 (weight 1.0), B ≥ 70 (0.5), C (0), 치명 하나라도 drop.
-  데이터셋 판정(점수표 기준): drop ≤ 10% & 평균 ≥ 90 → 사용 / drop ≤ 30% & 평균 ≥ 70 → "사용 (A · B 만, 비중 상한)" /
-  그 밖 → "LLM 검사 뒤 결정". A+B < 30% 이거나 G1 unnamed click ≥ 50% 면 보류.
-- 출력 (형식 자세히는 `stage1-2-run.md`):
-  - `stage2_rows.jsonl` — 행 하나에 한 줄. uid = `"<dataset>:<split>:<row_idx 8자리>"` + `row_sha1`(정렬 JSON sha1 앞 16자).
-  - `stage2_summary.jsonl` — `type` = run / dataset / case.
-  - `verify_samples.csv` — 케이스마다 표본. 사람이 o/x 를 채우면 `precision` 이 `precision.md` 를 쓴다.
-
----
-
 ## 3. 지금 상태 (2026-12-28)
+
+**12/30:** Judge 시험 p20e 까지 마침 (graded 86%). 코드 리팩터링으로 실행 경로 파일만 남김 (2절). 다음은 전체 Rule 실행 → Judge 전체 규모 · 예산 결정.
 
 - **사내 adapter-check (12/29 밤):** T valid 52 · partial 4 · failed 2, E valid 20 (전부), S 18 · 1. 남은 T: WPRM · lamshiu (failed, 유형 결정 대기), WebCoT obs 79% (planner 차례, 정상), psai obs 20% (event 안 tree 드묾), isaiahbjork mind2web obs 0% (관찰 없음, S 후보), mind2web-utg instruction 0% (과제 없음). 다음 = Rule v2 → Judge prepare → mock → score → cross_v2 사내 실행.
 - **join 세 가지 (12/29 저녁):** 키 (webchain traces), 같은 폴더 json (Reduced-A11y metadata), 같은 압축 안 파일 (WebSRC 페이지 html). 모두 data_files → row_filter 로 실려 읽기 경로 공통. pytest 88.
@@ -194,27 +161,9 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 
 ## 5. 이 세션에서 시험하는 법
 
-사내 데이터가 없으니 가짜 폴더를 만들어 돌린다. scratchpad 는 세션마다 사라지므로 매번 다시 만든다.
-
-```bash
-S=<scratchpad 경로>
-REPO=<이 저장소를 clone 한 경로>
-# pyarrow: `pip install` 은 자동 모드에서 거부된 적이 있다. 아래처럼 scratchpad 에 받아 PYTHONPATH 로 쓰면 됐다.
-pip download pyarrow --no-deps -d $S/whl -q
-python -m pip install --no-deps --target $S/pylib $S/whl/pyarrow-*.whl -q
-export PYTHONPATH=$S/pylib            # datasets 는 없음 → save_to_disk · arrow 경로는 시험 못 함
-
-python $REPO/scripts/make_test_root.py --out $S/root --cache $S/cache   # 몇 분, 네트워크 필요
-cd $S && python $REPO/scripts/stage1_dataset_gates.py --data-root $S/root
-python $REPO/scripts/stage2_row_scores.py score --stage1 latest --limit 300
-```
-
-- Stage 1 기대값: **통과 4 · 보류 10 · 제외 4** (WebLINX NC, rmems `training_policy: blocked`, Mobile3M 이미지뿐, fake__shots 이미지뿐).
-- Stage 2 기대값 (통과 4개, A / B / C / drop): nnetnav-live 264 / 0 / 0 / 36, nnetnav-exploration 121 / 177 / 2 / 0,
-  AndroidControl 255 / 43 / 2 / 0 (12/17 R 규칙을 더한 뒤. 전에는 G 만 걸려 263 / 35 / 2 / 0), agentnet-partial-and-fail 68 / 0 / 0 / 232 (→ 보류). 기본값으로 (보류 포함)
-  WebArena-Lite 293 / 5 / 0 / 2 등 보류 데이터셋도 나온다. 이전 시뮬레이션(`score-sheet-*.md`)과 같아야 한다.
-- 고친 뒤에는 `python -m py_compile scripts/*.py` 로 문법을 확인한다.
-- 시험하지 못한 경로: save_to_disk · `.arrow` (`datasets` 미설치). 사내 로그로 확인한다.
+12/30 리팩터링으로 `tests/` 와 시험용 가짜 폴더 도구 (`make_test_root.py`) 를 지웠다. 지금은 `python -m py_compile scripts/*.py` 와
+각 CLI `--help` 로만 확인하고, 동작 확인은 사내 로그로 한다. 지우기 직전 tests 는 git 기록 (커밋 f3ebeca) 에 있다
+(지운 뒤 코드에 그대로 돌리면 95 passed, 실패 2 는 지운 파일을 참조하는 것).
 
 ---
 
@@ -232,11 +181,7 @@ python $REPO/scripts/stage2_row_scores.py score --stage1 latest --limit 300
 
 ## 7. 관련 문서
 
-- **`SCORE-RULES.md` — 지금 코드가 매기는 점수 한곳에 (규칙 점수 · LLM 점수 · 출력, 12/23). 리팩터링 기준**
-- `row-filter-rules.md` — 규칙 정의 (Stage 1 gate, Stage 2 규칙, Stage 3 연결)
-- `rule-case-scoring.md` — 규칙 케이스별 점수와 근거
-- `rules-explained.md` — 발표용 쉬운 설명: 규칙마다 "코드가 어떻게 알아내나" (12/15)
-- `score-sheet-browser-use.md`, `score-sheet-gui-agent.md` — 시뮬레이션 점수표와 데이터셋 판정
-- `stage1-2-run.md` — 실행 명령 · 로그 · 출력 필드
-- `stage3-llm-judge.md` — LLM judge 설계
-- (worklog_agent 저장소) `worklogs/moe/mid-training-dataset-survey.md` — 데이터셋 조사 (어떤 데이터셋이 왜 후보인지)
+- **`SCORE-RULES.md`** — 점수 규칙 기준
+- `RULE_V2.md` · `JUDGE_V2.md` — v2 설계 원문
+- `DECISIONS.md` · `TODO.md`
+- 옛 문서 (row-filter-rules · stage3-llm-judge · score-sheet 등) 는 12/30 에 지웠다. git 기록에 있다.
