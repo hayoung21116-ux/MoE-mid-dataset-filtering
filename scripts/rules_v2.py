@@ -156,6 +156,9 @@ def obs_check(u: dict, ctx: dict) -> list[dict]:
     return [chk(R, "observation_present", "missing_evidence", evidence=why, required=True)]
 
 
+JSON_ID = re.compile(r'\{\s*"id"\s*:\s*"?([\w-]+)"?\s*,\s*"(?:type|role|tag)"\s*:\s*"([^"]*)"')
+
+
 def obs_ids(obs: str) -> dict[str, str]:
     """관찰 안의 대상 ID → 역할. AX [12] · HTML id="12" · backend_node_id · Playwright ref=e5 · view hierarchy index."""
     ids = {k: v[0] for k, v in rr.ax_nodes(obs).items()}
@@ -168,6 +171,8 @@ def obs_ids(obs: str) -> dict[str, str]:
     for m in REF_ID.finditer(obs):
         ids.setdefault(m.group(1) or m.group(2), "")
     for m in re.finditer(r"(?m)^\s*(\d+)\t(\w+)", obs):   # 탭 표 (a11y 표 · AitZ ui 목록)
+        ids.setdefault(m.group(1), m.group(2))
+    for m in JSON_ID.finditer(obs):   # 12/30 webagent-dom: DOM 이 JSON 목록 {"id": 24792, "type": "combobox", ...}
         ids.setdefault(m.group(1), m.group(2))
     return ids
 

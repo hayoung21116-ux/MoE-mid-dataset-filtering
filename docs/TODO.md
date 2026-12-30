@@ -282,7 +282,8 @@
 - [x] 사내 proxy 127.0.0.1:9090 기본값 (12/30)
 - [x] Judge 10행 시험 (12/30): 701 요청 · 오류 0
 - [x] parser_error 17건 원인 = 문항 누락 → "누락" 문구 · invalid 재요청 (12/30) → 24 → 3 · length 0
-- [ ] **하영님 결정:** isaiahbjork/webagent-dom hold 10/10 (클릭 대상이 잘린 DOM 밖) → 자를 때 대상 주변 남기기 / Judge 제외
+- [x] webagent-dom JSON DOM id 읽기 (12/30) → 10행 Rule 에서 B2 결과 확인
+- [ ] 사내: `estimate_full.py` 로 전체 예상 → 범위 · 예산 · 동시 요청 수 정하기
 - [ ] **하영님 결정:** 전체 Judge 범위 · 예산 (10행 기준 요청당 입력 3.3k · 출력 0.5k token)
 - [ ] WootzappLab/browser-agent-tasks: S 인데 10행에 62초 — 이유 확인
 - [ ] **사내:** 새 컨테이너 (CPU 4) 에서 `tmux` + `nice -n 19 ionice -c3` + `--workers 2 --no-call` 전체 → 데이터셋별 입출력 · 요청 수 확인

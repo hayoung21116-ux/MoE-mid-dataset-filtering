@@ -26,6 +26,7 @@ python scripts/run_pipeline.py --stage1 <stage1_gates.json> --out runs/<이름> 
 | Judge 호출 | `python scripts/stage3_judge.py call --requests runs/<judge>/requests.jsonl --api-type azure` | `responses.jsonl` |
 | 형식 오류 재시도 · 점수 | `python scripts/judge_v2.py invalid` · `score --judge runs/<judge>` | 등급 |
 | Judge 점검 | `python scripts/judge_check.py --judge runs/<judge> --rule runs/<rule> --out <md>` | md |
+| 전체 예상 | `python scripts/estimate_full.py --stage1 <stage1_gates.json> --run runs/<10행 시험> --out <md>` | md |
 
 - 설정: `scripts/adapters.json` (T adapter) · `scripts/e_fields.json` (E 근거 열) · `scripts/eval_config.json` (숫자 · Judge 제외 목록) · `scripts/dataset_types.csv` (유형 T/E/S/X)
 - 문서: `docs/HANDOFF-stage1-2.md` → `docs/DECISIONS.md` → `docs/TODO.md`. 설계: `docs/RULE_V2.md` · `docs/JUDGE_V2.md` · `docs/SCORE-RULES.md`

@@ -116,7 +116,7 @@ def trim(text: str, budget: int, anchors: list[str]) -> tuple[str, bool, bool]:
     for a in anchors:
         if not a:
             continue
-        for pat in (f"[{a}]", f'id="{a}"', f'backend_node_id="{a}"', f"ref={a}", a):
+        for pat in (f"[{a}]", f'id="{a}"', f'backend_node_id="{a}"', f"ref={a}", f'"id": {a},', f'"id": "{a}"', a):
             pos = t.find(pat)
             if pos >= 0:
                 break

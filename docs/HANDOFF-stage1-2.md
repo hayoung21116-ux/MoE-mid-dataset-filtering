@@ -57,6 +57,7 @@ mid-training 데이터로 쓸지를 고른다. 사람이 다 볼 수 없어서 �
 | `judge_v2.py` | **Judge v2** (`prepare` · `mock` · `invalid` · `score`) |
 | `stage3_judge.py` | Judge API 호출 (`call`, 이미 받은 uid 건너뜀). v1 모듈 `stage3_pick` · `stage3_traj` 를 아직 import 함 (정리 보류, 12/30 하영님) |
 | `rule_check.py` · `judge_check.py` | 사내 결과 점검 md |
+| `estimate_full.py` | 10행 시험 × Stage 1 행 수 → 전체 Judge 요청 · token · 시간, Rule 시간 예상 (파일만 읽음) |
 | `eval_config.json` | v2 의 숫자 · Judge 설정 (lenient_format · exclude_datasets · max_tokens · budget) |
 
 ### 2.1 `data_loader.py`
