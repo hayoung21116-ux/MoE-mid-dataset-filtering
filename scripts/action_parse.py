@@ -386,6 +386,8 @@ def _choice(t: str):
         return None
     a = CHOICE_ACT.search(t)
     if not a:
+        if m.group(1).upper() == "A":   # `Selection: A` 만 있고 Action 줄이 없음 = None of the above (AgentBank)
+            return _out("choice", "other", {}, {"choice": "A"}, None, t)
         return None
     verb = _verb(a.group(1).strip())
     v = CHOICE_VAL.search(t)

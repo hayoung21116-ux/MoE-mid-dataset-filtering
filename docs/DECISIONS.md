@@ -380,3 +380,5 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - parser: `Selection|Answer: X` + `Action: VERB` (+ `Value:`) → 형식 `choice`, target.choice. Rule: 관찰의 보기 목록에서 그 글자 줄을 찾아 요소 (id · 글) 로 바꾼다. `None of the above` = 대상 없는 답 (통과), 목록에 없는 글자 = B1 moderate.
   - adapter: instruction = 첫 user 발화의 `Task:` 줄. 못 찾으면 첫 user 발화 (chat_steps 공통 — 설정으로 못 찾을 때 빈 글 대신).
 - **10행 재시험 (12/30, 고친 뒤).** 끝까지 돎 · 113개 · not_scored 18 (WPRM · mlfoundations 포함) · 단위 1,362: graded 83% (A 1,096 · B 36) · S 14% · hold 3%. neulab A 10 → 37 (B 37 → 10) · AgentBank A 0 → 8 (보류 2 = B1.action_parse, 형식 미확인) · 4절 표 깨짐 없음. 남은 B · 보류는 데이터셋마다 소수 → 하영님과 Judge 10행 / 전체 실행으로 넘어가기로.
+- **Judge 10행 시험 1차 (12/30): 701 요청 전부 HTTP 403 (사내 네트워크 차단 정책 페이지).** 새 CPU 컨테이너에서 Azure gateway 로 가는 길이 막혀 있다 (차단 정책 · 미등록 사용자로 응답). 코드 문제 아님, 과금 없음으로 봄. 요청 701 · 단위 1,120 · 입력 hash 불일치 0 · 요청 본문 (AgentBank 보기 목록 · Task 줄 포함) 은 정상으로 보임. 네트워크가 열리면 같은 명령에 `--resume` → 오류 난 요청만 다시 보낸다.
+  - 표본에서 찾음: AgentBank 보류 2 = `Selection: A` 만 있고 `Action:` 줄이 없는 답 (None of the above). parser 가 이 경우도 객관식 A 로 읽도록 고침.
