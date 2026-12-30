@@ -200,5 +200,22 @@
       "answer": "answer"
     },
     "_note": "12/29 peek: zip = release/<분야>/<사이트>/dataset.csv (question · id · element_id · answer_start · answer) + processed_data/<페이지 7자리>.{html, json (요소 tid → 위치), png, txt (제목 · URL)}. id 'sp0400001' + 질문 번호 5자리 → 페이지 0400001. 질문 한 줄 = 한 행, 근거 = 그 페이지 html (tid 붙은 HTML). 정답 위치는 element_id (tid) · answer_start"
+  },
+  "zstanjj/HtmlRAG-train": {
+    "e_role": "qa",
+    "e_fields": {
+      "source": {
+        "path": "messages[0].content",
+        "regex": "\\*\\*HTML\\*\\*:\\s*```(.*)```\\s*\\*\\*Question\\*\\*",
+        "flags": "s"
+      },
+      "question": {
+        "path": "messages[0].content",
+        "regex": "(\\*\\*Question\\*\\*:.*)$",
+        "flags": "s"
+      },
+      "answer": "messages[-1].content"
+    },
+    "_note": "12/30 하영님 (Judge p20d 보류 12/20): user 글 = HTML (최대 19만 자) 뒤에 질문 · 과제 설명. 앞에서 자르면 질문이 사라져 Judge 가 '질문 없음' → 질문을 r1.q 로 따로, HTML 은 r1.src"
   }
 }

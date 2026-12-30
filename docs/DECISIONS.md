@@ -323,3 +323,9 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 - **Judge 시험 p20d (12/29–30, 사내).** 이번엔 Rule 1229d (96 데이터셋) 위라 판정 데이터셋이 25 → 73, 요청 1,454 (입력 평균 3,126 · 최대 35,089 token, 출력 528). Claude 가 "새 과금 140 정도" 라고 한 것은 틀림 — 예전 Rule 1229 가 데이터셋 일부만 있었던 것을 놓침. 오류 0, 잘림 7 (출력 8,000 에서; 단위가 많은 큰 요청). 단위 2,250: graded 83% · hold 15% · parser_error 2%. 근거 빈 비율 0%, hash 불일치 0. MT-Mind2Web Rule 87초 확인.
   - Rule A → Judge C 305 · hold 289: Rule 이 못 보는 품질 문제를 Judge 가 잡음. 표본 (rmems episode 복구 쌍 · nnetnav-wa 빈 관찰 보류 · crawlerlm datetime 누락 missing_content) 모두 입력과 맞음. E issue code 가 목록 안에서 나옴 (missing_content 50 · source_truncated 86).
   - hold 몰린 곳: RICO-ScreenAnnotation 20/20, Mozilla field-detection 19/20, mind2web-utg 18/18 (목표 없음), RICO-SCA 16, Reduced-A11y 14, Mozilla e2e 12, HtmlRAG 12, webagent-dom 12, GUI-360 11, agentnet 11, webagent_policy_rationale 11, WM-webarena 10. 원인 표본 확인 대기 (judge_check --dataset 에 쉼표로 여러 개 · 데이터셋마다 k 개).
+- **Judge p20d 보류 표본 → 입력 수정 (12/30, 하영님 결정).** 표본 6개 모두 Judge 판단은 맞았고 원인은 입력.
+  - RICO-ScreenAnnotation: 원문이 화면 번호뿐 (화면은 이미지) → Judge 제외 (eval_config exclude_datasets). 데이터 삭제 아님.
+  - GUI-360: 원본 control_rect 를 버리고 이름만 넘겨 좌표 클릭을 확인 못 함 → 컨트롤 줄 끝에 `@[l,t,r,b]` (gui_rules.compact_screen). Rule 관찰도 바뀜.
+  - Reduced-A11y: 원본에 화면 트리 없음 (창 · 포커스 · 커서 아래 요소뿐) → mouse_move 행은 단위로 만들지 않음 (adapter skip_actions + skip_path, ⓐ안). click 은 커서 아래 요소로 확인.
+  - HtmlRAG: user 글 = HTML (최대 19만 자) 뒤에 `**Question**` · 과제 설명 → 앞에서 잘려 질문이 사라짐. e_fields.json 으로 HTML 은 r1.src, 질문 · 과제는 r1.q, 답은 assistant.
+  - 보류 (하영님 질문 중): Mozilla field-detection HTML 정리, RICO-SCA 화면 구조 압축.

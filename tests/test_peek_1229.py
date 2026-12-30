@@ -289,3 +289,30 @@ def test_mind2web_reward_ignores_score():
                         col: "0.03333333333333333", "rationale": "Clicking narrows results.", "action_uid": "u1"})
         assert st[0]["target"] == "[link]  East Village -> CLICK" and st[0]["explanation"] == "Clicking narrows results."
         assert "0.0333" not in json.dumps({k: st[0][k] for k in ("target", "raw_output", "meta")})
+
+
+def test_reduced_a11y_skips_mouse_move():
+    """12/30 하영님: 원본에 화면 트리가 없어 mouse_move 는 판정 근거 없음 → 단위로 만들지 않음."""
+    rr.load_adapters(candidates=True)
+    base = {"window": {"application": "explorer.exe"}, "element_under_keyboard_focus": {"name": "x"},
+            "element_under_cursor": {"name": "Items View"}, "cursor_position": [1, 2], "timestamp": 1.0}
+    rows = [{**base, "event": {"type": "mouse_move", "delta": [1, 2]}}, {**base, "event": {"type": "click", "button": "left"}}]
+    got = rr.adapt("berkeley-hci/Reduced-A11y-CUA", rows)
+    assert len(got) == 1 and "click" in (got[0].get("raw_output") or got[0].get("target") or "")
+
+
+def test_gui360_controls_carry_rect():
+    import gui_rules as g
+    s = g.compact_screen({"control_infos": {"uia_controls_info": [
+        {"label": 18, "control_type": "Button", "control_text": "File Tab", "control_rect": [20, 60, 58, 82]},
+        {"label": 2, "control_type": "Pane", "control_text": "x"}]}})
+    assert "[18] Button 'File Tab' @[20,60,58,82]" in s and "[2] Pane 'x'" in s
+    assert rr.ax_nodes(s)["18"][0] == "Button"
+
+
+def test_htmlrag_question_separate():
+    cfg = json.load(open(eu.E_CONFIG_PATH, encoding="utf-8"))["zstanjj/HtmlRAG-train"]
+    row = {"messages": [{"role": "user", "content": "**HTML**: ```<div>Alabama 45-40</div>```\n**Question**: **Who won?**\n Your task is ..."},
+                        {"role": "assistant", "content": "<div>Alabama 45-40</div>"}]}
+    f = eu.e_fields(row, {"e_role": "qa"}, cfg)
+    assert f["source"] == "<div>Alabama 45-40</div>" and f["question"].startswith("**Question**: **Who won?**") and f["answer"]

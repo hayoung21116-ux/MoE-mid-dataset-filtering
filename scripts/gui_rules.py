@@ -198,7 +198,8 @@ def compact_screen(step: dict, limit: int | None = None) -> str:
     size = len(lines[0]) if lines else 0
     for c in _controls(step):
         txt = str(c.get("control_text") or "").replace("'", "’").replace("\n", " ")[:80]
-        ln = f"[{c.get('label')}] {c.get('control_type') or 'Unknown'} '{txt}'"
+        rc = c.get("control_rect")   # 12/30 하영님: 좌표 클릭을 Judge 가 확인하도록 위치도 (원본 control_rect, 픽셀 [l, t, r, b])
+        ln = f"[{c.get('label')}] {c.get('control_type') or 'Unknown'} '{txt}'" + (f" @[{','.join(str(int(x)) for x in rc)}]" if isinstance(rc, list) and len(rc) == 4 and all(isinstance(x, (int, float)) for x in rc) else "")
         if limit and size + len(ln) + 1 > limit:
             lines.append("...")
             break

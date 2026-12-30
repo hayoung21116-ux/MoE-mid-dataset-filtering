@@ -300,7 +300,15 @@ def adapt(ds: str, rows: list[dict]) -> list[dict]:
         rows = sa.expand_rows(ADAPTERS[ds], rows)   # "expand" 설정이 있는 데이터셋만 turn × action 으로 펼침
     for i, r in enumerate(rows):
         if ds in ADAPTERS and ds not in DATASETS:
-            out.append(sa.adapt_row(ds, ADAPTERS[ds], i, r))
+            c = ADAPTERS[ds]
+            if c.get("skip_actions") and c.get("skip_path"):   # 12/30 하영님: 판정할 근거가 없는 저수준 event (Reduced-A11y mouse_move) 는 단위로 만들지 않음 (원본은 그대로)
+                try:
+                    kind = str(sa.get_path(r, c["skip_path"]) or "").lower()
+                except (KeyError, IndexError, TypeError):
+                    kind = ""
+                if kind in {str(x).lower() for x in c["skip_actions"]}:
+                    continue
+            out.append(sa.adapt_row(ds, c, i, r))
             continue
         s = dict(ds=ds, idx=i, id=str(i), instruction="", obs="", obs_kind="ax", target="", history=[],
                  raw_output="", prev_obs=[], targets=[], extra=r)
