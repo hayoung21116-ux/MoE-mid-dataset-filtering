@@ -278,7 +278,7 @@
 - [x] 큰 데이터셋 (원본 5GB 이상) 하나씩 (`--heavy-gb`, 12/30)
 - [x] neulab: dict 인자 함수 형식 parser (12/30)
 - [x] WPRM · mlfoundations-utg → X (하영님 12/30)
-- [ ] AgentBank: 객관식 (Selection: E / Action: CLICK) — 원본 대화 한 행 보고 보기 → 요소 연결 · 과제 글 위치 정하기
+- [x] AgentBank 객관식 형식 · Task: 줄 instruction (12/30)
 - [ ] WootzappLab/browser-agent-tasks: S 인데 10행에 62초 — 이유 확인
 - [ ] **사내:** 새 컨테이너 (CPU 4) 에서 `tmux` + `nice -n 19 ionice -c3` + `--workers 2 --no-call` 전체 → 데이터셋별 입출력 · 요청 수 확인
 - [ ] **하영님 결정:** 보내는 실행에서 상한 밖 요청의 본문도 쓸지 (쓰면 `stage3_judge call` 로 이어 보내기 가능 · 안 쓰면 쓰기 수십 GB 절약, 이어 보낼 때 Rule 부터 다시)

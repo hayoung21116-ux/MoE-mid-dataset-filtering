@@ -147,7 +147,7 @@ def chat_steps(row, cfg: dict) -> list[dict] | None:
     if not M:
         return None
     first_user = next((m["content"] for m in M if m["role"] == "user"), "")
-    instr = sa.extract(cfg["instruction"], row, []) if cfg.get("instruction") else first_user
+    instr = (sa.extract(cfg["instruction"], row, []) if cfg.get("instruction") else "") or first_user   # 12/30: 설정으로 못 찾으면 첫 user (AgentBank: mind2web 만 Task: 줄)
     if isinstance(instr, list):
         instr = "\n".join(map(str, instr))
     last_obs, hist, out = first_user, [], []

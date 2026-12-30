@@ -376,3 +376,6 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - Solaris99/AgentBank: instruction 자리에 HTML 이 들어가고 출력은 `Thought: …` 로 시작 (표본 출력이 300자에서 잘려 action 부분을 못 봄) → 전체 출력 확인 요청.
 - **WPRM checklist · mlfoundations-utg-crawl 은 X (12/30, 하영님 확정).** 둘 다 평가할 출력이 없다 (정답 action 없음 · 크롤러 기록). `dataset_types.csv` 에서 type X · status confirmed · target_type none. Rule · Judge 에서 빠지고 요약에 not_scored 로 남는다. 원본은 그대로.
   - AgentBank: B1 근거 = `…Selection: E\nAction: CLICK` — MindAct 식 객관식 (보기 글자로 대상을 고름) 으로 보임. 대상이 보기 글자라 parser 가 "대상 없음" 으로 감점. 원본 대화 한 행을 보고 보기 → 요소 연결 · 과제 글 위치를 정한다.
+- **AgentBank 객관식 형식 (12/30).** 원본 확인: mind2web 행은 user 발화 = HTML + `Task: …` + 이전 행동 + 보기 목록 (`A. None of the above` · `E. <a id=3> …`), 답 = `Thought: … Selection: E / Action: CLICK` (+ `Value: …`). 전체 실행에서 A 0 이던 이유 = 대상이 보기 글자라 "대상 없음" 감점.
+  - parser: `Selection|Answer: X` + `Action: VERB` (+ `Value:`) → 형식 `choice`, target.choice. Rule: 관찰의 보기 목록에서 그 글자 줄을 찾아 요소 (id · 글) 로 바꾼다. `None of the above` = 대상 없는 답 (통과), 목록에 없는 글자 = B1 moderate.
+  - adapter: instruction = 첫 user 발화의 `Task:` 줄. 못 찾으면 첫 user 발화 (chat_steps 공통 — 설정으로 못 찾을 때 빈 글 대신).

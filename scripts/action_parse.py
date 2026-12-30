@@ -373,6 +373,28 @@ def _single(s: str, declared: str | None = None):
     return None
 
 
+CHOICE = re.compile(r"(?im)^\s*(?:selection|answer)\s*[:：]\s*([A-Z])\b\.?[^\n]*$")
+CHOICE_ACT = re.compile(r"(?im)^\s*action\s*[:：]\s*([A-Za-z_ ]+?)\s*$")
+CHOICE_VAL = re.compile(r"(?im)^\s*value\s*[:：]\s*(.*?)\s*$")
+
+
+def _choice(t: str):
+    """12/30 객관식 (MindAct · AgentBank mind2web): `Selection: E` + `Action: CLICK` (+ `Value: …`). 대상은 보기 글자
+    → target.choice. 보기 글자를 관찰의 보기 목록 (`E. <a id=3> …`) 에서 요소로 바꾸는 일은 rules_v2 (관찰이 있는 곳) 가 한다."""
+    m = CHOICE.search(t)
+    if not m:
+        return None
+    a = CHOICE_ACT.search(t)
+    if not a:
+        return None
+    verb = _verb(a.group(1).strip())
+    v = CHOICE_VAL.search(t)
+    args = {}
+    if v and v.group(1):
+        args["value" if verb == "select" else "text"] = v.group(1)
+    return _out("choice", verb, args, {"choice": m.group(1).upper()}, None, t)
+
+
 def candidates(text: str) -> list[str]:
     """출력 글에서 action 후보 조각: 전체 · ``` 블록 · 'Action:' 뒤 · 마지막 줄."""
     t = (text or "").strip()
@@ -398,6 +420,9 @@ def parse(text, declared: str | None = None) -> dict:
     t = str(text or "").strip()
     if not t:
         return dict(status="empty", raw="")
+    got = _choice(t)
+    if got:
+        return got
     if "<" in t:
         got = _tagged(t)
         if got:

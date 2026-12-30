@@ -218,6 +218,16 @@ def action_checks(u: dict, ctx: dict) -> tuple[list[dict], dict | None]:
         return [chk(R1, "action_parse", "parser_error", evidence="미지원 형식 (보류, 감점 아님): " + text.strip()[-100:], required=True)], p
     out = []
     verb, tgt, args = p["verb"], p.get("target") or {}, p.get("args") or {}
+    if tgt.get("choice"):   # 12/30 객관식: 보기 글자 → 관찰의 보기 목록에서 요소 (`E. <a id=3> Men's …`)
+        line = re.search(rf"(?m)^\s*{re.escape(tgt['choice'])}\.\s*(.+?)\s*$", u.get("obs") or "")
+        if line and re.match(r"(?i)none of the above", line.group(1)):
+            return [chk(R1, "action_parse", "pass", evidence=f"choice:{tgt['choice']} = None of the above", required=True),
+                    chk(R2, "target_link", "not_applicable", evidence="'None of the above' 선택: 대상 없는 답")], p
+        if line:
+            idm = re.search(r"\bid=[\"']?(\w+)", line.group(1))
+            tgt = dict(tgt, id=idm.group(1) if idm else None, text=re.sub(r"<[^>]+>", " ", line.group(1)).strip()[:120])
+        else:
+            return [chk(R1, "action_args", "fail", "moderate", "choice_absent", f"보기 {tgt['choice']} 가 관찰의 보기 목록에 없음", required=True)], p
     contract = ctx.get("action_contract")
     if contract and not re.fullmatch(contract, text.strip(), re.S):
         out.append(chk(R1, "action_contract", "fail", "minor", "contract_violation", "선언된 실행 계약과 다름: " + text.strip()[-80:], required=True))
