@@ -330,3 +330,7 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - HtmlRAG: user 글 = HTML (최대 19만 자) 뒤에 `**Question**` · 과제 설명 → 앞에서 잘려 질문이 사라짐. e_fields.json 으로 HTML 은 r1.src, 질문 · 과제는 r1.q, 답은 assistant.
   - Mozilla field-detection (12/30 하영님 확인): HTML 을 고치는 대신 원문 순서만 바꿈 — fields (입력칸 목록) 를 html 앞으로 (e_fields.json). html 이 최대 25만 자라 뒤의 fields 가 잘렸음.
   - RICO-SCA (12/30 하영님 확인): 화면 구조 JSON 을 요소당 한 줄로 압축 (class 끝 이름 · text · resource-id · content-desc · bounds · clickable · hidden). 요소는 지우지 않고 반복 키 (ancestors · pressed · draw …) 만 뺌. adapter obs spec `"compact": "android_vh"`.
+- **Judge 시험 p20e (12/30, 사내).** 12/30 입력 수정 반영. 단위 2,225: graded 86% (p20d 83%) · hold 12% (15%) · parser_error 2%. hash 불일치 0, 근거 빈 비율 0%.
+  - 고쳐짐: Mozilla field-detection hold 19 → 0 (A15 B5), RICO-SCA hold 16 → 1 (A16 C3), ScreenAnnotation 제외.
+  - HtmlRAG: hold 12 → C 12 (질문이 보이자 답을 낮게 봄) — 진짜 품질인지 표본 확인 필요.
+  - 안 고쳐짐: GUI-360 hold 12 (좌표를 붙였는데도), Reduced-A11y hold 11/15 (mouse_move 를 빼도). 표본 확인 대기.
