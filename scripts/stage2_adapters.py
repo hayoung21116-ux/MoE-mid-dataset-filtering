@@ -51,8 +51,6 @@ import json
 import re
 from pathlib import Path
 
-DEFAULT_RULES = ["B1", "B2", "B4", "B6", "B7", "B8", "B9"]
-ACTION_RULES = ("B1", "B2", "B4")   # action 을 읽는 규칙. target 이 action 이 아니면 (가치 점수 · 다음 화면 …) 안 건다
 LAYOUTS = ("single_step", "episode_rows", "episode_nested", "conversation", "cumulative_history")
 OBS_TYPES = ("html", "dom", "axtree", "view_hierarchy", "screenshot", "markdown", "natural_language", "tool_response", "mixed", "unknown")
 TARGET_TYPES = ("action", "evaluation", "next_state", "transformation", "annotation", "none")   # B1 은 "action" 설정이 있을 때만 의미가 있다
@@ -240,15 +238,6 @@ def compact_android_vh(val: str) -> str:
     return "\n".join(lines)
 
 
-def last_block_or_line(text: str) -> str:
-    """action 설정이 없을 때: 마지막 ``` 블록, 없으면 마지막 비어 있지 않은 줄."""
-    blocks = re.findall(r"```[a-z]*\s*([^`]+?)\s*`{2,3}", text)
-    if blocks:
-        return blocks[-1].strip()
-    lines = [x for x in text.strip().splitlines() if x.strip()]
-    return lines[-1].strip() if lines else ""
-
-
 # --------------------------------------------------------------------------- adapter 본체
 
 def adapt_row(ds: str, cfg: dict, i: int, r: dict) -> dict:
@@ -323,19 +312,3 @@ def expand_rows(cfg: dict, rows: list[dict]) -> list[dict]:
     return out
 
 
-def rules_of(cfg: dict, target_type: str = "") -> list[str]:
-    rules = cfg.get("rules") or DEFAULT_RULES
-    tt = cfg.get("target_type") or target_type
-    if tt and tt != "action":   # 12/28: 가치 점수 · 다음 화면 · 변환 결과는 action 이 아니다
-        rules = [x for x in rules if x not in ACTION_RULES]
-    return [x for x in rules if x not in ACTION_RULES or cfg.get("action")]   # action 설정이 없으면 action 규칙은 판단할 근거가 없다
-
-
-def preview(step: dict, width: int = 300) -> str:
-    """adapter 가 읽은 결과를 사람이 확인하기 쉽게 (stage2 check 가 쓴다)."""
-    cut = lambda s: (s[:width] + f"… (+{len(s) - width}자)") if len(s) > width else s
-    L = [f"  instruction : {cut(step['instruction']) or '(비어 있음!)'}",
-         f"  obs ({step['obs_kind']}, {len(step['obs'])}자): {cut(step['obs'].replace(chr(10), ' ⏎ ')) or '(비어 있음!)'}",
-         f"  action      : {cut(step['target']) or '(비어 있음!)'}",
-         f"  history {len(step['history'])}개: {cut(' | '.join(step['history'][-3:]))}"]
-    return "\n".join(L)

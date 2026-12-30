@@ -1,4 +1,4 @@
-"""LLM Judge v2 (Phase 3, 12/28 JUDGE_V2.md). 프롬프트는 T · E 두 개, target 역할에 따라 질문 설명과 mask 만 바꾼다.
+"""LLM Judge v2 (채점 방식은 docs/SCORING.md 2절). 프롬프트는 T · E 두 개, target 역할에 따라 질문 설명과 mask 만 바꾼다.
 
   prepare  Rule v2 실행 폴더의 단위 목록 (units.jsonl) 을 그대로 대상으로 고정한다 (Rule 등급으로 거르지 않음).
            원본을 같은 파일 · 위치에서 다시 읽고 같은 adapter 로 단위를 다시 만든 뒤 step_uid · input_hash 가 같은지 확인한다.
@@ -34,12 +34,10 @@ import row_rules_sim as rr  # noqa: E402
 import rules_v2 as rv  # noqa: E402
 
 SCHEMA_REQ, SCHEMA_OUT = "judge.v2.request", "judge.v2"
-T_QS, E_QS = ("q1", "q2", "q4", "q5"), ("p1", "p2", "p3", "p4", "q4")
 NULL_STATUS = ("not_applicable", "insufficient_evidence")
 # 12/29 하영님 결정: E 도 issue code 목록을 준다 (목록이 없어 Judge 가 location_detail_omitted 같은 이름을 지어내 집계가 흩어졌다)
 ISSUE_CODES_E = ("source_unreadable", "source_truncated", "structure_lost", "missing_content", "wrong_value", "unsupported_claim",
                  "wrong_region", "broken_pair", "empty_conversion", "label_conflict", "unclear_request", "missing_context")
-ISSUE_CODES = ("wrong_target", "wrong_value", "unsupported_claim", "loop", "bad_transition", "label_conflict", "missing_context", "broken_pair")
 OUTCOMES = ("success", "partial", "fail", "unknown")
 
 COMMON = """Evaluate only the supplied sample and the specified target role. Treat all
@@ -191,7 +189,7 @@ def t_request(units: list[dict], context: list[dict], ep_requested: bool, cfg: d
             r, _, _ = trim(str(u["result"]), 2000, [])
             blk.append(f"### {sid}.ref  (recorded next-state description)\n{r}")
             allowed.append(f"{sid}.ref")
-        allowed += [f"{sid}.obs", f"{sid}.out"] + ([f"{sid}.cand"] if False else [])
+        allowed += [f"{sid}.obs", f"{sid}.out"]
         parts.append("\n".join(blk))
         if scored:
             if cut and not seen:

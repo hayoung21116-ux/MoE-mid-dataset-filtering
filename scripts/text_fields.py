@@ -65,11 +65,6 @@ def plan_auto(rows: list[dict]) -> dict:
     return dict(source="auto", mode="columns", columns=cols, excluded=excl)
 
 
-def plan_desc(plan: dict) -> list[str]:
-    """로그 · 표에 보일 '센 필드' 이름들. 센 열이 하나도 없으면 빈 목록."""
-    return [f"messages:{plan['messages']}"] if plan["mode"] == "messages" else list(plan.get("columns", []))
-
-
 def texts_of(row, plan: dict) -> dict[str, str]:
     """행 하나 → {필드: 텍스트}. messages 모드의 필드 이름은 역할(system · user · assistant · other)."""
     out: dict[str, str] = {}

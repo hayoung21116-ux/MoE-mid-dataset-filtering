@@ -33,12 +33,6 @@ def iter_jsonl(p: Path):
                 yield json.loads(line)
 
 
-def read_jsonl(p: Path) -> list[dict]:
-    if not p.exists():
-        return []
-    return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
-
-
 def short(s, n):
     s = str(s or "").replace("\n", "⏎")
     return s if len(s) <= n else s[: n // 2] + f" …(+{len(s) - n:,})… " + s[-n // 2:]

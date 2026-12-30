@@ -1,11 +1,11 @@
 """Stage 1: 데이터셋 단위 gate (권리 · 벤치마크 · 텍스트 관찰 · 출처 · 중복).
 
 이미 받아 둔 데이터셋 폴더를 읽어 데이터셋마다 gate 다섯 개에 pass / note / hold / fail 을 매기고,
-통과한 데이터셋을 Stage 2 (`stage2_row_scores.py`)에 넘긴다. 규칙 설명은 docs/row-filter-rules.md 1절.
+결과 (`stage1_gates.json`) 를 Stage 2 · 3 (`run_pipeline.py` 또는 `rules_v2.py`) 이 읽는다. 실행법은 docs/RUN.md.
 네트워크는 쓰지 않는다 (--online 을 주면 카드 · 라이선스를 HF 에서 보충).
 
     # 기본: 폴더를 훑어서 (<data-root>/browser-use/<owner>__<name>, <data-root>/gui-agent/...)
-    python scripts/stage1_dataset_gates.py --data-root /group-volume/lit/data/MoE_mid-training
+    python scripts/stage1_dataset_gates.py --data-root <데이터 폴더>
     # → runs/<MMDD-HHMM>/stage1/ (예: runs/1211-1105/stage1). 죽으면 같은 명령에 --resume (가장 최근 폴더를 이어 감)
     # 목록 파일로 고를 때
     python scripts/stage1_dataset_gates.py --list datasets.txt --data-root /data/hf

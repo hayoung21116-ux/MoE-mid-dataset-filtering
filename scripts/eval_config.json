@@ -1,5 +1,5 @@
 {
-  "_설명": "Phase 2–4 평가 설정 (12/28 첫 실험값, RULE_V2 · JUDGE_V2). 점수 · 가중치 · 경계는 여기서만 바꾼다. 바꾼 뒤 `rules_v2.py rescore` · `judge_v2.py score` · `cross_v2.py` 로 다시 집계 (규칙 · Judge 를 다시 돌리지 않음).",
+  "_설명": "Rule v2 · Judge v2 평가 설정. 점수 · 가중치 · 경계는 여기서만 바꾼다 (규칙과 숫자는 하영님이 정함). 바꾼 뒤 `rules_v2.py rescore` · `judge_v2.py score` 로 다시 집계 (Rule · Judge 를 다시 돌리지 않음). 설명은 docs/SCORING.md.",
   "version": "eval-v2-20261228",
   "grade_bounds": {"A": 90, "B": 70},
   "bound_sets": {"90/70": {"A": 90, "B": 70}, "85/65": {"A": 85, "B": 65}, "80/60": {"A": 80, "B": 60}},
@@ -36,11 +36,5 @@
     "window": {"max_steps": 12, "overlap": 2},
     "budget": {"obs_chars": 6000, "request_chars": 60000, "output_chars": 3000},
     "max_tokens": {"base": 600, "per_unit": 260, "max": 12000}
-  },
-  "selection_preview": {
-    "_설명": "다양성 비교의 '필터 후' 미리 보기용 가정. 실제 채택 · sampling weight 는 별도 결정 (이 값으로 아무것도 지우지 않는다)",
-    "rule_keep": ["A", "B"],
-    "judge_keep": ["A", "B"],
-    "keep_unjudged": true
   }
 }

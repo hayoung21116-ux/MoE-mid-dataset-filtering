@@ -1,4 +1,4 @@
-"""Rule v2 (Phase 2, 12/28 RULE_V2.md): 객관적으로 확인되는 구조적 학습 오류만 검사한다. 의미 판단은 Judge v2 로 넘긴다.
+"""Rule v2 (채점 방식은 docs/SCORING.md 1절): 객관적으로 확인되는 구조적 학습 오류만 검사한다. 의미 판단은 Judge v2 로 넘긴다.
 
 검사 하나 = check 레코드 (rule · check · aspect · status · severity · issue_id · evidence · required · delegated).
   status    pass | fail | not_applicable | missing_evidence | parser_error
@@ -39,7 +39,6 @@ import row_rules_sim as rr  # noqa: E402
 log = logging.getLogger("rules_v2")
 SCHEMA = "rule.v2"
 CONFIG = Path(__file__).with_name("eval_config.json")
-ASPECTS = ("Integrity", "Validity", "Grounding", "Consistency", "Repetition", "Usability")
 GRADES = ("A", "B", "C", "drop")
 
 # 규칙 대장: 예전 ID 를 유지해 예전 로그와 비교한다. status = active | metadata | eligibility | diagnostic | moved | deprecated
@@ -461,7 +460,6 @@ def episode_eval(L: list[dict], parsed: dict, ctx: dict, cfg: dict, complete: bo
 
 def episode_record(ep_uid: str, L: list[dict], info: dict, cfg: dict) -> dict:
     n = len(L)
-    held = [r for r in L if r["status"] == "hold"]
     base = dict(schema=SCHEMA, unit="episode", episode_uid=ep_uid, dataset=L[0]["dataset"], kind="T", n_steps=n,
                 step_uids=[r["step_uid"] for r in L], step_grades=dict(collections.Counter(r["grade"] or "hold" for r in L)),
                 checks=info["ep_checks"], recovery_pairs=info["recovery_pairs"], complete=info["complete"],
@@ -644,12 +642,6 @@ class SummaryAcc:
                     e_role=ctx.get("e_role"), platform=ctx["platform"], adapter=ctx.get("adapter"), adapter_hash=ctx.get("adapter_hash"),
                     units=self.units, status=dict(self.st), grades={k: self.g.get(k, 0) for k in GRADES}, hold_reasons=dict(self.hold.most_common(8)),
                     fail_aspects=dict(self.asp), eligibility=dict(self.elig), episodes=self.n_eps, episode_status=dict(self.eps), **(extra or {}))
-
-
-def dataset_summary(ctx, recs, eps, extra=None) -> dict:
-    acc = SummaryAcc()
-    acc.add(recs, eps)
-    return acc.summary(ctx, extra)
 
 
 _W: dict = {}

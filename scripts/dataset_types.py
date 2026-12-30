@@ -25,14 +25,12 @@ from __future__ import annotations
 
 import csv
 import fnmatch
-import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DEFAULT = HERE / "dataset_types.csv"
 TYPES = ("T", "E", "S", "X", "pending")
 TARGET_TYPES = ("action", "evaluation", "next_state", "transformation", "annotation", "none", "")
-NOT_ACTION_TARGETS = {"evaluation", "next_state", "transformation", "annotation", "none"}
 UNCLASSIFIED = "unclassified"
 
 _CACHE: dict[str, dict] = {}
@@ -84,11 +82,6 @@ def target_type(ds: str) -> str:
     return get(ds).get("target_type") or ""
 
 
-def action_target(ds: str) -> bool:
-    """행동 정확성 (B1 · LLM Q1) 을 볼 수 있는 출력인가. 미분류 · 빈 값은 예전처럼 action 으로 본다."""
-    return target_type(ds) not in NOT_ACTION_TARGETS
-
-
 def _globs(s: str) -> list[str]:
     return [x.strip() for x in (s or "").split(";") if x.strip()]
 
@@ -112,42 +105,3 @@ def input_spec(ds: str) -> dict:
     return dict(include=_globs(e.get("input_files")), exclude=_globs(e.get("input_exclude")), row_filter=e.get("row_filter") or "")
 
 
-def route(ds: str, has_adapter: bool) -> tuple[str, str]:
-    """Stage 2 경로: (path, 이유). path = traj (B · G) | generic (N) | generic_s (N, N6 뺌) | skip_x | skip_pending | hold_adapter (T, adapter 없음)
-    미분류는 예전처럼: adapter 가 있으면 traj, 없으면 호출한 쪽이 정한다 ("auto")."""
-    t = type_of(ds)
-    if t == "X":
-        return "skip_x", "범위 밖 (X): " + (get(ds).get("role") or "")
-    if t == "pending":
-        return "skip_pending", "분류 보류: " + (get(ds).get("role") or "") + (" — " + get(ds)["next_step"] if get(ds).get("next_step") else "")
-    if t == "E":
-        return "generic", "E (환경): N 규칙"
-    if t == "S":
-        return "generic_s", "S (보조): N 규칙 중 무결성만 (N6 환경 없음 감점 안 씀)"
-    if t == "T":
-        # 12/28 Phase 2 (RULE_V2): 미지원 T 에 N 등급을 대신 주지 않는다 → 평가 보류 (adapter 필요). 품질 drop 아님
-        return ("traj", "T: adapter") if has_adapter else ("hold_adapter", "T 인데 adapter 없음 → 평가 보류 (adapter 필요). N 규칙으로 대신 채점하지 않음")
-    return ("traj", "미분류: adapter 있음") if has_adapter else ("auto", "미분류: 예전 경로 (자동 추정)")
-
-
-_UNIT = re.compile(r"^(file|field):(.+?)=(T|E|S|X|pending)$")
-
-
-def unit_type(ds: str, row: dict | None = None, rel_file: str = "") -> str:
-    """혼합 데이터셋: 행 · 파일 단위 유형. units 가 없으면 데이터셋 유형."""
-    e = get(ds)
-    for part in [x.strip() for x in (e.get("units") or "").split(";") if x.strip()]:
-        if part.startswith("*="):
-            return part[2:]
-        m = _UNIT.match(part)
-        if not m:
-            continue
-        kind, cond, t = m.groups()
-        if kind == "file" and any(match(rel_file, g) for g in cond.split("|")):
-            return t
-        if kind == "field" and isinstance(row, dict) and "~" in cond:
-            col, rx = cond.split("~", 1)
-            v = row.get(col)
-            if v is not None and re.search(rx, v if isinstance(v, str) else str(v)):
-                return t
-    return e["type"]

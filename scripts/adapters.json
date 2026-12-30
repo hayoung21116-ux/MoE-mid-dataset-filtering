@@ -1,5 +1,5 @@
 {
-  "_설명": "새 데이터셋을 Stage 2 에 붙이는 설정. 형식과 필드 지정법은 stage2_adapters.py 머리말. 붙이기 전에 `stage2_row_scores.py check <id>` 로 읽은 결과를 확인한다.",
+  "_설명": "데이터셋별 T adapter (어느 필드가 목표 · 관찰 · 행동인지). 형식과 필드 지정법은 stage2_adapters.py 머리말. 붙인 뒤 `run_pipeline.py --only <id> --sample 10 --no-call` 로 rule_check.md 를 본다.",
 
   "saital/browser-agent-phase1-sft-action-only": {
     "messages": "messages",

@@ -1,10 +1,7 @@
-"""데이터셋 전용 step reader — Stage 2 규칙 (row_rules_sim.adapt) 과 Stage 3 LLM 판정이 같이 쓴다 (12/28).
-
-예전에는 go-browse-wa 의 페이지 · 출력을 Stage 3 만 읽고 (stage3_traj.gobrowse_step) Stage 2 는 못 읽어,
-같은 행을 Rule 과 Judge 가 다르게 해석했다. 이제 adapt() 가 이 함수를 부르고 Stage 3 도 adapt() 를 쓴다.
+"""데이터셋 전용 step reader — Rule (row_rules_sim.adapt) 과 Judge 가 같은 단위를 쓴다 (12/28).
 
 반환: dict(instruction, obs, obs_kind, raw_output, history, target) 일부 또는 None (못 읽음 → 평가 보류).
-Judge 용 context 축약 · prompt 구성은 여기서 하지 않는다 (stage3_traj.build_traj_request).
+Judge 용 context 축약 · prompt 구성은 여기서 하지 않는다 (judge_v2.t_request).
 """
 from __future__ import annotations
 
@@ -241,4 +238,3 @@ READERS = {"apurvaga/go-browse-wa": gobrowse_step,
            "gui-wm/agentnet-success-v1": agentnet_step, "gui-wm/agentnet-partial-and-fail-v1": agentnet_step,
            "neulab/agent-data-collection": adc_steps}
 CANDIDATES = {"neulab/agent-data-collection"}   # 검증 전 (adapter_validate --candidates 로만 씀)
-RULES = {"neulab/agent-data-collection": ["B1", "B6", "B7", "B8", "B9"]}   # READERS 중 내장 PLAN 이 없는 데이터셋에 걸 규칙

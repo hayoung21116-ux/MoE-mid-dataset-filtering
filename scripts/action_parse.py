@@ -1,4 +1,4 @@
-"""형식 중립 action parser (Phase 2, 12/28 RULE_V2 B1/G1).
+"""형식 중립 action parser (Rule B1/G1, docs/SCORING.md 1-3).
 
 같은 행동이 JSON · 함수 호출 · bracket · Mind2Web 표기 · 좌표 · bbox · 자연어 · tool call 어느 것으로 와도
 같은 모양으로 읽는다. 모르는 표기는 감점 사유가 아니라 status="unknown_format" (Rule 은 보류, Judge 가 의미를 본다).
