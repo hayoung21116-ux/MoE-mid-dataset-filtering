@@ -827,6 +827,36 @@ def _score_one(item):
     return ds, (part, M), extra, [info] + ([warn] if warn else [])
 
 
+def dataset_bytes(entry: dict) -> int:
+    """고른 split 의 원본 파일 크기 합 (폴더면 안의 파일 전부). 못 구하면 0."""
+    try:
+        sp, split, _ = dl.data_files(entry, (rr.ADAPTERS.get(entry["id"]) or {}).get("files"))
+        n = 0
+        for f in sp.get(split) or []:
+            n += sum(x.stat().st_size for x in f.rglob("*") if x.is_file()) if f.is_dir() else f.stat().st_size
+        return n
+    except Exception:
+        return 0
+
+
+def heavy_datasets(todo, a) -> set:
+    """원본 파일 합이 --heavy-gb 이상인 데이터셋 (제외 · 경로 없는 것은 안 셈)."""
+    lim = getattr(a, "heavy_gb", 0) or 0
+    if lim <= 0:
+        return set()
+    t0 = time.time()
+    out = {}
+    for ds, v, _ in todo:
+        if not v.get("path") or not Path(v["path"]).exists():
+            continue
+        gb = dataset_bytes(dict(id=ds, path=v.get("path"), split=v.get("split"), category=v.get("category"))) / 1e9
+        if gb >= lim:
+            out[ds] = gb
+    log.info("큰 데이터셋 (원본 %.0fGB 이상, 하나씩): %d개 %s (크기 재는 데 %.0f초)", lim, len(out),
+             " · ".join(f"{k} {v:.0f}GB" for k, v in sorted(out.items(), key=lambda t: -t[1])) or "-", time.time() - t0)
+    return set(out)
+
+
 def cmd_score(a):
     cfg = load_config(a.config)
     rr.load_adapters(candidates=a.candidates)
@@ -854,13 +884,20 @@ def cmd_score(a):
     todo = [(ds, v, parts / f"{k:04d}") for k, (ds, v) in enumerate(g.items())
             if not (only and ds not in only) and not (v.get("decision") == "제외" and not a.include_excluded)]
     _W.update(a=a, cfg=cfg)
+    pools = []
     if a.workers > 1 and len(todo) > 1:
         import multiprocessing as mp
-        # fork: 부모가 읽어 둔 adapter · 분류표를 자식이 그대로 쓴다. 결과는 원래 데이터셋 순서대로 쓴다 (imap)
-        pool = mp.get_context("fork").Pool(a.workers, maxtasksperchild=1)
-        results = pool.imap(_score_one, todo)
+        # fork: 부모가 읽어 둔 adapter · 분류표를 자식이 그대로 쓴다. 결과는 원래 데이터셋 순서대로 쓴다.
+        # 12/30: 큰 데이터셋 (원본 파일 합 --heavy-gb 이상) 은 따로 worker 하나에서 하나씩 (사내 컨테이너는 입출력이 크면 내려간다).
+        heavy = heavy_datasets(todo, a)
+        ctx_mp = mp.get_context("fork")
+        light_pool = ctx_mp.Pool(max(1, a.workers - (1 if heavy else 0)), maxtasksperchild=1)
+        heavy_pool = ctx_mp.Pool(1, maxtasksperchild=1) if heavy else None
+        pools = [p for p in (light_pool, heavy_pool) if p]
+        jobs = [(heavy_pool if it[0] in heavy else light_pool).apply_async(_score_one, (it,)) for it in todo]
+        results = (j.get() for j in jobs)
     else:
-        pool, results = None, map(_score_one, todo)
+        results = map(_score_one, todo)
     import shutil
     for ds, (part, summ), extra, msg in results:
         if part and part.exists():
@@ -879,9 +916,9 @@ def cmd_score(a):
             _W["on_dataset"](ds, extra)
         if part and part.exists():
             shutil.rmtree(part, ignore_errors=True)
-    if pool:
-        pool.close()
-        pool.join()
+    for p in pools:
+        p.close()
+        p.join()
     for f in (fs, fe, fu, fsum):
         f.close()
     shutil.rmtree(parts, ignore_errors=True)
@@ -950,6 +987,7 @@ def main(argv=None):
     s.add_argument("--overwrite", action="store_true", help="결과가 있는 --out 폴더를 덮어씀")
     s.add_argument("--workers", type=int, default=1, help="데이터셋을 동시에 몇 개 (프로세스). 공유 서버면 코어의 절반 이하 권장")
     s.add_argument("--chunk-rows", type=int, default=1000, help="전체 · --limit 실행에서 한 번에 메모리에 올릴 원본 행 수 (episode 경계에서 자름). --sample 은 표본 전체가 한 조각")
+    s.add_argument("--heavy-gb", type=float, default=5, help="원본 파일 합이 이 GB 이상인 데이터셋은 따로 worker 하나에서 하나씩 (--workers 2 이상일 때). 0 = 끔")
     s.add_argument("--tmp-dir", help="데이터셋별 임시 조각을 둘 로컬 폴더 (기본: TMPDIR · /tmp). 끝나면 지운다")
     s.add_argument("--chunk-mb", type=float, default=100, help="조각 하나의 원본 글자 수 상한 (백만 자). 행 수 · 글자 수 중 먼저 닿는 쪽에서 자름")
     r = sub.add_parser("rescore")

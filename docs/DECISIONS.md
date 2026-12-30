@@ -366,3 +366,6 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - 전부 보류: Anish13 (B2.target_link) · isaiahbjork/web-agent-mind2web (B7.observation_present) — 둘 다 Judge 제외 중. mlfoundations-utg-dev/mind2web-utg-crawl-outputs (B9.goal_present) · WPRM/checklist_dataset_sharegpt_for_offline_ppo_axtree (B7.adapter = adapter 오류) 는 확인 필요.
   - B 가 많은 곳: neulab/agent-data-collection (Validity 37/47) · Solaris99/AgentBank (B 8, 전체 실행에서도 A 0) · LangAGI-Lab/webagent_policy_rationale_formatted (Grounding 4).
   - 고침: 보류 사유에 줄바꿈이 든 것 (예: `G1.action_parse\n<action 원문>`) 이 rule_check 표를 깨뜨렸다 → 요약에서 사유 이름을 첫 `:` · 공백 · 줄바꿈 앞까지만 센다.
+- **큰 데이터셋은 하나씩 (12/30, 하영님).** 10행 시험 (`--scan-cap 1000`) 에서 osunlp/Mind2Web · MT-Mind2Web 이 각각 11.9GB 를 40초에 읽었다 (행 하나 ≈ 12MB, 1,000행 훑음). 그다음 Mind2Web-HTML-cleaned-lite-with-tao 1.4GB · Synatra 1.1GB. 쓰기는 모두 0 근처. 느린 것: WootzappLab/browser-agent-tasks 62초 (S 인데 이유 모름) · MT 42초 · Mind2Web 40초.
+  - 바꿈: 원본 파일 합이 `--heavy-gb` (기본 5GB) 이상인 데이터셋은 worker 하나짜리 따로 된 pool 에서 하나씩, 나머지는 `--workers - 1` 개로 병렬. 결과는 원래 데이터셋 순서대로 쓴다. 시작할 때 "큰 데이터셋 … 하나씩" 로그에 목록 · 크기. 처음에는 10행 시험의 읽기 양으로 정하려 했으나, 실행 전에 알 수 있고 전체 실행의 읽기 양과 비례하는 원본 파일 크기로 정했다 (Claude).
+  - 확인: 큰 데이터셋 3개 · workers 3 에서 결과가 직렬과 같고, 셋의 실행 시간이 겹치지 않음. tests 117 passed.

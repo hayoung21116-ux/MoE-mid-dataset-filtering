@@ -11,6 +11,7 @@ python scripts/run_pipeline.py --stage1 <stage1_gates.json> --out runs/<이름> 
 
 - `--max-requests` 가 없으면 API 로 보내지 않는다 (예산 상한). 다 쓰면 보내기만 멈추고, 남은 요청은 `stage3_judge.py call` 로 이어서.
 - `--no-call` 요청 수만 보기 · `--no-judge` Rule 만 · `--mock good` 과금 없는 시험 · `--resume` 같은 폴더로 다시 (받은 답은 다시 안 보냄)
+- 큰 데이터셋 (12/30): 원본 파일 합 `--heavy-gb 5` 이상은 따로 하나씩 (입출력 겹침 방지).
 - 메모리 (12/30): 데이터셋을 통째로 올리지 않고 조각 (`--chunk-rows 1000` 행 또는 `--chunk-mb 100` 백만 자, 먼저 닿는 쪽) 씩 읽어 바로 파일에 쓴다. 프로세스 하나의 메모리 ≈ 조각 크기의 2–3배. 공유 서버면 `--workers 3` 부터, 모자라면 `--chunk-mb` 를 줄인다. 로그의 "메모리 최대 …MB" 로 확인
 - 출력: `<out>/rule/` · `<out>/judge/` · `rule_check.md` · `judge_check.md` · `pipeline.log`
 

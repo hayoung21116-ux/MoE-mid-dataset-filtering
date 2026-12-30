@@ -277,6 +277,7 @@ def main(argv=None):
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--scan-cap", type=int, default=200_000)
     p.add_argument("--chunk-rows", type=int, default=1000, help="한 번에 메모리에 올릴 원본 행 수 (episode 경계에서 자름). 메모리가 모자라면 줄인다")
+    p.add_argument("--heavy-gb", type=float, default=5, help="원본 파일 합이 이 GB 이상인 데이터셋은 따로 worker 하나에서 하나씩 (입출력 겹침 방지). 0 = 끔")
     p.add_argument("--tmp-dir", help="Rule 이 데이터셋별 임시 조각을 둘 로컬 폴더 (기본: TMPDIR · /tmp). 끝나면 지운다")
     p.add_argument("--chunk-mb", type=float, default=100, help="조각 하나의 원본 글자 수 상한 (백만 자). 행 수 · 글자 수 중 먼저 닿는 쪽에서 자름")
     g = p.add_argument_group("Judge")
@@ -319,7 +320,7 @@ def main(argv=None):
         rv._W["on_dataset"] = J.on_dataset
     ra = argparse.Namespace(stage1=a.stage1, out=out / "rule", config=a.config, types=a.types, only=a.only, limit=a.limit, sample=a.sample,
                             seed=a.seed, scan_cap=a.scan_cap, candidates=a.candidates, include_excluded=a.include_excluded,
-                            overwrite=a.resume, workers=a.workers, chunk_rows=a.chunk_rows, chunk_mb=a.chunk_mb, tmp_dir=a.tmp_dir)
+                            overwrite=a.resume, workers=a.workers, chunk_rows=a.chunk_rows, chunk_mb=a.chunk_mb, tmp_dir=a.tmp_dir, heavy_gb=a.heavy_gb)
     try:
         rv.cmd_score(ra)
     finally:
