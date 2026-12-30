@@ -117,6 +117,9 @@ class JudgeRun:
         for t in tg:
             W["ft"].write(json.dumps(t, ensure_ascii=False) + "\n")
         for rq in reqs:
+            if not self.calling:        # --no-call: 본문은 쓰지 않는다 (쓰기 줄이기)
+                rq.pop("messages", None)
+                rq["body_dropped"] = True
             W["fr"].write(json.dumps(rq, ensure_ascii=False) + "\n")
         W["kind"] = W["kind"] or cov.get("kind")
         W["cov"].update({k: v for k, v in cov.items() if isinstance(v, int)})
@@ -137,6 +140,10 @@ class JudgeRun:
             with open(extra["req_part"], encoding="utf-8") as f:
                 for line in f:
                     rq = json.loads(line)
+                    if not self.calling:          # 12/30: --no-call 은 수 · 글자 수만 본다 → 본문 (messages) 은 쓰지 않는다 (사내 컨테이너는 쓰기가 크면 내려감)
+                        rq.pop("messages", None)
+                        rq["body_dropped"] = True
+                        line = json.dumps(rq, ensure_ascii=False) + "\n"
                     if rq["uid"] in self.seen:            # 같은 uid (같은 입력 · prompt) 는 한 번만
                         continue
                     self.seen.add(rq["uid"])
@@ -247,7 +254,9 @@ class JudgeRun:
                 f.write(json.dumps(x, ensure_ascii=False) + "\n")
         (self.dir / "eval_config.snapshot.json").write_text(json.dumps(self.cfg, ensure_ascii=False, indent=1), encoding="utf-8")
         self.progress(final=True)
-        if self.n["unsent"]:
+        if self.n["unsent"] and not self.calling:
+            plog.warning("요청 %d개를 만들기만 함 (--no-call: 본문 없이 수 · 글자 수만 기록). 보내려면 같은 명령을 --resume 과 --max-requests 로 다시", self.n["unsent"])
+        elif self.n["unsent"]:
             plog.warning("보내지 않은 요청 %d개 → 이어서: python scripts/stage3_judge.py call --requests %s --api-type %s --workers %d --max-tokens %d",
                          self.n["unsent"], self.req_path, self.a.api_type, self.a.judge_workers, self.a.max_tokens)
 
@@ -268,6 +277,7 @@ def main(argv=None):
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--scan-cap", type=int, default=200_000)
     p.add_argument("--chunk-rows", type=int, default=1000, help="한 번에 메모리에 올릴 원본 행 수 (episode 경계에서 자름). 메모리가 모자라면 줄인다")
+    p.add_argument("--tmp-dir", help="Rule 이 데이터셋별 임시 조각을 둘 로컬 폴더 (기본: TMPDIR · /tmp). 끝나면 지운다")
     p.add_argument("--chunk-mb", type=float, default=100, help="조각 하나의 원본 글자 수 상한 (백만 자). 행 수 · 글자 수 중 먼저 닿는 쪽에서 자름")
     g = p.add_argument_group("Judge")
     g.add_argument("--no-judge", action="store_true", help="Rule 만")
@@ -309,7 +319,7 @@ def main(argv=None):
         rv._W["on_dataset"] = J.on_dataset
     ra = argparse.Namespace(stage1=a.stage1, out=out / "rule", config=a.config, types=a.types, only=a.only, limit=a.limit, sample=a.sample,
                             seed=a.seed, scan_cap=a.scan_cap, candidates=a.candidates, include_excluded=a.include_excluded,
-                            overwrite=a.resume, workers=a.workers, chunk_rows=a.chunk_rows, chunk_mb=a.chunk_mb)
+                            overwrite=a.resume, workers=a.workers, chunk_rows=a.chunk_rows, chunk_mb=a.chunk_mb, tmp_dir=a.tmp_dir)
     try:
         rv.cmd_score(ra)
     finally:

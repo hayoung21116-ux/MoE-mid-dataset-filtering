@@ -671,6 +671,15 @@ def _text_size(x, cap: int) -> int:
     return n
 
 
+def _io_bytes() -> tuple[int, int]:
+    """이 프로세스가 지금까지 읽고 쓴 바이트 (/proc/self/io 의 rchar · wchar: 네트워크 볼륨 포함, mmap 읽기는 빠짐). 없으면 (0, 0)."""
+    try:
+        d = dict(x.split(": ") for x in Path("/proc/self/io").read_text().splitlines())
+        return int(d["rchar"]), int(d["wchar"])
+    except Exception:
+        return 0, 0
+
+
 def _rss_mb() -> float:
     import resource
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024   # Linux: KB
@@ -687,6 +696,7 @@ def _score_one(item):
     entry = dict(id=ds, path=v.get("path"), split=v.get("split"), category=v.get("category"))
     ctx = eu.context(ds, entry)
     t0 = time.time()
+    io0 = _io_bytes()
     if ctx["type"] in ("X", "pending"):
         M.append(dumps(dict(type="dataset", dataset=ds, dataset_type=ctx["type"], status={"not_scored": 1}, route=ctx["type"],
                             note="범위 밖 (X)" if ctx["type"] == "X" else "분류 보류")))
@@ -797,17 +807,19 @@ def _score_one(item):
     if hook:
         extra = hook(ds, entry, "close", part)
     secs = {k: round(tm[k], 1) for k in ("read", "build", "rules")}
+    io1 = _io_bytes()
+    io_gb = dict(read=round((io1[0] - io0[0]) / 1e9, 2), write=round((io1[1] - io0[1]) / 1e9, 2))
     sm = acc.summary(ctx, dict(split=split, mode=mode, input=inp, source_rows=n_rows[0], seconds=secs, chunks=n_chunks[0],
-                               max_rss_mb=round(_rss_mb()), **({"episodes_split_by_chunk": split_eps[0]} if split_eps[0] else {}),
+                               max_rss_mb=round(_rss_mb()), io_gb=io_gb, **({"episodes_split_by_chunk": split_eps[0]} if split_eps[0] else {}),
                                **({"episodes_not_contiguous": len(scattered)} if scattered else {})))
     M.append(json.dumps(sm, ensure_ascii=False))
     warn = None
     if split_eps[0] or scattered:
         warn = (logging.WARNING, "[%s] 조각 경계에 걸린 episode: 너무 길어 나눔 %d · 원본 행이 episode 순서가 아님 %d — 이 episode 들은 episode 판정이 나뉨 (--chunk-rows · --chunk-mb 를 키우면 줄어듦)",
                 ds, split_eps[0], len(scattered))
-    info = (logging.INFO, "[%s] %s · 원본 %d → 단위 %d · %s · 보류 %d · episode %d · %.1fs (읽기 %.0f · 단위 %.0f · 규칙 %.0f) · 조각 %d · 메모리 최대 %.0fMB",
+    info = (logging.INFO, "[%s] %s · 원본 %d → 단위 %d · %s · 보류 %d · episode %d · %.1fs (읽기 %.0f · 단위 %.0f · 규칙 %.0f) · 조각 %d · 메모리 최대 %.0fMB · 입출력 읽기 %.1fGB 쓰기 %.1fGB",
                                   ds, ctx["type"], n_rows[0], acc.units, " ".join(f"{k}{v}" for k, v in sm["grades"].items()), sm["status"].get("hold", 0),
-                                  acc.n_eps, time.time() - t0, secs["read"], secs["build"], secs["rules"], n_chunks[0], sm["max_rss_mb"])
+                                  acc.n_eps, time.time() - t0, secs["read"], secs["build"], secs["rules"], n_chunks[0], sm["max_rss_mb"], io_gb["read"], io_gb["write"])
     return ds, (part, M), extra, [info] + ([warn] if warn else [])
 
 
@@ -831,7 +843,10 @@ def cmd_score(a):
     (out / "eval_config.snapshot.json").write_text(json.dumps({k: v for k, v in cfg.items()}, ensure_ascii=False, indent=1), encoding="utf-8")
     fs, fe, fu, fsum = (open(out / n, "w", encoding="utf-8") for n in ("rule_steps.jsonl", "rule_episodes.jsonl", "units.jsonl", "rule_summary.jsonl"))
     fsum.write(json.dumps(meta, ensure_ascii=False) + "\n")
-    parts = out / "_parts"     # 12/30: worker 가 데이터셋마다 여기에 직접 쓰고, 부모는 순서대로 이어 붙인 뒤 지운다 (결과를 프로세스 사이로 복사하지 않음)
+    # 12/30: worker 가 데이터셋마다 여기에 직접 쓰고, 부모는 순서대로 이어 붙인 뒤 지운다 (결과를 프로세스 사이로 복사하지 않음).
+    # 임시 조각은 로컬 디스크 (TMPDIR) 에 둔다 — 출력 폴더가 공유 볼륨이면 쓰기 · 읽기가 두 번 가지 않게
+    import tempfile
+    parts = Path(tempfile.mkdtemp(prefix="rules_v2_parts_", dir=getattr(a, "tmp_dir", None)))
     todo = [(ds, v, parts / f"{k:04d}") for k, (ds, v) in enumerate(g.items())
             if not (only and ds not in only) and not (v.get("decision") == "제외" and not a.include_excluded)]
     _W.update(a=a, cfg=cfg)
@@ -931,6 +946,7 @@ def main(argv=None):
     s.add_argument("--overwrite", action="store_true", help="결과가 있는 --out 폴더를 덮어씀")
     s.add_argument("--workers", type=int, default=1, help="데이터셋을 동시에 몇 개 (프로세스). 공유 서버면 코어의 절반 이하 권장")
     s.add_argument("--chunk-rows", type=int, default=1000, help="전체 · --limit 실행에서 한 번에 메모리에 올릴 원본 행 수 (episode 경계에서 자름). --sample 은 표본 전체가 한 조각")
+    s.add_argument("--tmp-dir", help="데이터셋별 임시 조각을 둘 로컬 폴더 (기본: TMPDIR · /tmp). 끝나면 지운다")
     s.add_argument("--chunk-mb", type=float, default=100, help="조각 하나의 원본 글자 수 상한 (백만 자). 행 수 · 글자 수 중 먼저 닿는 쪽에서 자름")
     r = sub.add_parser("rescore")
     r.add_argument("--run", type=Path, required=True)

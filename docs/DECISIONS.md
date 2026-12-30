@@ -356,3 +356,7 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - cgroup (12/30): 컨테이너 메모리 상한 **28GiB** (`memory.max` 30064771072). `memory.events` oom_kill 0 — 다만 컨테이너가 다시 떴다면 숫자가 0 부터 다시 센다 (uptime 100일은 호스트). Rule 로그 마지막은 12:09:43 `vulture/miniwob-sft-data` 이고 "끝" 줄이 없음 → 그다음 데이터셋 처리 중 멈춤. 컨테이너 시작 시각 · 남은 데이터셋 확인 요청.
   - 28GiB 기준으로 다시 보니 Judge 쪽도 큰 파일을 통째로 읽었다 → 고침 (12/30): `judge_v2 score` · `invalid` 는 requests 에서 messages 본문을 빼고 읽는다 (`read_requests_light`). `judge_check` 는 requests · judge_units · rule_steps 를 흘려 읽고 필요한 것만 (표본의 본문은 표본만 다시 읽음). `stage3_judge call` 은 줄 위치만 모아 두고 보낼 때 읽으며, 동시에 들고 있는 요청은 workers × 2. 예전 코드와 보낸 요청 · 결과가 같음 (skip · --limit · --shuffle 시험), tests 115 passed.
   - 남은 메모리 한계: `judge_v2 score` 는 본문 없는 요청 목록 (단위 메타) 을 다 올린다 — 요청 수십만이면 수 GB.
+- **멈춘 원인: 입출력 (12/30, 하영님 설명).** 사내 CPU 서버는 CPU 몇 개를 잡아 띄우는 컨테이너이고, 데이터 입출력이 아주 크면 컨테이너가 내려간다. 멈춘 컨테이너의 로그는 볼 수 없음 (지금은 CPU 4개짜리 새 컨테이너, 메모리 상한 28GiB). 멈춘 실행은 13분 동안 출력만 13GB (rule 6.8G · judge 6.2G) 를 썼고 worker 6개가 원본을 동시에 읽었다.
+  - 줄임 (12/30): ① `--no-call` 은 Judge 요청 본문 (messages) 을 쓰지 않는다 (수 · 글자 수 · uid 만, `body_dropped`). 가짜 데이터에서 judge 폴더 64MB → 4.2MB. 보내려면 같은 명령을 `--resume --max-requests` 로 다시. ② Rule 의 데이터셋별 임시 조각을 출력 폴더 (공유 볼륨) 가 아니라 로컬 임시 폴더 (`TMPDIR`, `--tmp-dir`) 에 둔다 — 조각 쓰기 · 다시 읽기가 공유 볼륨에 두 번 가지 않게. ③ 데이터셋마다 읽기 · 쓰기 바이트를 로그와 요약 (`io_gb`) 에 남긴다 (/proc/self/io rchar · wchar, mmap 읽기는 안 잡힘) → 어떤 데이터셋이 입출력을 많이 쓰는지 본다.
+  - 실행 권장: `tmux` 안에서 `nice -n 19 ionice -c3`, `--workers 2` (CPU 4개).
+  - 남은 것: 실제 보내는 실행에서 상한 밖 요청도 본문을 다 쓴다 (전체면 수십 GB). 본문을 보낼 것만 쓸지는 하영님 결정 대기.
