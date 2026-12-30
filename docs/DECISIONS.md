@@ -379,3 +379,4 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 - **AgentBank 객관식 형식 (12/30).** 원본 확인: mind2web 행은 user 발화 = HTML + `Task: …` + 이전 행동 + 보기 목록 (`A. None of the above` · `E. <a id=3> …`), 답 = `Thought: … Selection: E / Action: CLICK` (+ `Value: …`). 전체 실행에서 A 0 이던 이유 = 대상이 보기 글자라 "대상 없음" 감점.
   - parser: `Selection|Answer: X` + `Action: VERB` (+ `Value:`) → 형식 `choice`, target.choice. Rule: 관찰의 보기 목록에서 그 글자 줄을 찾아 요소 (id · 글) 로 바꾼다. `None of the above` = 대상 없는 답 (통과), 목록에 없는 글자 = B1 moderate.
   - adapter: instruction = 첫 user 발화의 `Task:` 줄. 못 찾으면 첫 user 발화 (chat_steps 공통 — 설정으로 못 찾을 때 빈 글 대신).
+- **10행 재시험 (12/30, 고친 뒤).** 끝까지 돎 · 113개 · not_scored 18 (WPRM · mlfoundations 포함) · 단위 1,362: graded 83% (A 1,096 · B 36) · S 14% · hold 3%. neulab A 10 → 37 (B 37 → 10) · AgentBank A 0 → 8 (보류 2 = B1.action_parse, 형식 미확인) · 4절 표 깨짐 없음. 남은 B · 보류는 데이터셋마다 소수 → 하영님과 Judge 10행 / 전체 실행으로 넘어가기로.
