@@ -388,3 +388,5 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - Rule A 인 단위의 Judge 결과: A 657 · B 129 · C 154 · hold 102 → Judge 가 Rule 보다 훨씬 엄격하다 (Rule 이 변별 못한 MT-Mind2Web 은 A 75 · C 31 · B 9, betterwright A 146 · B 38 · C 24).
   - 눈여겨볼 곳: isaiahbjork/webagent-dom hold 10/10 (Rule 은 전부 A) · Jiraya drop 4 · LangAGI Mind2Web-cleaned-lite 2종은 A 0 · p4 는 5 아니면 not_applicable (변별 없음).
   - 표본 점검: AgentBank 객관식 · neulab 등 입력이 제대로 전달됨. AgentBank 표본은 데이터의 정답 (A = None of the above) 을 Judge 가 "검색 아이콘 C 가 있다" 며 C 등급 — 데이터 라벨 자체를 평가하는 것으로 보임.
+  - parser_error 17 원인 (12/30 원문 확인): 모델이 근거 리스트의 `[` 를 빠뜨려 `"q1":[4,"scored","note","goal","s1.out"]}` 처럼 q1 에서 scores 를 닫고 **q4 · q5 를 아예 쓰지 않음** (task 까지 빠진 답도 있음). 형식 차이가 아니라 답이 빠진 것이라 lenient 로 채우지 않는다 (점수를 지어내게 됨) → 오류 문구를 "q4 누락" 으로 바꾸고, 기존 `judge_v2.py invalid` → `call` 재요청 (최대 2번) 으로 처리.
+  - webagent-dom hold 10/10: Judge 메모가 모두 "클릭한 element id 가 잘린 DOM 에 없다" (9/10 truncated). 데이터 · 자르기 문제로 봄, 처리 방향은 하영님 결정 대기.

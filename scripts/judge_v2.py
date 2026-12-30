@@ -539,6 +539,9 @@ def validate(rq: dict, content) -> dict:
             if v is None and not on:
                 sc[q] = [None, "not_applicable", "masked", []]
                 continue
+            if v is None and on:            # 12/30 s10: 근거 리스트 `[` 를 빠뜨려 q1 을 일찍 닫은 뒤 나머지 문항을 쓰지 않은 답 → 지어내지 않고 재요청 대상
+                err = f"parser_error: {q} 누락"
+                break
             nv, e, w = check_item(v, allowed)
             warns += [f"{i}.{q}:{z}" for z in w]
             if e:
