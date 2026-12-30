@@ -369,3 +369,8 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
 - **큰 데이터셋은 하나씩 (12/30, 하영님).** 10행 시험 (`--scan-cap 1000`) 에서 osunlp/Mind2Web · MT-Mind2Web 이 각각 11.9GB 를 40초에 읽었다 (행 하나 ≈ 12MB, 1,000행 훑음). 그다음 Mind2Web-HTML-cleaned-lite-with-tao 1.4GB · Synatra 1.1GB. 쓰기는 모두 0 근처. 느린 것: WootzappLab/browser-agent-tasks 62초 (S 인데 이유 모름) · MT 42초 · Mind2Web 40초.
   - 바꿈: 원본 파일 합이 `--heavy-gb` (기본 5GB) 이상인 데이터셋은 worker 하나짜리 따로 된 pool 에서 하나씩, 나머지는 `--workers - 1` 개로 병렬. 결과는 원래 데이터셋 순서대로 쓴다. 시작할 때 "큰 데이터셋 … 하나씩" 로그에 목록 · 크기. 처음에는 10행 시험의 읽기 양으로 정하려 했으나, 실행 전에 알 수 있고 전체 실행의 읽기 양과 비례하는 원본 파일 크기로 정했다 (Claude).
   - 확인: 큰 데이터셋 3개 · workers 3 에서 결과가 직렬과 같고, 셋의 실행 시간이 겹치지 않음. tests 117 passed.
+- **10행 시험 표본 확인 (12/30).**
+  - neulab/agent-data-collection (B 37/47): `search({"keywords": "…"})` · `click({"element": "…"})` 처럼 인자를 dict 하나로 넘기는 형식을 parser 가 못 읽어 인자 없음 → B1 moderate. 고침: 함수 인자가 dict 하나면 키워드 인자로 펼친다. 또 함수 형식의 type · stop 에서 `text` 가 없으면 JSON 형식과 같은 키 (`keywords` · `query` · `answer` …) 에서 입력값을 찾는다 → `search(query=…)` 를 쓰는 다른 데이터셋도 B1 이 통과로 바뀔 수 있다.
+  - mlfoundations-utg-dev/mind2web-utg-crawl-outputs: obs 가 `state_…` id 뿐 · action `unknown` · 과제 글 없음. 12/29 peek 에서 이미 "크롤러 탐색 기록, 과제 trajectory 아님 → 유형 재검토 (하영님)" 로 남긴 것과 같음.
+  - WPRM/checklist_…_axtree: adapter 가 아무것도 못 읽음. 12/29 peek 에서 "messages 가 system + user 뿐, 정답 action 없음 → 유형 재검토 (하영님)" 로 남긴 것과 같음.
+  - Solaris99/AgentBank: instruction 자리에 HTML 이 들어가고 출력은 `Thought: …` 로 시작 (표본 출력이 300자에서 잘려 action 부분을 못 봄) → 전체 출력 확인 요청.

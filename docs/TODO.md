@@ -276,7 +276,10 @@
 - [x] 멈춘 원인 = 입출력 (하영님 설명, 12/30). --no-call 본문 안 씀 · 임시 조각 로컬 · 데이터셋별 입출력 로그
 - [x] psai 를 Rule 에서도 제외 (`rule.exclude_datasets`, 12/30)
 - [x] 큰 데이터셋 (원본 5GB 이상) 하나씩 (`--heavy-gb`, 12/30)
-- [ ] 10행 시험에서 볼 것: WPRM (B7.adapter 전부) · mlfoundations-utg (B9.goal_present 전부) · neulab (Validity B 37/47) · AgentBank (A 0) · WootzappLab 62초
+- [x] neulab: dict 인자 함수 형식 parser (12/30)
+- [ ] **하영님 결정:** WPRM · mlfoundations-utg 유형 (정답 action · 과제 글이 없음 → X 또는 S 후보, 12/29 부터 대기)
+- [ ] AgentBank: 전체 출력 · 첫 user 발화 확인 (instruction 에 HTML 이 들어감 · action 을 못 읽음)
+- [ ] WootzappLab/browser-agent-tasks: S 인데 10행에 62초 — 이유 확인
 - [ ] **사내:** 새 컨테이너 (CPU 4) 에서 `tmux` + `nice -n 19 ionice -c3` + `--workers 2 --no-call` 전체 → 데이터셋별 입출력 · 요청 수 확인
 - [ ] **하영님 결정:** 보내는 실행에서 상한 밖 요청의 본문도 쓸지 (쓰면 `stage3_judge call` 로 이어 보내기 가능 · 안 쓰면 쓰기 수십 GB 절약, 이어 보낼 때 Rule 부터 다시)
 - [x] 큰 데이터셋 메모리: MT-Mind2Web 최대 1,262MB (12/30)

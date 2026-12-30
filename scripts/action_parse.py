@@ -251,6 +251,8 @@ def _py_args(s: str):
 
 def _from_func(name: str, argstr: str, raw: str):
     pos, kw = _py_args(argstr)
+    if len(pos) == 1 and isinstance(pos[0], dict) and not kw and all(isinstance(k, str) for k in pos[0]):
+        pos, kw = [], dict(pos[0])   # 12/30 neulab webshop: search({"keywords": "..."}) — 인자를 dict 하나로 넘기는 형식
     n = name.lower()
     if n == "do" and "action" in kw:   # WebArena-Lite: do(action="Click", element="12", argument="...")
         return _out("function", _verb(kw["action"]), {"text": kw.get("argument")} if kw.get("argument") else {},
@@ -279,6 +281,10 @@ def _from_func(name: str, argstr: str, raw: str):
         args.setdefault("amount", pos)
     if verb == "select" and len(strs) >= 2:
         args.setdefault("value", strs[-1])
+    if verb in ("type", "stop") and not args.get("text"):   # 12/30: search(keywords=…) · search(query=…) — JSON 형식 (_from_dict) 과 같은 키로 입력값을 찾는다
+        t = next((kw[k] for k in TEXT_KEYS if isinstance(kw.get(k), (str, int, float)) and str(kw.get(k)) != ""), None)
+        if t is not None:
+            args["text"] = str(t)
     return _out(fmt, verb, args, {"id": str(tid) if tid is not None else None}, coords, raw)
 
 
