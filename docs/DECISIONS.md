@@ -390,3 +390,4 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - 표본 점검: AgentBank 객관식 · neulab 등 입력이 제대로 전달됨. AgentBank 표본은 데이터의 정답 (A = None of the above) 을 Judge 가 "검색 아이콘 C 가 있다" 며 C 등급 — 데이터 라벨 자체를 평가하는 것으로 보임.
   - parser_error 17 원인 (12/30 원문 확인): 모델이 근거 리스트의 `[` 를 빠뜨려 `"q1":[4,"scored","note","goal","s1.out"]}` 처럼 q1 에서 scores 를 닫고 **q4 · q5 를 아예 쓰지 않음** (task 까지 빠진 답도 있음). 형식 차이가 아니라 답이 빠진 것이라 lenient 로 채우지 않는다 (점수를 지어내게 됨) → 오류 문구를 "q4 누락" 으로 바꾸고, 기존 `judge_v2.py invalid` → `call` 재요청 (최대 2번) 으로 처리.
   - webagent-dom hold 10/10: Judge 메모가 모두 "클릭한 element id 가 잘린 DOM 에 없다" (9/10 truncated). 데이터 · 자르기 문제로 봄, 처리 방향은 하영님 결정 대기.
+  - 재요청 후 (12/30, invalid → call → score): parser_error 24 → 3 (모두 "q4 누락", 2번째 시도에도 빠짐 → 확정) · finish 전부 stop (잘렸던 6개도 다시 받으니 출력 최대 2,898 token, --max-tokens 8000 그대로로 충분) · graded 90% (A 704 · C 163 · B 138) · hold 108 · drop 4. 10행 시험으로 Rule · Judge 전 과정이 끝까지 도는 것을 확인함.
