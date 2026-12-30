@@ -11,7 +11,7 @@
     #    AZURE_GPT4o_API_BASE 가 있으면 인자 없이 그걸 쓴다 (주소 = <BASE>/openai/deployments/<MODEL>/chat/completions?api-version=…, 헤더 api-key)
     python scripts/stage3_judge.py ping                     # Azure 설정이면 이것만으로 확인
     #    사내 (12/17): portforward_gpt.sh 로 9090 을 연 뒤 proxy 를 붙여 부른다
-    #      12/30 부터 기본값: 환경에 https_proxy 가 없으면 --proxy http://127.0.0.1:9090 을 쓴다 (포트가 닫혀 있으면 바로 멈춤)
+    #      12/30 부터 기본값: --proxy http://127.0.0.1:9090 (셸의 https_proxy 보다 먼저, 포트가 닫혀 있으면 바로 멈춤)
     #    아래는 OpenAI 식 gateway 일 때
     export OPENAI_API_KEY=...      # 키는 환경 변수로만. 인자 · 파일에 쓰지 않는다 (read -s OPENAI_API_KEY 로 넣으면 history 에도 안 남는다)
     export OPENAI_BASE_URL=https://<사내 gateway>/v1      # 또는 --url 로 전체 주소
@@ -448,9 +448,9 @@ class Gateway:
         if a.no_proxy:                                     # 사내 주소인데 환경의 proxy 를 타면 막힌다
             handlers.append(urllib.request.ProxyHandler({}))
         else:
-            # 12/30 하영님: 사내에서는 항상 portforward_gpt.sh 가 연 127.0.0.1:9090 proxy 를 붙여 불렀다. 환경 변수가 없으면 이것을 쓴다
-            # (--proxy 로 바꾸거나 --no-proxy 로 끈다. 환경의 https_proxy 가 있으면 그것이 먼저)
-            px = os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY") or getattr(a, "proxy", None)
+            # 12/30 하영님: 사내에서는 portforward_gpt.sh 가 연 127.0.0.1:9090 proxy 로 불러야 한다. 셸의 일반 https_proxy (사내 웹 필터) 는
+            # Azure 주소를 차단 정책 (HTTP 403) 으로 막으므로 Judge 호출에는 쓰지 않는다 → --proxy 가 언제나 먼저 (환경 proxy 를 쓰려면 --proxy "$https_proxy")
+            px = getattr(a, "proxy", None) or os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY")
             if px:
                 self.proxy = px
                 handlers.append(urllib.request.ProxyHandler({"http": px, "https": px}))
@@ -873,7 +873,7 @@ def add_gw_args(p):
     p.add_argument("--header", action="append", help="더 보낼 헤더 'Name: value' (비밀이 아닌 것만, 여러 번)")
     p.add_argument("--ca-bundle", default=os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("SSL_CERT_FILE"), help="사내 인증서 파일")
     p.add_argument("--no-proxy", action="store_true", help="proxy 를 쓰지 않음 (환경 변수 · --proxy 모두)")
-    p.add_argument("--proxy", default="http://127.0.0.1:9090", help="환경에 https_proxy 가 없을 때 쓸 proxy (사내 기본: portforward_gpt.sh 의 127.0.0.1:9090). 끄려면 --no-proxy")
+    p.add_argument("--proxy", default="http://127.0.0.1:9090", help="Judge 호출에 쓸 proxy. 셸의 https_proxy 보다 먼저 (사내 기본: portforward_gpt.sh 의 127.0.0.1:9090 — 셸의 일반 proxy 는 Azure 를 403 으로 막음). 끄려면 --no-proxy")
     p.add_argument("--insecure", action="store_true", help="TLS 인증서를 확인하지 않음 (self-signed certificate 오류가 나고 사내 인증서 파일이 없을 때만)")
     p.add_argument("--timeout", type=int, default=300)
 
