@@ -36,6 +36,7 @@ def main(argv=None):
     p.add_argument("--judge-workers", type=int, nargs="+", default=[4, 8, 16])
     p.add_argument("--rule-workers", type=int, default=3)
     p.add_argument("--scan-cap", type=int, default=1000, help="시험에서 준 --scan-cap (읽기 초를 행당으로 나눌 때)")
+    p.add_argument("--caps", type=int, nargs="+", default=[1000, 2000, 5000, 10000], help="데이터셋당 행 상한을 두면 (표본) 얼마인지")
     p.add_argument("--out", type=Path)
     a = p.parse_args(argv)
 
@@ -61,7 +62,7 @@ def main(argv=None):
     alls = [x for v in tok.values() for x in v[2]]
     mp, mc, ms = (statistics.mean(x) if x else 0 for x in (allp, allc, alls))
 
-    rows, miss = [], []
+    rows, miss, unknown = [], [], []
     for ds, v in g.items():
         if v.get("decision") == "제외":
             continue
@@ -79,7 +80,9 @@ def main(argv=None):
         R = q * N
         sc = s.get("seconds") or {}
         rule = (sc.get("build", 0) + sc.get("rules", 0)) / k * N + sc.get("read", 0) / max(1, min(a.scan_cap, N)) * N
-        rows.append(dict(ds=ds, N=N, R=R,
+        if N == 0 and s.get("units"):
+            unknown.append(ds)
+        rows.append(dict(ds=ds, N=N, R=R, q=q, sec=sec, pin=pin, pout=pout,
                          tin=R * pin, tout=R * pout, jsec=R * sec, rule=rule, units=s.get("units", 0)))
     rows.sort(key=lambda r: -r["R"])
     TR = sum(r["R"] for r in rows)
@@ -94,8 +97,20 @@ def main(argv=None):
          f"- **Judge 요청 {TR:,.0f}개** · 입력 {TI / 1e6:,.0f}M · 출력 {TO / 1e6:,.0f}M token "
          f"(시험 평균: 입력 {mp:,.0f} · 출력 {mc:,.0f} token · {ms:.1f}s / 요청)",
          "- **Judge 시간** (요청 × 평균 초 ÷ 동시 요청 수): " + " · ".join(f"{w}개 동시 {hours(TJ / w)}" for w in a.judge_workers),
-         f"- **Rule 시간 (거침)**: 순차 합 {hours(TRu)} → worker {a.rule_workers} 이면 약 {hours(TRu / a.rule_workers)} 이상 (큰 데이터셋은 하나씩이라 더 걸릴 수 있음)",
-         "", "## 데이터셋 (요청 많은 순)", "",
+         f"- Rule 시간 (참고만): 10행 시험의 초가 너무 작아 믿기 어렵다 (순차 합 {hours(TRu)}). 실제 기록: Synatra 10만 행 152초 · MT-Mind2Web 600행 181초",
+         "", "## 데이터셋당 행 상한을 두면 (표본)", "",
+         "| 행 상한 | 요청 | 입력 M token | 출력 M token | " + " | ".join(f"Judge {w}개 동시" for w in a.judge_workers) + " |",
+         "|---:|---:|---:|---:|" + "---:|" * len(a.judge_workers)]
+    for c in a.caps:
+        R = sum(r["q"] * min(r["N"], c) for r in rows)
+        I = sum(r["q"] * min(r["N"], c) * r["pin"] for r in rows)
+        O = sum(r["q"] * min(r["N"], c) * r["pout"] for r in rows)
+        S = sum(r["q"] * min(r["N"], c) * r["sec"] for r in rows)
+        L.append(f"| {c:,} | {R:,.0f} | {I / 1e6:,.0f} | {O / 1e6:,.0f} | " + " | ".join(hours(S / w) for w in a.judge_workers) + " |")
+    if unknown:
+        L += ["", f"- ⚠ Stage 1 행 수가 0 인데 시험에서는 단위가 나온 데이터셋 {len(unknown)}개 → 위 합계에서 빠짐 (실제는 더 큼): "
+              + " · ".join(f"`{x}`" for x in unknown)]
+    L += ["", "## 데이터셋 (요청 많은 순)", "",
          "| 데이터셋 | 전체 행 | 예상 요청 | 비중 | 입력 M token | 출력 M token | Judge 시간 (동시 %d) | Rule 시간 (순차) |" % a.judge_workers[0],
          "|---|---:|---:|---:|---:|---:|---:|---:|"]
     for r in rows:
