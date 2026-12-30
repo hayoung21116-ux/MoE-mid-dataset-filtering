@@ -265,3 +265,5 @@
 - [ ] G12 (B9 사전) 가 데스크톱 과제 문장에서 오탐하는지 확인 (사전은 browser 관찰로 만듦).
 - [x] Mozilla field-detection fields 순서 · RICO-SCA 화면 구조 압축 (12/30 끝남)
 - [ ] **사내:** 12/30 수정 반영 Rule 1229e → Judge p20e (--reuse p20d, 바뀐 데이터셋만 새 요청).
+- [ ] **하영님 결정 대기:** Judge 시험을 여기서 마칠지 (남은 보류: mind2web-utg · Mozilla e2e · webagent-dom · webagent_policy_rationale · agentnet · WM-webarena), 전체 Rule 실행 → Judge 전체 규모 · 예산 (⑤).
+- [ ] 나중: GUI-360 보류 단위는 이미지를 보는 Judge 로.

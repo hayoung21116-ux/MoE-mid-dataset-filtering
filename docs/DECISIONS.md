@@ -335,3 +335,4 @@ MoE 차기 모델의 mid-training 에 쓸 **browser-use · GUI agent trajectory 
   - HtmlRAG: hold 12 → C 12 (질문이 보이자 답을 낮게 봄) — 진짜 품질인지 표본 확인 필요.
   - 안 고쳐짐: GUI-360 hold 12 (좌표를 붙였는데도), Reduced-A11y hold 11/15 (mouse_move 를 빼도). 표본 확인 대기.
   - p20e 표본 (12/30): **HtmlRAG C 는 진짜 품질** — 답이 제목 한 줄 (과제의 20단어 이상 조건 위반) · 300단어 초과 발췌를 Judge 가 짚음. 원본 `score` 열 (예 0.545) 이 자동 생성 라벨 점수로 보임 (미확인). **GUI-360** 은 좌표가 이제 Judge 에 감 (`@[l,t,r,b]` 확인) — 남은 보류는 컨트롤 목록에 없는 것 (PowerPoint 슬라이드 안 그림 · 파일 대화상자의 선택 파일) 이라 화면 이미지 없이는 판정 불가. **Reduced-A11y** 는 click 도 이전 행동 · 화면 트리 없이 커서 아래 요소 하나뿐이라 보류 (mouse_up 같은 쪼개진 event 도 있음).
+- **12/30 하영님 결정:** Reduced-A11y 를 Judge 에서 뺌 (eval_config exclude_datasets, 데이터 · Rule 결과는 그대로). GUI-360 보류는 그대로 둠 — "화면 이미지가 있어야 판정 가능" 이라는 결과로 남기고, 이미지를 보는 Judge 가 생기면 그때 판정.
